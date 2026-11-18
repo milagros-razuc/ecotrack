@@ -103,6 +103,30 @@ const firmwareVersionMqttSchema = z.object({
     .regex(/^\d+\.\d+\.\d+$/, 'versión debe usar SemVer MAJOR.MINOR.PATCH'),
 }).passthrough();
 
+const shadowDesiredIntervalSchema = z.object({
+  key: z.literal('measurement_interval'),
+  value: z.number().int().min(10).max(3600),
+  version: z.number().int().positive(),
+  updatedAt: z.string().optional(),
+}).strict();
+
+const shadowReportedIntervalSchema = z.object({
+  key: z.literal('measurement_interval'),
+  value: z.number().int(),
+  version: z.number().int().positive(),
+  result: z.enum(['applied', 'rejected']),
+  reason: z.string().max(200).optional(),
+  reportedAt: z.string().optional(),
+}).strict().superRefine((data, context) => {
+  if (data.result === 'applied' && (data.value < 10 || data.value > 3600)) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['value'],
+      message: 'Un intervalo aplicado debe estar entre 10 y 3600',
+    });
+  }
+});
+
 // Para POST /api/usuarios (alta de usuario, CU09 — RF16)
 const crearUsuarioSchema = z.object({
   username: z.string().min(3, 'El username debe tener al menos 3 caracteres'),
@@ -168,6 +192,8 @@ module.exports = {
   actualizarUsuarioSchema,
   lecturaMqttSchema,
   firmwareVersionMqttSchema,
+  shadowDesiredIntervalSchema,
+  shadowReportedIntervalSchema,
   actualizarPerfilSchema,
   crearApiKeySchema,
   provisionarDispositivosSchema,

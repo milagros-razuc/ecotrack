@@ -17,6 +17,16 @@ de dispositivos), RF14 (auditoría), RF18 (aislamiento por cliente), RI02/RI19
 (continuidad e integridad de lecturas). Requiere relevar el firmware y la
 comunicacion MQTT actuales antes de planificar los cambios técnicos.
 
+## Clarifications
+
+### Session 2026-11-18
+
+- Q: ¿Cómo se determina que el dispositivo está online y qué sucede si confirma tarde? → A: Está online si publicó una lectura o un reporte durante los últimos dos intervalos, con un mínimo de 30 segundos; una confirmación válida posterior a "sin respuesta" vuelve a "sincronizado".
+- Q: ¿Cómo se detecta un firmware sin soporte para el shadow? → A: Se marca por firmware incompatible con la versión mínima requerida o porque el dispositivo nunca reportó un shadow después de conectarse.
+- Q: ¿Cómo se prueba el rechazo del dispositivo si el backend ya valida el rango? → A: Una prueba integrada publica directamente por MQTT un valor inválido; el firmware aplica por sí mismo el rango 10-3600 segundos y reporta el rechazo conservando el valor anterior.
+- Q: ¿Dónde ven el intervalo los usuarios comunes? → A: Lo ven en la vista de detalle del dispositivo, en modo solo lectura.
+- Q: ¿Cómo se entrega el shadow deseado offline y cómo queda la ACL? → A: El último deseado se publica como mensaje retenido por dispositivo en el canal de deseado; solo el dispositivo puede suscribirse a leerlo y solo el backend puede escribirlo. El reporte se publica en el canal propio de reportado y solo el dispositivo puede escribirlo.
+
 ## User Scenarios & Testing
 
 ### User Story 1 - Ver el estado deseado frente al reportado (Priority: P1)
@@ -42,6 +52,9 @@ administrador lo ve como sincronizado junto con la fecha del último reporte.
    pendiente o sin respuesta según corresponda.
 3. **Given** un dispositivo con intervalo rechazado, **When** el administrador
    consulta el detalle, **Then** visualiza el estado rechazado y el motivo.
+4. **Given** un usuario común autenticado, **When** abre el detalle de un
+   dispositivo de su cliente, **Then** visualiza el intervalo deseado, reportado
+   y el estado de sincronización sin controles de cambio.
 
 ---
 
@@ -110,7 +123,10 @@ dispositivo online sin confirmación pasa a sin respuesta después del plazo.
 
 1. **Given** un valor fuera del rango soportado, **When** el dispositivo lo
    recibe, **Then** lo rechaza, conserva el intervalo anterior y reporta el motivo.
-2. **Given** un rechazo recibido, **When** el administrador consulta el detalle,
+2. **Given** una prueba integrada que publica directamente una configuración inválida por el canal
+   de prueba del dispositivo, **Then** el firmware rechaza el valor por sus
+   límites propios de 10-3600 segundos y conserva el valor aplicado.
+3. **Given** un rechazo recibido, **When** el administrador consulta el detalle,
    **Then** el estado cambia a rechazado sin perder el intervalo reportado.
 3. **Given** un dispositivo online que no confirma dentro del plazo configurable,
    **When** transcurre ese plazo, **Then** el estado pasa a sin respuesta.
@@ -145,7 +161,8 @@ incluye actor, fecha, valor anterior, valor nuevo y resultado.
 - Un dispositivo es dado de baja o reasignado: su configuración anterior no se
   hereda ni se expone al nuevo cliente.
 - Un firmware antiguo no reconoce el mecanismo: el estado se informa como no
-  soportado y no como error técnico.
+  soportado si su versión está por debajo de la mínima compatible o si, tras
+  conectarse, nunca reportó ningún estado de shadow.
 - Se pierde la confirmación: el dispositivo reenvía el estado al reconectar o
   periódicamente.
 - Se intenta guardar un valor no numérico, negativo, cero o fuera de rango:
@@ -171,13 +188,20 @@ incluye actor, fecha, valor anterior, valor nuevo y resultado.
 - **FR-006**: Un dispositivo sin configuración previa MUST usar y reportar un
   intervalo de fábrica de 10 segundos.
 - **FR-007**: Al reconectar, el dispositivo MUST obtener el último estado deseado
-  sin intervención manual y reportar su estado aplicado.
+  sin intervención manual y reportar su estado aplicado. El estado deseado MUST
+  mantenerse como mensaje retenido por dispositivo en su propio canal
+  `ecotrack/{cliente}/{dispositivo}/shadow/desired`.
 - **FR-008**: Solo un administrador del mismo cliente y el `platform_admin` MUST
-  poder cambiar el intervalo. Un usuario común solo puede verlo.
+  poder cambiar el intervalo. Un usuario común solo puede verlo en el detalle
+  del dispositivo de su cliente y no dispone de controles de cambio.
 - **FR-009**: Un intento de administrador sobre otro cliente o sobre un dispositivo
   inexistente MUST responder un 404 indistinguible sin modificar el sistema.
-- **FR-010**: Un dispositivo MUST poder leer únicamente su propio estado deseado y
-  reportar únicamente su propio estado aplicado.
+- **FR-010**: Un dispositivo MUST tener permiso exclusivo de lectura sobre el canal
+  deseado de su propia identidad y permiso exclusivo de escritura sobre el canal
+  reportado `ecotrack/{cliente}/{dispositivo}/shadow/reported`. El backend MUST
+  ser el único que publica el estado deseado
+  `ecotrack/{cliente}/{dispositivo}/shadow/desired` y el único consumidor
+  autorizado de los reportes.
 - **FR-011**: Cada cambio deseado y cada rechazo MUST quedar auditado con usuario
   o identidad que originó el evento, cliente, dispositivo, valor anterior y valor
   nuevo, sin secretos ni credenciales.
@@ -188,9 +212,15 @@ incluye actor, fecha, valor anterior, valor nuevo y resultado.
 - **FR-014**: El diseño del shadow MUST ser extensible por clave y esquema de
   validación; esta feature solo habilita la clave de intervalo.
 - **FR-015**: Si el dispositivo figura online y no confirma dentro de un plazo
-  configurable de 60 segundos, el estado MUST pasar a sin respuesta.
+  configurable de 60 segundos, el estado MUST pasar a sin respuesta. El dispositivo
+  figura online si publicó una lectura o un reporte en los últimos dos intervalos,
+  con un mínimo de 30 segundos. Una confirmación válida para la versión deseada
+  recibida después de sin respuesta MUST volver a sincronizado.
 - **FR-016**: El valor anterior aplicado MUST mantenerse si el dispositivo rechaza
   una configuración nueva.
+- **FR-017**: El sistema MUST marcar un dispositivo como no soportado cuando su
+  versión de firmware sea inferior a la versión mínima compatible o cuando haya
+  conectado y no haya reportado ningún estado de shadow.
 
 ### Key Entities
 
