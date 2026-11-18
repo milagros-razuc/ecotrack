@@ -71,6 +71,10 @@ function createSocketRegistry(io) {
     io?.to(platformAdminRoom()).emit(event, payload);
   }
 
+  function emitShadowUpdate(clienteId, payload) {
+    emitToClient(clienteId, 'shadow', payload);
+  }
+
   return {
     register,
     unregister,
@@ -79,6 +83,7 @@ function createSocketRegistry(io) {
     disconnectUserSockets,
     emitToClient,
     emitToPlatformAdmins,
+    emitShadowUpdate,
   };
 }
 

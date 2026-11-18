@@ -19,16 +19,16 @@
 
 **CRITICAL**: No iniciar historias hasta completar esta fase.
 
-- [ ] T005 Crear la migración repetible backend/migrations/022_device_shadow.sql con tablas device_shadow y device_shadow_history
-- [ ] T006 Agregar índices únicos y FKs de device_shadow por dispositivo y clave en backend/migrations/022_device_shadow.sql
-- [ ] T007 [P] Implementar data access transaccional con SELECT FOR UPDATE para desired_version en backend/src/services/deviceShadow.service.js
-- [ ] T008 [P] Implementar Zod para desired/reportado/rechazo según specs/025-device-shadow-intervalo/contracts/mqtt-shadow.md en backend/src/schemas.js
-- [ ] T009 Actualizar provisionDevice en backend/src/services/dynamicSecurity.service.js con ACL exactas de lecturas, desired subscribe y reported publish
-- [ ] T010 [P] Agregar pruebas unitarias de ACL de desired/reported y compatibilidad con lecturas en backend/src/test/dynamic-security.service.test.js
-- [ ] T011 [P] Suscribir el backend a ecotrack/+/+/shadow/reported y publicar desired retained desde backend/src/mqtt/client.js
-- [ ] T012 Agregar helpers de estado derivado sincronizado, pendiente, rechazado, sin respuesta y no soportado en backend/src/services/deviceShadow.service.js
-- [ ] T013 [P] Configurar emisión Socket.io por cliente desde backend/src/realtime/socketRegistry.js para shadow actualizado
-- [ ] T014 Agregar pruebas de migración repetible y rollback SQL en backend/src/test/device-shadow.test.js
+- [X] T005 Crear la migración repetible backend/migrations/022_device_shadow.sql con tablas device_shadow y device_shadow_history
+- [X] T006 Agregar índices únicos y FKs de device_shadow por dispositivo y clave en backend/migrations/022_device_shadow.sql
+- [X] T007 [P] Implementar data access transaccional con SELECT FOR UPDATE para desired_version en backend/src/services/deviceShadow.service.js
+- [X] T008 [P] Implementar Zod para desired/reportado/rechazo según specs/025-device-shadow-intervalo/contracts/mqtt-shadow.md en backend/src/schemas.js
+- [X] T009 Actualizar provisionDevice en backend/src/services/dynamicSecurity.service.js con ACL exactas de lecturas, desired subscribe y reported publish
+- [X] T010 [P] Agregar pruebas unitarias de ACL de desired/reported y compatibilidad con lecturas en backend/src/test/dynamic-security.service.test.js
+- [X] T011 [P] Suscribir el backend a ecotrack/+/+/shadow/reported y publicar desired retained desde backend/src/mqtt/client.js
+- [X] T012 Agregar helpers de estado derivado sincronizado, pendiente, rechazado, sin respuesta y no soportado en backend/src/services/deviceShadow.service.js
+- [X] T013 [P] Configurar emisión Socket.io por cliente desde backend/src/realtime/socketRegistry.js para shadow actualizado
+- [X] T014 Agregar pruebas de migración repetible, arranque y rollback SQL en backend/src/test/device-shadow.test.js
 
 **Checkpoint**: Persistencia, validación, MQTT, ACL y realtime base listos.
 

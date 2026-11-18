@@ -11,7 +11,7 @@ Fila única por dispositivo.
 | desired_value | INTEGER | 10-3600 |
 | desired_version | BIGINT | Incrementa por cambio válido |
 | desired_updated_at | TIMESTAMPTZ | Fecha del último cambio |
-| desired_updated_by | BIGINT nullable | Usuario admin; null para migración/backfill |
+| desired_updated_by | INTEGER nullable | Usuario admin; null para migración/backfill |
 | reported_value | INTEGER nullable | Último valor aplicado |
 | reported_version | BIGINT nullable | Versión aplicada |
 | reported_at | TIMESTAMPTZ nullable | Último reporte válido |

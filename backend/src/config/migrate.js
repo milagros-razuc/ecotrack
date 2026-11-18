@@ -1,5 +1,32 @@
 const bcrypt = require('bcryptjs');
+const fs = require('node:fs');
+const path = require('node:path');
 const pool = require('./db');
+
+async function asegurarMigracionDeviceShadow() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS schema_migrations (
+      version VARCHAR(255) PRIMARY KEY,
+      applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+
+  const version = '022_device_shadow';
+  const { rows } = await pool.query(
+    'SELECT 1 FROM schema_migrations WHERE version = $1',
+    [version],
+  );
+  if (rows.length > 0) return;
+
+  const migrationPath = path.resolve(__dirname, '../../migrations/022_device_shadow.sql');
+  const sql = fs.readFileSync(migrationPath, 'utf8');
+  await pool.query(sql);
+  await pool.query(
+    'INSERT INTO schema_migrations (version) VALUES ($1) ON CONFLICT (version) DO NOTHING',
+    [version],
+  );
+  console.log('Migración 022_device_shadow aplicada');
+}
 
 async function inicializarDB() {
   await pool.query(`
@@ -411,6 +438,7 @@ async function inicializarDB() {
     }
   }
 
+  await asegurarMigracionDeviceShadow();
   console.log('Base de datos lista');
 }
 

@@ -104,6 +104,44 @@ test('provisionDevice agrega permiso de publicación para lecturas propias', asy
   assert.equal(commands.some((command) => command.topic === 'ecotrack/DEVICE-A/firmware'), false);
 });
 
+test('provisionDevice separa shadow desired/reportado sin quitar lecturas', async () => {
+  const commands = [];
+  const dynamic = createService(async (_client, command) => {
+    commands.push(command);
+    return {};
+  });
+
+  await dynamic.provisionDevice({
+    deviceId: 'DEVICE-A',
+    password: 'synthetic-password',
+  });
+
+  assert.ok(commands.some((command) =>
+    command.command === 'addRoleACL'
+    && command.acltype === 'subscribePattern'
+    && command.topic === 'ecotrack/+/' + 'DEVICE-A/shadow/desired'
+    && command.allow === true
+  ));
+  assert.ok(commands.some((command) =>
+    command.command === 'addRoleACL'
+    && command.acltype === 'publishClientSend'
+    && command.topic === 'ecotrack/+/' + 'DEVICE-A/shadow/reported'
+    && command.allow === true
+  ));
+  assert.ok(commands.some((command) =>
+    command.command === 'addRoleACL'
+    && command.acltype === 'publishClientSend'
+    && command.topic === 'ecotrack/+/' + 'DEVICE-A/shadow/desired'
+    && command.allow === false
+  ));
+  assert.ok(commands.some((command) =>
+    command.command === 'addRoleACL'
+    && command.acltype === 'publishClientSend'
+    && command.topic === 'ecotrack/DEVICE-A/lecturas'
+    && command.allow === true
+  ));
+});
+
 test('removeDevice borra el rol si el cliente ya no existe', async () => {
   const commands = [];
   const dynamic = createService(async (_client, command) => {

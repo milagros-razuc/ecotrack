@@ -1,0 +1,216 @@
+const pool = require('../config/db');
+const {
+  shadowDesiredIntervalSchema,
+  shadowReportedIntervalSchema,
+  firmwareVersionMqttSchema,
+} = require('../schemas');
+
+const FACTORY_INTERVAL = Number(process.env.SHADOW_FACTORY_INTERVAL_SECONDS || 10);
+const NO_RESPONSE_TIMEOUT = Number(process.env.SHADOW_NO_RESPONSE_TIMEOUT_SECONDS || 60);
+const MIN_FIRMWARE_VERSION = process.env.SHADOW_MIN_FIRMWARE_VERSION || '1.1.0';
+
+function semverParts(version) {
+  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(version || ''));
+  return match ? match.slice(1).map(Number) : null;
+}
+
+function isFirmwareAtLeast(version, minimum) {
+  const current = semverParts(version);
+  const floor = semverParts(minimum);
+  if (!current || !floor) return false;
+  for (let i = 0; i < 3; i += 1) {
+    if (current[i] !== floor[i]) return current[i] > floor[i];
+  }
+  return true;
+}
+
+function deriveShadowState({ shadow, firmwareVersion, connectedAt, now = new Date() }) {
+  if (!isFirmwareAtLeast(firmwareVersion, MIN_FIRMWARE_VERSION)
+      || (connectedAt && !shadow?.reported_at)) {
+    return 'no_soportado';
+  }
+  if (shadow?.rejection_reason && shadow.rejection_at) return 'rechazado';
+  if (!shadow) return 'pendiente';
+  if (shadow.reported_version === shadow.desired_version
+      && shadow.reported_value === shadow.desired_value) {
+    return 'sincronizado';
+  }
+
+  const timeoutSeconds = shadow.no_response_timeout_seconds || NO_RESPONSE_TIMEOUT;
+  const onlineAt = connectedAt ? new Date(connectedAt) : null;
+  const elapsedSeconds = onlineAt && !Number.isNaN(onlineAt.getTime())
+    ? (now.getTime() - onlineAt.getTime()) / 1000
+    : 0;
+  return elapsedSeconds >= Math.max(30, timeoutSeconds) ? 'sin_respuesta' : 'pendiente';
+}
+
+async function crearSiAusente(codigo, desiredUpdatedBy = null, client = null) {
+  const executor = client || pool;
+  const existing = await executor.query(
+    `SELECT 1 FROM device_shadow WHERE dispositivo_codigo = $1`,
+    [codigo],
+  );
+  if (existing.rowCount > 0) return;
+
+  await executor.query(
+    `INSERT INTO device_shadow
+       (dispositivo_codigo, desired_key, desired_value, desired_version,
+        desired_updated_at, desired_updated_by, no_response_timeout_seconds)
+     VALUES ($1, 'measurement_interval', $2, 1, NOW(), $3, $4)
+     ON CONFLICT (dispositivo_codigo) DO NOTHING`,
+    [codigo, FACTORY_INTERVAL, desiredUpdatedBy, NO_RESPONSE_TIMEOUT],
+  );
+}
+
+async function cambiarDesired({ codigo, value, actorId, clienteId }) {
+  const desired = shadowDesiredIntervalSchema.parse({
+    key: 'measurement_interval',
+    value,
+    version: 1,
+  });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await client.query(
+      `SELECT s.*, d.cliente_id
+       FROM device_shadow s
+       JOIN dispositivos d ON d.codigo = s.dispositivo_codigo
+       WHERE s.dispositivo_codigo = $1 AND d.cliente_id = $2
+       FOR UPDATE OF s`,
+      [codigo, clienteId],
+    );
+    if (result.rowCount === 0) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+
+    const previous = result.rows[0];
+    const nextVersion = Number(previous.desired_version) + 1;
+    await client.query(
+      `UPDATE device_shadow
+       SET desired_value = $2,
+           desired_version = $3,
+           desired_updated_at = NOW(),
+           desired_updated_by = $4,
+           rejection_reason = NULL,
+           rejection_at = NULL
+       WHERE dispositivo_codigo = $1`,
+      [codigo, desired.value, nextVersion, actorId],
+    );
+    await client.query(
+      `INSERT INTO device_shadow_history
+         (dispositivo_codigo, cliente_id, actor_type, actor_id, desired_version,
+          previous_value, new_value, result)
+       VALUES ($1, $2, 'usuario', $3, $4, $5, $6, 'accepted')`,
+      [codigo, clienteId, String(actorId), nextVersion, previous.desired_value, desired.value],
+    );
+    await client.query('COMMIT');
+    return { value: desired.value, version: nextVersion };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+async function procesarReporte({ codigo, clienteId, report }) {
+  const parsed = shadowReportedIntervalSchema.parse(report);
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await client.query(
+      `SELECT s.*
+       FROM device_shadow s
+       JOIN dispositivos d ON d.codigo = s.dispositivo_codigo
+       WHERE s.dispositivo_codigo = $1 AND d.cliente_id = $2
+       FOR UPDATE OF s`,
+      [codigo, clienteId],
+    );
+    if (result.rowCount === 0) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+
+    const shadow = result.rows[0];
+    if (parsed.version !== Number(shadow.desired_version)) {
+      await client.query('ROLLBACK');
+      return { ignored: true, reason: 'stale_version' };
+    }
+
+    if (parsed.result === 'rejected') {
+      await client.query(
+        `UPDATE device_shadow
+         SET rejection_reason = $2, rejection_at = NOW()
+         WHERE dispositivo_codigo = $1`,
+        [codigo, parsed.reason || 'rechazado_por_dispositivo'],
+      );
+      await client.query(
+        `INSERT INTO device_shadow_history
+           (dispositivo_codigo, cliente_id, actor_type, actor_id,
+            desired_version, previous_value, new_value, result, reason)
+         VALUES ($1, $2, 'dispositivo', $3, $4, $5, $6, 'rejected', $7)`,
+        [codigo, clienteId, String(codigo), parsed.version,
+          shadow.reported_value, parsed.value, parsed.reason || 'rechazado_por_dispositivo'],
+      );
+    } else {
+      await client.query(
+        `UPDATE device_shadow
+         SET reported_value = $2,
+             reported_version = $3,
+             reported_at = NOW(),
+             rejection_reason = NULL,
+             rejection_at = NULL
+         WHERE dispositivo_codigo = $1`,
+        [codigo, parsed.value, parsed.version],
+      );
+      await client.query(
+        `INSERT INTO device_shadow_history
+           (dispositivo_codigo, cliente_id, actor_type, actor_id,
+            desired_version, previous_value, new_value, result)
+         VALUES ($1, $2, 'dispositivo', $3, $4, $5, $6, 'reported')`,
+        [codigo, clienteId, String(codigo), parsed.version,
+          shadow.reported_value, parsed.value],
+      );
+    }
+    await client.query('COMMIT');
+    return { result: parsed.result, version: parsed.version };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+async function obtener(codigo, clienteId) {
+  const result = await pool.query(
+    `SELECT s.*, d.cliente_id, d.firmware_version,
+            d.ultima_conexion
+     FROM device_shadow s
+     JOIN dispositivos d ON d.codigo = s.dispositivo_codigo
+     WHERE s.dispositivo_codigo = $1 AND d.cliente_id = $2`,
+    [codigo, clienteId],
+  );
+  if (result.rowCount === 0) return null;
+  const shadow = result.rows[0];
+  return {
+    shadow,
+    syncState: deriveShadowState({
+      shadow,
+      firmwareVersion: shadow.firmware_version,
+      connectedAt: shadow.ultima_conexion,
+    }),
+  };
+}
+
+module.exports = {
+  FACTORY_INTERVAL,
+  NO_RESPONSE_TIMEOUT,
+  MIN_FIRMWARE_VERSION,
+  deriveShadowState,
+  crearSiAusente,
+  cambiarDesired,
+  procesarReporte,
+  obtener,
+};

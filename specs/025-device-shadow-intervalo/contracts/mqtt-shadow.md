@@ -24,13 +24,9 @@ ACL:
 - The matching device may not publish.
 - Other devices may neither read nor publish.
 
-On device deactivation or reassignment, the backend publishes an empty retained
-payload to this topic. The empty payload removes the old desired snapshot and
-must not be interpreted as a valid interval:
-
-```json
-{}
-```
+On device deactivation or reassignment, the backend publishes a retained
+payload of zero bytes to this topic. MQTT removes the retained snapshot; no
+new subscriber receives a message for the old desired interval.
 
 ## Reported
 

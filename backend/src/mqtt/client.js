@@ -4,6 +4,7 @@ const dispositivosService = require('../services/dispositivos.service');
 const lecturasService = require('../services/lecturas.service');
 const umbralesService = require('../services/umbrales.service');
 const alertasService = require('../services/alertas.service');
+const deviceShadowService = require('../services/deviceShadow.service');
 const { lecturaMqttSchema, firmwareVersionMqttSchema } = require('../schemas');
 const { clientRoom } = require('../realtime/socketRegistry');
 
@@ -52,9 +53,13 @@ function iniciarMQTT(io) {
 
   mqttClient.on('connect', () => {
     console.log('Conectado a Mosquitto');
-    mqttClient.subscribe('ecotrack/+/lecturas', (lecturasError) => {
-      if (!lecturasError) console.log('Suscrito al tópico de lecturas');
-    });
+    mqttClient.subscribe(
+      ['ecotrack/+/lecturas', 'ecotrack/+/+/shadow/reported'],
+      { qos: 1 },
+      (error) => {
+        if (!error) console.log('Suscrito a lecturas y reportes shadow');
+      },
+    );
   });
 
   mqttClient.on('message', (topic, message) => {
@@ -68,8 +73,61 @@ function iniciarMQTT(io) {
   return mqttClient;
 }
 
+function publicarDesired(mqttClient, { clienteId, dispositivoCodigo, value, version }) {
+  if (!mqttClient) throw new Error('Cliente MQTT no disponible');
+  const topic = `ecotrack/${clienteId}/${dispositivoCodigo}/shadow/desired`;
+  const payload = JSON.stringify({
+    key: 'measurement_interval',
+    value,
+    version,
+    updatedAt: new Date().toISOString(),
+  });
+  return new Promise((resolve, reject) => {
+    mqttClient.publish(topic, payload, { qos: 1, retain: true }, (error) => {
+      if (error) reject(error);
+      else resolve({ topic, payload });
+    });
+  });
+}
+
 async function procesarMensaje(io, topic, message, recibidaEn = new Date()) {
   try {
+      const topicParts = topic.split('/');
+      if (topicParts.length === 5
+          && topicParts[0] === 'ecotrack'
+          && topicParts[3] === 'shadow'
+          && topicParts[4] === 'reported') {
+        const clienteIdFromTopic = Number(topicParts[1]);
+        const dispositivoCodigo = topicParts[2];
+        let report;
+        try {
+          report = JSON.parse(message.toString());
+        } catch {
+          console.error(`Reporte shadow descartado de ${dispositivoCodigo}: no es JSON válido`);
+          return;
+        }
+        const contexto = await dispositivosService.obtenerContextoLectura(dispositivoCodigo);
+        if (!contexto?.activo
+            || contexto.cliente_id !== clienteIdFromTopic
+            || contexto.cliente_id !== Number(contexto.cliente_id)) {
+          console.error(`Reporte shadow descartado: identidad o cliente no coincide para ${dispositivoCodigo}`);
+          return;
+        }
+        const resultado = await deviceShadowService.procesarReporte({
+          codigo: dispositivoCodigo,
+          clienteId: contexto.cliente_id,
+          report,
+        });
+        if (resultado) {
+          io.to(clientRoom(contexto.cliente_id)).emit('shadow', {
+            dispositivoCodigo,
+            syncState: resultado.result === 'rejected' ? 'rechazado' : 'pendiente',
+            version: resultado.version,
+            result: resultado.result,
+          });
+        }
+        return;
+      }
       const dispositivoCodigo = topic.split('/')[1];
 
       let dataCruda;
@@ -180,3 +238,4 @@ async function procesarMensaje(io, topic, message, recibidaEn = new Date()) {
 
 module.exports = iniciarMQTT;
 module.exports.procesarMensaje = procesarMensaje;
+module.exports.publicarDesired = publicarDesired;
