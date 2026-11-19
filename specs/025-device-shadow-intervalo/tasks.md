@@ -166,6 +166,11 @@
 - [ ] T072 Documentar el rollout VM, rollback ACL y compatibilidad firmware viejo en README.MD y specs/025-device-shadow-intervalo/quickstart.md
 - [ ] T073 Ejecutar backend npm test y suite firmware, revisar SC-001 a SC-007 en specs/025-device-shadow-intervalo/quickstart.md
 - [ ] T074 Revisar ausencia de secretos, payloads vacíos en baja y que las lecturas legacy siguen publiándose sin cambios
+- [X] T075 [P] Registrar cambios aceptados del shadow dentro de la misma transacción mediante registrarEnTransaccion, sin auditar la v1 de sistema
+- [X] T076 [P] Registrar rechazos HTTP de validación mediante registrar con valor rechazado y actor_tipo
+- [X] T077 Auditar baja de dispositivo dentro de la transacción y registrar limpieza retenida con console.info
+- [X] T078 [P] Verificar aislamiento de registros shadow en GET /api/auditoria con clientes distintos
+- [X] T079 [P] Agregar pruebas de comportamiento para PATCH aceptado, primer PATCH, rechazo, rollback y aislamiento
 
 ## Dependencies & Execution Order
 

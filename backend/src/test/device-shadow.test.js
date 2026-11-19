@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
+const { createRealtimeFixture } = require('./realtime.test-support');
 
 const {
   deriveShadowState,
@@ -302,6 +303,23 @@ test('primer PATCH sin fila crea v1 inicial y cambia a v2 con dos historiales', 
         { version: 1, actor: 'sistema', previous: null, newValue: 10 },
         { version: 2, actor: 'usuario', previous: 10, newValue: 30 },
       ]);
+      const { rows: audits } = await pool.query(
+        `SELECT cliente_id, usuario_id, usuario_username, actor_tipo, accion,
+                entidad, entidad_id, detalle
+         FROM auditoria
+         WHERE accion = 'shadow.intervalo.actualizado'
+           AND entidad = 'dispositivo'
+           AND entidad_id = 'SHADOW-FIRST-PATCH'`,
+      );
+      assert.equal(audits.length, 1);
+      assert.equal(audits[0].cliente_id, clienteId);
+      assert.equal(audits[0].usuario_id, usuarioId);
+      assert.equal(audits[0].actor_tipo, 'tenant');
+      assert.deepEqual(JSON.parse(audits[0].detalle), {
+        intervalo_anterior: 10,
+        intervalo_nuevo: 30,
+        desired_version: 2,
+      });
     } finally {
       await pool.end();
       delete require.cache[shadowPath];
@@ -443,6 +461,148 @@ test('reclamar crea snapshot v1 y limpieza usa el cliente anterior', async (cont
       }
     }
   });
+});
+
+test('audita PATCH shadow aceptado y rechazado, rollback e aislamiento entre clientes', async (context) => {
+  if (!process.env.TEST_DATABASE_URL) {
+    context.skip('TEST_DATABASE_URL no está configurada');
+    return;
+  }
+
+  const fixture = await createRealtimeFixture();
+  const baseUrl = `http://127.0.0.1:${fixture.server.address().port}`;
+  const tokenA = fixture.signToken(fixture.seed.users.a);
+  const tokenB = fixture.signToken(fixture.seed.users.b);
+  try {
+    const rejected = await fetch(
+      `${baseUrl}/api/dispositivos/${fixture.seed.devices.a}/shadow/measurement_interval`,
+      {
+        method: 'PATCH',
+        headers: { Authorization: tokenA, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ value: 3601 }),
+      },
+    );
+    assert.equal(rejected.status, 400);
+
+    const { rows: rejectionAudits } = await fixture.pool.query(
+      `SELECT cliente_id, usuario_id, usuario_username, actor_tipo, detalle
+       FROM auditoria
+       WHERE accion = 'shadow.intervalo.rechazado'
+         AND entidad = 'dispositivo'
+         AND entidad_id = $1`,
+      [fixture.seed.devices.a],
+    );
+    assert.equal(rejectionAudits.length, 1);
+    assert.equal(rejectionAudits[0].cliente_id, fixture.seed.clients.a.id);
+    assert.equal(rejectionAudits[0].usuario_id, fixture.seed.users.a.id);
+    assert.equal(rejectionAudits[0].actor_tipo, 'tenant');
+    assert.deepEqual(JSON.parse(rejectionAudits[0].detalle), {
+      valor_rechazado: 3601,
+      tipo_rechazado: 'number',
+    });
+
+    const accepted = await fetch(
+      `${baseUrl}/api/dispositivos/${fixture.seed.devices.a}/shadow/measurement_interval`,
+      {
+        method: 'PATCH',
+        headers: { Authorization: tokenA, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ value: 30 }),
+      },
+    );
+    assert.equal(accepted.status, 200);
+
+    const { rows: acceptedAudits } = await fixture.pool.query(
+      `SELECT cliente_id, usuario_id, usuario_username, actor_tipo, detalle
+       FROM auditoria
+       WHERE accion = 'shadow.intervalo.actualizado'
+         AND entidad = 'dispositivo'
+         AND entidad_id = $1`,
+      [fixture.seed.devices.a],
+    );
+    assert.equal(acceptedAudits.length, 1);
+    assert.equal(acceptedAudits[0].cliente_id, fixture.seed.clients.a.id);
+    assert.equal(acceptedAudits[0].usuario_id, fixture.seed.users.a.id);
+    assert.equal(acceptedAudits[0].actor_tipo, 'tenant');
+    assert.equal(JSON.parse(acceptedAudits[0].detalle).intervalo_nuevo, 30);
+
+    await fixture.pool.query(`
+      CREATE OR REPLACE FUNCTION test_fail_shadow_audit()
+      RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        IF NEW.accion = 'shadow.intervalo.actualizado' THEN
+          RAISE EXCEPTION 'fallo simulado de auditoría shadow';
+        END IF;
+        RETURN NEW;
+      END
+      $$;
+      CREATE TRIGGER test_fail_shadow_audit_trigger
+      BEFORE INSERT ON auditoria
+      FOR EACH ROW EXECUTE FUNCTION test_fail_shadow_audit();
+    `);
+    try {
+      const rolledBack = await fetch(
+        `${baseUrl}/api/dispositivos/${fixture.seed.devices.a}/shadow/measurement_interval`,
+        {
+          method: 'PATCH',
+          headers: { Authorization: tokenA, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ value: 45 }),
+        },
+      );
+      assert.equal(rolledBack.status, 500);
+
+      const { rows: afterRollback } = await fixture.pool.query(
+        `SELECT desired_value, desired_version
+         FROM device_shadow
+         WHERE dispositivo_codigo = $1`,
+        [fixture.seed.devices.a],
+      );
+      assert.equal(afterRollback[0].desired_value, 30);
+      const { rows: auditAfterRollback } = await fixture.pool.query(
+        `SELECT id FROM auditoria
+         WHERE accion = 'shadow.intervalo.actualizado'
+           AND entidad_id = $1`,
+        [fixture.seed.devices.a],
+      );
+      assert.equal(auditAfterRollback.length, 1);
+    } finally {
+      await fixture.pool.query('DROP TRIGGER IF EXISTS test_fail_shadow_audit_trigger ON auditoria');
+      await fixture.pool.query('DROP FUNCTION IF EXISTS test_fail_shadow_audit()');
+    }
+
+    const auditA = await fetch(`${baseUrl}/api/auditoria?accion=shadow.intervalo.actualizado`, {
+      headers: { Authorization: tokenA },
+    });
+    assert.equal(auditA.status, 200);
+    const auditABody = await auditA.json();
+    assert.equal(auditABody.data.some((row) => row.entidad_id === fixture.seed.devices.a), true);
+
+    const auditB = await fetch(`${baseUrl}/api/auditoria?accion=shadow.intervalo.actualizado`, {
+      headers: { Authorization: tokenB },
+    });
+    assert.equal(auditB.status, 200);
+    const auditBBody = await auditB.json();
+    assert.equal(auditBBody.data.some((row) => row.entidad_id === fixture.seed.devices.a), false);
+
+    const deleted = await fetch(`${baseUrl}/api/dispositivos/${fixture.seed.devices.a}`, {
+      method: 'DELETE',
+      headers: { Authorization: tokenA },
+    });
+    assert.equal(deleted.status, 204);
+    const { rows: bajaAudits } = await fixture.pool.query(
+      `SELECT cliente_id, usuario_id, usuario_username, actor_tipo, accion, entidad, entidad_id
+       FROM auditoria
+       WHERE accion = 'baja_dispositivo'
+         AND entidad = 'dispositivo'
+         AND entidad_id = $1`,
+      [fixture.seed.devices.a],
+    );
+    assert.equal(bajaAudits.length, 1);
+    assert.equal(bajaAudits[0].cliente_id, fixture.seed.clients.a.id);
+    assert.equal(bajaAudits[0].usuario_id, fixture.seed.users.a.id);
+    assert.equal(bajaAudits[0].actor_tipo, 'tenant');
+  } finally {
+    await fixture.close();
+  }
 });
 
 test('US2 permite solo roles admin/platform_admin y rechaza otros clientes', () => {

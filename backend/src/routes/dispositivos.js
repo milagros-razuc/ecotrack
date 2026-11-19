@@ -1,6 +1,5 @@
 const express = require('express');
 const dispositivosService = require('../services/dispositivos.service');
-const auditoriaService = require('../services/auditoria.service');
 const validar = require('../middleware/validar');
 const verificarRol = require('../middleware/rol');
 const { dispositivoSchema } = require('../schemas');
@@ -87,20 +86,14 @@ router.post('/:codigo/reset-credenciales', verificarRol('admin'),
 
 router.delete('/:codigo', verificarRol('admin'), async (req, res, next) => {
   try {
-    const eliminado = await dispositivosService.eliminar(req.params.codigo, req.clienteId);
+    const eliminado = await dispositivosService.eliminar(req.params.codigo, req.clienteId, {
+      usuarioId: req.usuario.sub,
+      usuarioUsername: req.usuario.username,
+      actorTipo: req.usuario.rol === 'platform_admin' ? 'platform_admin' : 'tenant',
+    });
     if (!eliminado) {
       return res.status(404).json({ error: 'Dispositivo no encontrado' });
     }
-
-    await auditoriaService.registrar({
-      clienteId: req.clienteId,
-      usuarioId: req.usuario.sub,
-      usuarioUsername: req.usuario.username,
-      accion: 'baja_dispositivo',
-      entidad: 'dispositivo',
-      entidadId: req.params.codigo,
-      detalle: `Dispositivo ${req.params.codigo} liberado y dado de baja`,
-    });
 
     res.status(204).send();
   } catch (err) {

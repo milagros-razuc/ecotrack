@@ -5,12 +5,13 @@ const pool = require('../config/db');
 // real ya se confirmó, y a propósito no relanza el error si falla: un
 // problema al registrar la auditoría no debe romper la operación
 // administrativa que el usuario ya hizo con éxito.
-async function registrar({ clienteId, usuarioId, usuarioUsername, accion, entidad, entidadId, detalle }) {
+async function registrar({ clienteId, usuarioId, usuarioUsername, actorTipo = 'tenant', accion, entidad, entidadId, detalle }) {
   try {
     await pool.query(
-      `INSERT INTO auditoria (cliente_id, usuario_id, usuario_username, accion, entidad, entidad_id, detalle)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-      [clienteId, usuarioId, usuarioUsername, accion, entidad, entidadId, detalle || null]
+      `INSERT INTO auditoria
+         (cliente_id, usuario_id, usuario_username, actor_tipo, accion, entidad, entidad_id, detalle)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [clienteId, usuarioId, usuarioUsername, actorTipo, accion, entidad, entidadId, detalle || null]
     );
   } catch (err) {
     console.error('No se pudo registrar en auditoría:', err.message);

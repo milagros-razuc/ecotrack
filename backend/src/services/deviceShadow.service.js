@@ -1,4 +1,5 @@
 const pool = require('../config/db');
+const auditoriaService = require('./auditoria.service');
 const {
   shadowDesiredIntervalSchema,
   shadowReportedIntervalSchema,
@@ -66,6 +67,16 @@ async function cambiarDesired({ codigo, value, actorId, clienteId }) {
       return null;
     }
 
+    const actorResult = await client.query(
+      'SELECT id, username, rol FROM usuarios WHERE id = $1',
+      [actorId],
+    );
+    const actor = actorResult.rows[0];
+    if (!actor) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+
     const row = result.rows[0];
     let previousValue = null;
     let nextVersion = 1;
@@ -119,6 +130,20 @@ async function cambiarDesired({ codigo, value, actorId, clienteId }) {
        VALUES ($1, $2, 'usuario', $3, $4, $5, $6, 'accepted')`,
       [codigo, clienteId, String(actorId), nextVersion, previousValue, desired.value],
     );
+    await auditoriaService.registrarEnTransaccion(client, {
+      clienteId,
+      usuarioId: actor.id,
+      usuarioUsername: actor.username,
+      actorTipo: actor.rol === 'platform_admin' ? 'platform_admin' : 'tenant',
+      accion: 'shadow.intervalo.actualizado',
+      entidad: 'dispositivo',
+      entidadId: codigo,
+      detalle: JSON.stringify({
+        intervalo_anterior: previousValue,
+        intervalo_nuevo: desired.value,
+        desired_version: nextVersion,
+      }),
+    });
     await client.query('COMMIT');
     return { value: desired.value, version: nextVersion };
   } catch (error) {

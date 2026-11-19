@@ -23,6 +23,7 @@ const resetPasswordHandler = require('./routes/reset-password');
 const deviceShadowService = require('./services/deviceShadow.service');
 const mqttClientModule = require('./mqtt/client');
 const dispositivosService = require('./services/dispositivos.service');
+const auditoriaService = require('./services/auditoria.service');
 const { shadowDesiredIntervalSchema } = require('./schemas');
 
 const { apiPublicaPorIp } = require('./middleware/rateLimiter');
@@ -102,6 +103,28 @@ app.patch('/api/dispositivos/:codigo/shadow/measurement_interval', verificarToke
       version: 1,
     });
     if (!parsed.success) {
+      let rejectedClienteId = rol === 'platform_admin'
+        ? await dispositivosService.obtenerClienteId(req.params.codigo)
+        : req.usuario.clienteId;
+      if (rejectedClienteId) {
+        const rawValue = req.body?.value;
+        const rejectedValue = ['number', 'string', 'boolean'].includes(typeof rawValue)
+          ? rawValue
+          : null;
+        await auditoriaService.registrar({
+          clienteId: rejectedClienteId,
+          usuarioId: req.usuario.sub,
+          usuarioUsername: req.usuario.username,
+          actorTipo: rol === 'platform_admin' ? 'platform_admin' : 'tenant',
+          accion: 'shadow.intervalo.rechazado',
+          entidad: 'dispositivo',
+          entidadId: req.params.codigo,
+          detalle: JSON.stringify({
+            valor_rechazado: rejectedValue,
+            tipo_rechazado: typeof rawValue,
+          }),
+        });
+      }
       return res.status(400).json({
         error: 'El intervalo debe ser un entero entre 10 y 3600',
       });

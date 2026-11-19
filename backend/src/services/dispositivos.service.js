@@ -290,7 +290,7 @@ async function limpiarRetenidoAnterior({ codigo, oldClientId, newClientId }) {
 
 // Baja lógica transaccional, restringida al cliente dueño del dispositivo:
 // libera el dispositivo y elimina sus umbrales sin tocar el histórico.
-async function eliminar(codigo, clienteId) {
+async function eliminar(codigo, clienteId, actor = null) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -309,9 +309,22 @@ async function eliminar(codigo, clienteId) {
 
     await client.query('DELETE FROM umbrales WHERE dispositivo_codigo = $1', [codigo]);
     await client.query('DELETE FROM device_shadow WHERE dispositivo_codigo = $1', [codigo]);
+    if (actor?.usuarioId) {
+      await auditoriaService.registrarEnTransaccion(client, {
+        clienteId,
+        usuarioId: actor.usuarioId,
+        usuarioUsername: actor.usuarioUsername,
+        actorTipo: actor.actorTipo || 'tenant',
+        accion: 'baja_dispositivo',
+        entidad: 'dispositivo',
+        entidadId: codigo,
+        detalle: JSON.stringify({ motivo: 'baja_dispositivo' }),
+      });
+    }
     await client.query('COMMIT');
     try {
       const mqttClientModule = require('../mqtt/client');
+      console.info(`Limpiando shadow retenido: device=${codigo}, cliente=${clienteId}`);
       await mqttClientModule.limpiarDesired({
         clienteId,
         dispositivoCodigo: codigo,
