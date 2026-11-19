@@ -1,4 +1,4 @@
-const fs = require('fs');
+﻿const fs = require('fs');
 const mqtt = require('mqtt');
 const dispositivosService = require('../services/dispositivos.service');
 const lecturasService = require('../services/lecturas.service');
@@ -63,7 +63,7 @@ function iniciarMQTT(io) {
         }
         const denied = (granted || []).filter((grant) => grant?.qos === 128);
         if (denied.length > 0) {
-          console.error('Suscripción MQTT denegada:', denied.map((grant) =>
+          console.error('SuscripciÃ³n MQTT denegada:', denied.map((grant) =>
             `${grant.topic || 'desconocido'} (qos=128)`
           ).join(', '));
           return;
@@ -78,7 +78,7 @@ function iniciarMQTT(io) {
   });
 
   mqttClient.on('error', (err) => {
-    console.error('Error de conexión MQTT:', err.message);
+    console.error('Error de conexiÃ³n MQTT:', err.message);
   });
 
   return mqttClient;
@@ -102,7 +102,6 @@ function publicarDesired(mqttClient, { clienteId, dispositivoCodigo, value, vers
 }
 
 async function procesarMensaje(io, topic, message, recibidaEn = new Date()) {
-  console.log('MQTT msg', topic);
   try {
       const topicParts = topic.split('/');
       if (topicParts.length === 5
@@ -115,7 +114,7 @@ async function procesarMensaje(io, topic, message, recibidaEn = new Date()) {
         try {
           report = JSON.parse(message.toString());
         } catch {
-          console.error(`Reporte shadow descartado de ${dispositivoCodigo}: no es JSON válido`);
+          console.error(`Reporte shadow descartado de ${dispositivoCodigo}: no es JSON vÃ¡lido`);
           return;
         }
         const contexto = await dispositivosService.obtenerContextoLectura(dispositivoCodigo);
@@ -136,7 +135,7 @@ async function procesarMensaje(io, topic, message, recibidaEn = new Date()) {
           if (resultado.reason === 'duplicate') {
             console.info(`Reporte shadow ignorado: reporte duplicado device=${dispositivoCodigo} cliente=${contexto.cliente_id} version=${report?.version} motivo=duplicate`);
           } else if (resultado.reason === 'stale_version') {
-            console.info(`Reporte shadow ignorado: versión fuera de orden device=${dispositivoCodigo} cliente=${contexto.cliente_id} version=${report?.version} motivo=stale_version`);
+            console.info(`Reporte shadow ignorado: versiÃ³n fuera de orden device=${dispositivoCodigo} cliente=${contexto.cliente_id} version=${report?.version} motivo=stale_version`);
           } else {
             console.info(`Reporte shadow ignorado device=${dispositivoCodigo} cliente=${contexto.cliente_id} version=${report?.version} motivo=${resultado.reason}`);
           }
@@ -166,13 +165,13 @@ async function procesarMensaje(io, topic, message, recibidaEn = new Date()) {
       try {
         dataCruda = JSON.parse(message.toString());
       } catch (err) {
-        console.error(`Mensaje MQTT descartado de ${dispositivoCodigo}: no es JSON válido`);
+        console.error(`Mensaje MQTT descartado de ${dispositivoCodigo}: no es JSON vÃ¡lido`);
         return;
       }
 
-      // RF04/RNF03: único canal de ingesta que llegaba sin validar. Un
+      // RF04/RNF03: Ãºnico canal de ingesta que llegaba sin validar. Un
       // payload con campos faltantes, de tipo incorrecto o fuera de rango
-      // físico se descarta acá, antes de tocar dispositivos/lecturas.
+      // fÃ­sico se descarta acÃ¡, antes de tocar dispositivos/lecturas.
       const resultado = lecturaMqttSchema.safeParse(dataCruda);
       if (!resultado.success) {
         const detalle = resultado.error.issues.map(i => `${i.path.join('.')}: ${i.message}`).join('; ');
@@ -185,13 +184,13 @@ async function procesarMensaje(io, topic, message, recibidaEn = new Date()) {
       // el mensaje antes de tocar lecturas/alertas. 
       const contexto = await dispositivosService.obtenerContextoLectura(dispositivoCodigo);
       if (contexto?.activo === false) {
-        console.log(`Mensaje MQTT descartado: ${dispositivoCodigo} está dado de baja`);
+        console.log(`Mensaje MQTT descartado: ${dispositivoCodigo} estÃ¡ dado de baja`);
         return;
       }
 
       const receivedAt = recibidaEn instanceof Date ? recibidaEn : new Date(recibidaEn);
       if (Number.isNaN(receivedAt.getTime())) {
-        console.error(`Mensaje MQTT descartado de ${dispositivoCodigo}: hora de recepción inválida`);
+        console.error(`Mensaje MQTT descartado de ${dispositivoCodigo}: hora de recepciÃ³n invÃ¡lida`);
         return;
       }
 
@@ -209,7 +208,7 @@ async function procesarMensaje(io, topic, message, recibidaEn = new Date()) {
       const clienteId = contexto?.cliente_id ?? null;
       if (clienteId === null || clienteId === undefined) {
         await dispositivosService.registrarConexion(dispositivoCodigo, receivedAt);
-        console.log(`Mensaje MQTT descartado: ${dispositivoCodigo} no tiene dueño`);
+        console.log(`Mensaje MQTT descartado: ${dispositivoCodigo} no tiene dueÃ±o`);
         return;
       }
 
@@ -224,7 +223,7 @@ async function procesarMensaje(io, topic, message, recibidaEn = new Date()) {
         const resultadoFirmware = firmwareVersionMqttSchema.safeParse({ version: data.fw });
         if (!resultadoFirmware.success) {
           delete data.fw;
-          console.error(`Reporte de firmware descartado de ${dispositivoCodigo}: versión inválida`);
+          console.error(`Reporte de firmware descartado de ${dispositivoCodigo}: versiÃ³n invÃ¡lida`);
         } else {
           const guardado = await dispositivosService.guardarReporteFirmware({
             dispositivoCodigo,
