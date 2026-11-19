@@ -137,6 +137,13 @@ async function procesarReporte({ codigo, clienteId, report }) {
       await client.query('ROLLBACK');
       return { ignored: true, reason: 'stale_version' };
     }
+    if (shadow.reported_version !== null
+        && shadow.reported_value !== null
+        && parsed.version === Number(shadow.reported_version)
+        && parsed.value === Number(shadow.reported_value)) {
+      await client.query('ROLLBACK');
+      return { ignored: true, reason: 'duplicate' };
+    }
 
     if (parsed.result === 'rejected') {
       await client.query(
@@ -184,16 +191,39 @@ async function procesarReporte({ codigo, clienteId, report }) {
 }
 
 async function obtener(codigo, clienteId) {
-  const result = await pool.query(
-    `SELECT s.*, d.cliente_id, d.firmware_version,
-            d.ultima_conexion
-     FROM device_shadow s
-     JOIN dispositivos d ON d.codigo = s.dispositivo_codigo
-     WHERE s.dispositivo_codigo = $1 AND d.cliente_id = $2`,
-    [codigo, clienteId],
-  );
+  let result;
+  if (clienteId === null || clienteId === undefined) {
+    result = await pool.query(
+      `SELECT s.*, d.cliente_id, d.firmware_version, d.ultima_conexion
+       FROM dispositivos d
+       LEFT JOIN device_shadow s ON s.dispositivo_codigo = d.codigo
+       WHERE d.codigo = $1 AND d.activo = true`,
+      [codigo],
+    );
+  } else {
+    result = await pool.query(
+      `SELECT s.*, d.cliente_id, d.firmware_version, d.ultima_conexion
+       FROM dispositivos d
+       LEFT JOIN device_shadow s ON s.dispositivo_codigo = d.codigo
+       WHERE d.codigo = $1 AND d.cliente_id = $2 AND d.activo = true`,
+      [codigo, clienteId],
+    );
+  }
   if (result.rowCount === 0) return null;
-  const shadow = result.rows[0];
+  const row = result.rows[0];
+  if (!row.desired_key) {
+    await crearSiAusente(codigo, null);
+    const created = await pool.query(
+      `SELECT s.*, d.cliente_id, d.firmware_version, d.ultima_conexion
+       FROM device_shadow s
+       JOIN dispositivos d ON d.codigo = s.dispositivo_codigo
+       WHERE s.dispositivo_codigo = $1`,
+      [codigo],
+    );
+    if (created.rowCount === 0) return null;
+    Object.assign(row, created.rows[0]);
+  }
+  const shadow = row;
   return {
     shadow,
     syncState: deriveShadowState({

@@ -15,6 +15,18 @@ const clientNames = [
   { label: 'A', deviceId: process.env.DYNSEC_DEVICE_A || 'DYNSEC-A' },
   { label: 'B', deviceId: process.env.DYNSEC_DEVICE_B || 'DYNSEC-B' },
 ];
+function readArgument(name) {
+  const index = process.argv.indexOf(`--${name}`);
+  return index >= 0 ? process.argv[index + 1] || null : null;
+}
+
+const clientId = process.env.SHADOW_TEST_CLIENT_ID
+  || readArgument('client-id')
+  || null;
+
+if (process.argv.includes('--client-id') && !readArgument('client-id')) {
+  throw new Error('Falta el valor de --client-id');
+}
 
 function readEnv(name) {
   const line = fs.readFileSync(envPath, 'utf8')
@@ -138,6 +150,51 @@ async function ensureRole(client, roleName, topic) {
       if (!error.message.includes('rejected')) throw error;
     }
   }
+
+}
+
+async function ensureShadowRole(client, roleName, clientId, deviceId) {
+  if (!Number.isInteger(Number(clientId)) || Number(clientId) < 1) {
+    throw new Error('SHADOW_TEST_CLIENT_ID o --client-id debe ser un entero positivo');
+  }
+
+  const reportedTopic = `ecotrack/${clientId}/${deviceId}/shadow/reported`;
+  const desiredTopic = `ecotrack/${clientId}/${deviceId}/shadow/desired`;
+
+  try {
+    await request(client, { command: 'createRole', rolename: roleName });
+  } catch (error) {
+    if (!error.message.includes('rejected')) throw error;
+  }
+
+  const shadowAcls = [
+    {
+      acltype: 'publishClientSend',
+      topic: reportedTopic,
+      allow: true,
+      priority: 10,
+    },
+    {
+      acltype: 'subscribeLiteral',
+      topic: desiredTopic,
+      allow: true,
+      priority: 10,
+    },
+    {
+      acltype: 'publishClientReceive',
+      topic: desiredTopic,
+      allow: true,
+      priority: 10,
+    },
+  ];
+
+  for (const acl of shadowAcls) {
+    await request(client, {
+      command: 'addRoleACL',
+      rolename: roleName,
+      ...acl,
+    });
+  }
 }
 
 async function ensureClient(client, entry) {
@@ -147,6 +204,7 @@ async function ensureClient(client, entry) {
   const topic = `ecotrack/${entry.deviceId}/#`;
   validateDeviceId(entry.deviceId);
   await ensureRole(client, roleName, topic);
+  await ensureShadowRole(client, roleName, clientId, entry.deviceId);
   try {
     await request(client, {
       command: 'createClient',
@@ -163,7 +221,14 @@ async function ensureClient(client, entry) {
       if (!roleError.message.includes('rejected')) throw roleError;
     }
   }
-  return { label: entry.label, deviceId: entry.deviceId, username, password, topic };
+  return {
+    label: entry.label,
+    deviceId: entry.deviceId,
+    clientId: Number(clientId),
+    username,
+    password,
+    topic,
+  };
 }
 
 async function main() {
@@ -184,6 +249,7 @@ async function main() {
     fs.writeFileSync(statePath, JSON.stringify({
       brokerUrl,
       caPath,
+      clientId: clientId ? Number(clientId) : null,
       clients,
     }), { mode: 0o600 });
     console.log(`Provisioned dynamic-security clients A/B; credentials stored outside repo at ${statePath}`);

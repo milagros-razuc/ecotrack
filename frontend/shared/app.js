@@ -91,6 +91,10 @@ if (!window.ecotrackAccesoDenegado && typeof io !== 'undefined') {
   socket.on('alerta-accion', (accion) => {
     window.dispatchEvent(new CustomEvent('ecotrack:alerta-accion', { detail: accion }));
   });
+
+  socket.on('shadow', (shadow) => {
+    window.dispatchEvent(new CustomEvent('ecotrack:shadow', { detail: shadow }));
+  });
 }
 
 // ─── Theme ─────────────────────────────────────────────────────────────

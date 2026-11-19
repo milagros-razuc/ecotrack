@@ -20,6 +20,7 @@ const verificarRol = require('./middleware/rol');
 const extraerCliente = require('./middleware/cliente');
 const requirePlatformAdmin = require('./middleware/platformAdmin');
 const resetPasswordHandler = require('./routes/reset-password');
+const deviceShadowService = require('./services/deviceShadow.service');
 
 const { apiPublicaPorIp } = require('./middleware/rateLimiter');
 const { obtenerOrigenesPermitidos } = require('./config/cors');
@@ -46,6 +47,45 @@ app.use('/api/auth', authRouter);
 app.use('/api/plataforma', verificarToken, requirePlatformAdmin, plataformaRouter);
 
 // Protegidas: requieren estar logueado Y tener clienteId en el token
+app.get('/api/dispositivos/:codigo/shadow', verificarToken, async (req, res, next) => {
+  try {
+    const rol = req.usuario.rol;
+    if (!['admin', 'comun', 'platform_admin'].includes(rol)) {
+      return res.status(403).json({ error: 'No tenés permisos para realizar esta acción' });
+    }
+    const clienteId = rol === 'platform_admin' ? null : req.usuario.clienteId;
+    if (rol !== 'platform_admin' && !clienteId) {
+      return res.status(404).json({ error: 'Dispositivo no encontrado' });
+    }
+    const result = await deviceShadowService.obtener(req.params.codigo, clienteId);
+    if (!result) {
+      return res.status(404).json({ error: 'Dispositivo no encontrado' });
+    }
+    const shadow = result.shadow;
+    return res.json({
+      device: req.params.codigo,
+      desired: {
+        key: shadow.desired_key,
+        value: shadow.desired_value,
+        version: shadow.desired_version,
+      },
+      reported: {
+        value: shadow.reported_value,
+        version: shadow.reported_version,
+        reportedAt: shadow.reported_at,
+      },
+      syncState: result.syncState,
+      rejectionReason: shadow.rejection_reason,
+      firmware: {
+        version: shadow.firmware_version || 'desconocida',
+        reportedAt: shadow.firmware_reported_at || null,
+      },
+      noResponseTimeoutSeconds: shadow.no_response_timeout_seconds,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
 app.use('/api/dispositivos', verificarToken, extraerCliente, dispositivosRouter);
 app.use('/api/lecturas', verificarToken, extraerCliente, lecturasRouter);
 app.use('/api/alertas', verificarToken, extraerCliente, alertasRouter);

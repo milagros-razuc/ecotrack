@@ -6,7 +6,7 @@ const umbralesService = require('../services/umbrales.service');
 const alertasService = require('../services/alertas.service');
 const deviceShadowService = require('../services/deviceShadow.service');
 const { lecturaMqttSchema, firmwareVersionMqttSchema } = require('../schemas');
-const { clientRoom } = require('../realtime/socketRegistry');
+const { clientRoom, getActiveRegistry } = require('../realtime/socketRegistry');
 
 async function evaluarUmbral(io, dispositivoCodigo, variable, valor, clienteId) {
   if (valor === undefined || valor === null || clienteId === null || clienteId === undefined) return;
@@ -56,8 +56,19 @@ function iniciarMQTT(io) {
     mqttClient.subscribe(
       ['ecotrack/+/lecturas', 'ecotrack/+/+/shadow/reported'],
       { qos: 1 },
-      (error) => {
-        if (!error) console.log('Suscrito a lecturas y reportes shadow');
+      (error, granted) => {
+        if (error) {
+          console.error('Error suscribiendo a lecturas/reports shadow:', error.message);
+          return;
+        }
+        const denied = (granted || []).filter((grant) => grant?.qos === 128);
+        if (denied.length > 0) {
+          console.error('Suscripción MQTT denegada:', denied.map((grant) =>
+            `${grant.topic || 'desconocido'} (qos=128)`
+          ).join(', '));
+          return;
+        }
+        console.log('Suscrito a lecturas y reportes shadow');
       },
     );
   });
@@ -91,6 +102,7 @@ function publicarDesired(mqttClient, { clienteId, dispositivoCodigo, value, vers
 }
 
 async function procesarMensaje(io, topic, message, recibidaEn = new Date()) {
+  console.log('MQTT msg', topic);
   try {
       const topicParts = topic.split('/');
       if (topicParts.length === 5
@@ -118,10 +130,30 @@ async function procesarMensaje(io, topic, message, recibidaEn = new Date()) {
           clienteId: contexto.cliente_id,
           report,
         });
-        if (resultado) {
+        if (resultado === null) {
+          console.info(`Reporte shadow ignorado: dispositivo o shadow inexistente device=${dispositivoCodigo} cliente=${contexto.cliente_id}`);
+        } else if (resultado?.ignored) {
+          if (resultado.reason === 'duplicate') {
+            console.info(`Reporte shadow ignorado: reporte duplicado device=${dispositivoCodigo} cliente=${contexto.cliente_id} version=${report?.version} motivo=duplicate`);
+          } else if (resultado.reason === 'stale_version') {
+            console.info(`Reporte shadow ignorado: versión fuera de orden device=${dispositivoCodigo} cliente=${contexto.cliente_id} version=${report?.version} motivo=stale_version`);
+          } else {
+            console.info(`Reporte shadow ignorado device=${dispositivoCodigo} cliente=${contexto.cliente_id} version=${report?.version} motivo=${resultado.reason}`);
+          }
+        } else if (resultado) {
+          const estadoActual = await deviceShadowService.obtener(dispositivoCodigo, contexto.cliente_id);
           io.to(clientRoom(contexto.cliente_id)).emit('shadow', {
             dispositivoCodigo,
-            syncState: resultado.result === 'rejected' ? 'rechazado' : 'pendiente',
+            syncState: estadoActual?.syncState
+              || (resultado.result === 'rejected' ? 'rechazado' : 'pendiente'),
+            version: resultado.version,
+            result: resultado.result,
+          });
+          getActiveRegistry()?.emitToPlatformAdmins('shadow', {
+            dispositivoCodigo,
+            clienteId: contexto.cliente_id,
+            syncState: estadoActual?.syncState
+              || (resultado.result === 'rejected' ? 'rechazado' : 'pendiente'),
             version: resultado.version,
             result: resultado.result,
           });

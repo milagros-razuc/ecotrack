@@ -67,18 +67,91 @@ Verify with both MQTT and API:
 
 ## 7. MQTT device simulator
 
-Run from the repository:
+El simulador usa únicamente credenciales externas. No acepta ni guarda
+credenciales dentro del repositorio y no imprime usuario ni contraseña.
+
+### Obtener credenciales locales de prueba
+
+Desde la raíz del repositorio, aprovisionar dos dispositivos sintéticos:
 
 ```powershell
-node backend\scripts\simulate-device-shadow.js --device TEST-A --scenario versions
-node backend\scripts\simulate-device-shadow.js --device TEST-A --scenario duplicate
-node backend\scripts\simulate-device-shadow.js --device TEST-A --scenario reject
-node backend\scripts\simulate-device-shadow.js --device TEST-A --scenario offline
+node scripts\provision-mqtt-dynamic.js --client-id 1
 ```
 
-The script loads test credentials outside the repository and must not accept
-credentials by command line. Each scenario reports expected and observed state,
-including old/new version ordering and retained delivery.
+Este script lee la configuración local y guarda el usuario y contraseña generados
+fuera del repositorio, por defecto en
+`$env:TEMP\ecotrack-dynsec-test-clients.json`. En PowerShell puede seleccionarse
+otra ubicación con `DYNSEC_STATE_FILE`.
+
+```powershell
+$env:DYNSEC_STATE_FILE = "$env:TEMP\ecotrack-shadow-device.json"
+node scripts\provision-mqtt-dynamic.js --client-id 1
+```
+
+El dispositivo sintético debe existir primero en PostgreSQL con el mismo
+`cliente_id` y tener una fila en `device_shadow`. `procesarReporte` no crea
+filas automáticamente. En una base local de pruebas puede prepararse así,
+sustituyendo los valores reales:
+
+```sql
+INSERT INTO dispositivos (codigo, nombre, activo, cliente_id)
+VALUES ('DYNSEC-A', 'Dispositivo sintetico', true, 1)
+ON CONFLICT (codigo) DO UPDATE
+SET activo = true, cliente_id = EXCLUDED.cliente_id;
+
+INSERT INTO device_shadow (
+  dispositivo_codigo,
+  desired_key,
+  desired_value,
+  desired_version,
+  no_response_timeout_seconds
+)
+VALUES ('DYNSEC-A', 'measurement_interval', 10, 1, 60)
+ON CONFLICT (dispositivo_codigo) DO UPDATE
+SET desired_key = EXCLUDED.desired_key,
+    desired_value = EXCLUDED.desired_value,
+    desired_version = EXCLUDED.desired_version,
+    no_response_timeout_seconds = EXCLUDED.no_response_timeout_seconds;
+```
+
+La alternativa mantiene el archivo de estado como fuente de credenciales:
+
+```powershell
+node backend\scripts\simulate-device-shadow.js --device DYNSEC-A --client-id 1 --scenario versions
+node backend\scripts\simulate-device-shadow.js --device DYNSEC-A --client-id 1 --scenario duplicate
+```
+
+### Usar credenciales directas
+
+Preferir variables de entorno para evitar colocar secretos en el historial del
+shell:
+
+```powershell
+$env:SHADOW_DEVICE_USER = "<usuario-del-dispositivo>"
+$env:SHADOW_DEVICE_PASS = "<contraseña-del-dispositivo>"
+node backend\scripts\simulate-device-shadow.js --device DYNSEC-A --client-id 1 --scenario versions
+Remove-Item Env:SHADOW_DEVICE_USER
+Remove-Item Env:SHADOW_DEVICE_PASS
+```
+
+También se pueden pasar como argumentos:
+
+```powershell
+node backend\scripts\simulate-device-shadow.js --device DYNSEC-A --client-id 1 --scenario duplicate --username "<usuario>" --password "<contraseña>"
+```
+
+### Ejecutar dentro de Docker
+
+Dentro de un contenedor del compose, el broker usa el host de red
+`mqtts://mosquitto:8883` por defecto. Configure explícitamente el CA y las
+credenciales solo mediante variables de entorno o secretos locales:
+
+```powershell
+docker compose exec -e DYNSEC_CA_PATH=/run/secrets/ecotrack-ca.crt -e SHADOW_DEVICE_USER="<usuario>" -e SHADOW_DEVICE_PASS="<contraseña>" backend node scripts/simulate-device-shadow.js --device DYNSEC-A --client-id 1 --scenario versions
+```
+
+El script acepta `DYNSEC_BROKER_URL` para reemplazar el destino. Si se ejecuta
+desde Windows, el destino predeterminado es `mqtts://localhost:8883`.
 
 ## 8. Verify SC-006 (readings are independent)
 

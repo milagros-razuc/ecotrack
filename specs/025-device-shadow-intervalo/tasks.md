@@ -23,7 +23,7 @@
 - [X] T006 Agregar índices únicos y FKs de device_shadow por dispositivo y clave en backend/migrations/022_device_shadow.sql
 - [X] T007 [P] Implementar data access transaccional con SELECT FOR UPDATE para desired_version en backend/src/services/deviceShadow.service.js
 - [X] T008 [P] Implementar Zod para desired/reportado/rechazo según specs/025-device-shadow-intervalo/contracts/mqtt-shadow.md en backend/src/schemas.js
-- [X] T009 Actualizar provisionDevice en backend/src/services/dynamicSecurity.service.js con ACL exactas de lecturas, desired subscribe y reported publish
+- [X] T009 Actualizar provisionDevice en backend/src/services/dynamicSecurity.service.js con ACL exactas de lecturas, desired subscribe y reported publish; mantener compatibilidad con firmware viejo y planificar ACL reales ecotrack-et-* con cliente_id
 - [X] T010 [P] Agregar pruebas unitarias de ACL de desired/reported y compatibilidad con lecturas en backend/src/test/dynamic-security.service.test.js
 - [X] T011 [P] Suscribir el backend a ecotrack/+/+/shadow/reported y publicar desired retained desde backend/src/mqtt/client.js
 - [X] T012 Agregar helpers de estado derivado sincronizado, pendiente, rechazado, sin respuesta y no soportado en backend/src/services/deviceShadow.service.js
@@ -40,18 +40,18 @@
 
 ### Tests for User Story 1
 
-- [ ] T015 [P] [US1] Agregar contrato de GET /api/dispositivos/:codigo/shadow en backend/src/test/device-shadow.test.js
-- [ ] T016 [P] [US1] Agregar integración de reporte MQTT válido y emisión realtime en backend/src/test/device-shadow.integration.test.js
-- [ ] T017 [P] [US1] Agregar prueba de usuario comun con acceso solo lectura al detalle en backend/src/test/device-shadow.test.js
+- [X] T015 [P] [US1] Agregar contrato de GET /api/dispositivos/:codigo/shadow en backend/src/test/device-shadow.test.js
+- [X] T016 [P] [US1] Agregar integración de reporte MQTT válido y emisión realtime en backend/src/test/device-shadow.test.js
+- [X] T017 [P] [US1] Agregar prueba de usuario comun con acceso solo lectura al detalle en backend/src/test/device-shadow.test.js
 
 ### Implementation for User Story 1
 
-- [ ] T018 [P] [US1] Implementar consulta tenant-safe del shadow en backend/src/services/deviceShadow.service.js
-- [ ] T019 [US1] Implementar GET /api/dispositivos/:codigo/shadow con 404 indistinguible en backend/src/routes/dispositivos.js
-- [ ] T020 [US1] Emitir shadow actualizado al room cliente y a platform admins desde backend/src/mqtt/client.js
-- [ ] T021 [P] [US1] Renderizar desired, reported, reportedAt y syncState solo lectura en frontend/configuracion.html
-- [ ] T022 [P] [US1] Agregar estado visual de sincronizado, pendiente, rechazado, sin respuesta y no soportado en frontend/shared/app.js
-- [ ] T023 [US1] Ocultar controles de cambio al rol comun y mantener GET visible en frontend/configuracion.html
+- [X] T018 [P] [US1] Implementar consulta tenant-safe del shadow en backend/src/services/deviceShadow.service.js
+- [X] T019 [US1] Implementar GET /api/dispositivos/:codigo/shadow con 404 indistinguible en backend/src/app.js
+- [X] T020 [US1] Emitir shadow actualizado al room cliente y a platform admins desde backend/src/mqtt/client.js
+- [X] T021 [P] [US1] Renderizar desired, reported, reportedAt y syncState solo lectura en frontend/configuracion.html
+- [X] T022 [P] [US1] Agregar estado visual de sincronizado, pendiente, rechazado, sin respuesta y no soportado en frontend/shared/app.js
+- [X] T023 [US1] Ocultar controles de cambio al rol comun y mantener GET visible en frontend/configuracion.html
 
 **Checkpoint**: US1 entregable con lectura, realtime y aislamiento por cliente.
 
@@ -78,7 +78,7 @@
 - [ ] T033 [US2] Ignorar reportes duplicados y fuera de orden sin alterar el estado vigente en backend/src/services/deviceShadow.service.js
 - [ ] T034 [P] [US2] Agregar el control de intervalo con rango 10-3600 y confirmación para roles autorizados en frontend/configuracion.html
 - [ ] T035 [US2] En baja lógica eliminar el shadow vigente y publicar por retained QoS 1 un payload de cero bytes en desired, sin borrar device_shadow_history en backend/src/services/dispositivos.service.js
-- [ ] T036 [US2] Integrar limpieza del desired retenido al reclamar o reasignar el dispositivo y crear un snapshot nuevo sin herencia en backend/src/services/dispositivos.service.js
+- [ ] T036 [US2] Integrar limpieza del desired retenido al reclamar o reasignar el dispositivo y crear un snapshot nuevo sin herencia en backend/src/services/dispositivos.service.js; agregar primero las ACL reales ecotrack-et-* con cliente_id sin quitar lecturas legacy
 - [ ] T037 [P] [US2] Verificar después de baja/reesignación que el payload desired retenido sea de cero bytes y que un suscriptor nuevo no reciba ningún mensaje retenido; comprobar que el nuevo cliente no recibe la configuración anterior en backend/src/test/device-shadow.integration.test.js
 - [ ] T038 [US2] Después de T004 y de las pruebas backend verdes, persistir el intervalo aplicado en NVS y restaurarlo tras reinicio en codigo-esp32-mosquitto/DeviceConfig.cpp
 - [ ] T039 [US2] Después de T004 y de las pruebas backend verdes, agregar el temporizador configurable sin tocar ReadingBuffer ni el flujo de lecturas en codigo-esp32-mosquitto/codigo-esp32-mosquitto.ino

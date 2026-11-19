@@ -112,17 +112,21 @@ rutas, servicio, persistencia, integración MQTT y realtime.
 
 ## Deployment Plan
 
-1. Ejecutar la migración 022 y desplegar el backend nuevo sin exigir al firmware
-   viejo que conozca shadow.
-2. Desplegar primero el backend en la VM y comprobar subscriptions/publications,
-   lecturas y salud del broker.
-3. Recién entonces aplicar las ACL de shadow en Mosquitto/Dynamic Security de la
-   VM. La ACL no debe quitar permisos existentes de `ecotrack/<device>/lecturas`.
-4. Mantener el firmware viejo flasheado: continuará enviando lecturas y se verá
+1. Reconstruir la imagen Mosquitto (incluyendo `mosquitto/config/acl.conf` y
+   `mosquitto/config/mosquitto.conf`) o montar ambos archivos por bind mount
+   antes de iniciar el backend nuevo. La imagen actual copia ambos archivos y
+   el compose no los monta desde el repositorio.
+2. Reiniciar Mosquitto con el backend fuera de servicio solo el tiempo necesario,
+   y verificar las ACL del usuario backend: read reported y write desired.
+3. Ejecutar la migración 022 y desplegar el backend nuevo sin exigir al firmware
+   viejo que conozca shadow. Probar subscribes/granted 128 y publications.
+4. Mantener las ACL reales de firmware antiguo y agregar solo las ACL nuevas:
+   un dispositivo ecotrack-et-* no debe perder `lecturas` ni recibir otros shadow.
+5. Mantener el firmware viejo flasheado: continuará enviando lecturas y se verá
    como no soportado hasta actualizar.
-5. Actualizar firmware por lotes y verificar NVS, reporte, retained desired y
+6. Actualizar firmware por lotes y verificar NVS, reporte, retained desired y
    confirmación.
-6. Revertir el flujo shadow quitando las ACL nuevas y deteniendo publicaciones
+7. Revertir el flujo shadow quitando las ACL nuevas y deteniendo publicaciones
    desired si aparece un incidente; conservar la migración e historial.
 
 ## Complexity Tracking

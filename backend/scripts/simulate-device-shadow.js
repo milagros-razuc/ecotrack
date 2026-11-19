@@ -6,7 +6,9 @@ const mqtt = require('mqtt');
 const repoRoot = path.resolve(__dirname, '../..');
 const statePath = process.env.DYNSEC_STATE_FILE
   || path.join(os.tmpdir(), 'ecotrack-dynsec-test-clients.json');
-const brokerUrl = process.env.DYNSEC_BROKER_URL || 'mqtts://localhost:8883';
+const insideDocker = fs.existsSync('/.dockerenv');
+const brokerUrl = process.env.DYNSEC_BROKER_URL
+  || (insideDocker ? 'mqtts://mosquitto:8883' : 'mqtts://localhost:8883');
 const caPath = process.env.DYNSEC_CA_PATH
   || path.join(repoRoot, 'mosquitto', 'config', 'certs', 'ecotrack-ca.crt');
 const clientId = process.env.SHADOW_TEST_CLIENT_ID || '1';
@@ -25,8 +27,31 @@ function validateScenario(scenario) {
 
 function loadDevice(deviceArg) {
   if (!deviceArg) throw new Error('Falta --device.');
+  const clientIdArg = readArgument('client-id')
+    || process.env.SHADOW_TEST_CLIENT_ID
+    || null;
+  const directUsername = readArgument('username') || process.env.SHADOW_DEVICE_USER;
+  const directPassword = readArgument('password') || process.env.SHADOW_DEVICE_PASS;
+
+  if (directUsername || directPassword) {
+    if (!directUsername || !directPassword) {
+      throw new Error('Debes proporcionar usuario y contraseña, por argumento o por entorno.');
+    }
+    return {
+      state: {},
+      clientId: clientIdArg,
+      device: {
+        username: directUsername,
+        password: directPassword,
+        deviceId: deviceArg,
+      },
+    };
+  }
+
   if (!fs.existsSync(statePath)) {
-    throw new Error(`No existe el estado externo de dispositivos: ${statePath}`);
+    throw new Error(
+      `No hay credenciales directas y no existe el estado externo de dispositivos: ${statePath}`,
+    );
   }
 
   const state = JSON.parse(fs.readFileSync(statePath, 'utf8'));
@@ -38,7 +63,11 @@ function loadDevice(deviceArg) {
   if (!device.username || !device.password || !device.deviceId) {
     throw new Error('El estado externo del dispositivo no contiene credenciales completas.');
   }
-  return { state, device };
+  return {
+    state,
+    device,
+    clientId: clientIdArg || state.clientId || device.clientId || null,
+  };
 }
 
 function connect({ state, device }) {
@@ -79,7 +108,11 @@ async function run() {
     client.once('error', reject);
   });
 
-  const topic = `ecotrack/${clientId}/${loaded.device.deviceId}/shadow/reported`;
+  const shadowClientId = loaded.clientId || clientId;
+  if (!Number.isInteger(Number(shadowClientId)) || Number(shadowClientId) < 1) {
+    throw new Error('Se requiere cliente válido via --client-id, SHADOW_TEST_CLIENT_ID o JSON externo');
+  }
+  const topic = `ecotrack/${shadowClientId}/${loaded.device.deviceId}/shadow/reported`;
   const now = () => new Date().toISOString();
 
   if (scenario === 'versions') {

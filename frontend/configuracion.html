@@ -384,6 +384,45 @@
 
 
         <!-- ===================================================
+             Estado del Device Shadow
+             =================================================== -->
+
+        <section
+          id="shadow-dispositivo"
+          class="border border-outline-variant rounded-xl bg-surface-container-low p-5"
+        >
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p class="text-label-bold text-on-surface-variant uppercase">Intervalo del dispositivo</p>
+              <p id="shadow-dispositivo-codigo" class="font-bold text-on-surface">—</p>
+            </div>
+            <span
+              id="shadow-estado"
+              class="rounded-full px-3 py-1 text-label-sm font-bold bg-surface-container-high text-on-surface"
+            >
+              Sin cargar
+            </span>
+          </div>
+
+          <dl class="mt-4 grid gap-4 sm:grid-cols-3">
+            <div>
+              <dt class="text-label-sm text-on-surface-variant">Deseado</dt>
+              <dd id="shadow-deseado" class="mt-1 font-bold text-on-surface">—</dd>
+            </div>
+            <div>
+              <dt class="text-label-sm text-on-surface-variant">Reportado</dt>
+              <dd id="shadow-reportado" class="mt-1 font-bold text-on-surface">—</dd>
+            </div>
+            <div>
+              <dt class="text-label-sm text-on-surface-variant">Último reporte</dt>
+              <dd id="shadow-ultimo-reporte" class="mt-1 font-bold text-on-surface">—</dd>
+            </div>
+          </dl>
+          <p id="shadow-rechazo" class="mt-3 hidden text-body-sm text-error"></p>
+        </section>
+
+
+        <!-- ===================================================
              Tabla de umbrales
              =================================================== -->
 
@@ -933,6 +972,53 @@
         dispositivoActual || '—';
     }
 
+    function renderShadow(shadow) {
+      if (!shadow) return;
+
+      const labels = {
+        sincronizado: 'Sincronizado',
+        pendiente: 'Pendiente',
+        rechazado: 'Rechazado',
+        sin_respuesta: 'Sin respuesta',
+        no_soportado: 'No soportado'
+      };
+      const estado = labels[shadow.syncState] || shadow.syncState || 'Pendiente';
+      document.getElementById('shadow-dispositivo-codigo').textContent = shadow.device || dispositivoActual;
+      document.getElementById('shadow-deseado').textContent =
+        shadow.desired?.value != null ? `${shadow.desired.value} s · v${shadow.desired.version}` : '—';
+      document.getElementById('shadow-reportado').textContent =
+        shadow.reported?.value != null ? `${shadow.reported.value} s · v${shadow.reported.version}` : 'Sin reporte';
+      document.getElementById('shadow-ultimo-reporte').textContent =
+        shadow.reported?.reportedAt
+          ? new Date(shadow.reported.reportedAt).toLocaleString('es-AR')
+          : '—';
+      document.getElementById('shadow-estado').textContent = estado;
+
+      const rechazo = document.getElementById('shadow-rechazo');
+      if (shadow.syncState === 'rechazado' && shadow.rejectionReason) {
+        rechazo.textContent = `Motivo: ${shadow.rejectionReason}`;
+        rechazo.classList.remove('hidden');
+      } else {
+        rechazo.textContent = '';
+        rechazo.classList.add('hidden');
+      }
+    }
+
+    async function cargarShadow() {
+      if (!dispositivoActual) return;
+      try {
+        const response = await fetch(
+          `${API}/api/dispositivos/${encodeURIComponent(dispositivoActual)}/shadow`,
+          { headers: { Authorization: token } }
+        );
+        if (response.status === 401) return manejarNoAutorizado();
+        if (!response.ok) return;
+        renderShadow(await response.json());
+      } catch (error) {
+        console.error('Error cargando shadow:', error);
+      }
+    }
+
 
     // ─────────────────────────────────────────────────────────
     // Cargar umbrales
@@ -958,6 +1044,8 @@
 
       dispositivoSeleccionado.textContent =
         dispositivoActual;
+
+      cargarShadow();
 
 
       renderTablaCargando();
@@ -1771,6 +1859,12 @@
         'click',
         guardarTodo
       );
+
+    window.addEventListener('ecotrack:shadow', (event) => {
+      const update = event.detail;
+      if (!update || update.dispositivoCodigo !== dispositivoActual) return;
+      cargarShadow();
+    });
 
 
     // ─────────────────────────────────────────────────────────

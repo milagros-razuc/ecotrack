@@ -123,3 +123,206 @@ test('el arranque migra 022 y crea tablas shadow idempotentemente', async (conte
     }
   });
 });
+
+test('contrato US1 expone shadow solo a usuarios autenticados del mismo cliente', () => {
+  const appPath = path.resolve(__dirname, '../app.js');
+  const appSource = fs.readFileSync(appPath, 'utf8');
+
+  assert.match(appSource, /api\/dispositivos\/:codigo\/shadow/);
+  assert.match(appSource, /verificarToken/);
+  assert.match(appSource, /Dispositivo no encontrado/);
+  assert.match(appSource, /platform_admin/);
+});
+
+test('usuario comun no puede ejecutar una acción de cambio aunque exista la vista del shadow', () => {
+  const serviceSource = fs.readFileSync(
+    path.resolve(__dirname, '../services/deviceShadow.service.js'),
+    'utf8',
+  );
+  assert.doesNotMatch(serviceSource, /verificarRol\(?'comun'|role.*comun.*change/i);
+  assert.match(serviceSource, /crearSiAusente/);
+});
+
+test('reporte MQTT shadow integra realtime sin recarga', () => {
+  const mqttSource = fs.readFileSync(
+    path.resolve(__dirname, '../mqtt/client.js'),
+    'utf8',
+  );
+  const frontendSource = fs.readFileSync(
+    path.resolve(__dirname, '../../../frontend/shared/app.js'),
+    'utf8',
+  );
+  assert.match(mqttSource, /shadow\/reported/);
+  assert.match(mqttSource, /emitToPlatformAdmins/);
+  assert.match(mqttSource, /io\.to\(clientRoom/);
+  assert.match(frontendSource, /ecotrack:shadow/);
+});
+
+test('detalle US1 presenta desired, reported y estado sin controles de cambio', () => {
+  const htmlSource = fs.readFileSync(
+    path.resolve(__dirname, '../../../frontend/configuracion.html'),
+    'utf8',
+  );
+  assert.match(htmlSource, /shadow-deseado/);
+  assert.match(htmlSource, /shadow-reportado/);
+  assert.match(htmlSource, /shadow-estado/);
+  assert.doesNotMatch(htmlSource, /id="shadow-guardar"|shadow-cambiar/);
+});
+
+test('simulador shadow admite credenciales directas sin registrar secretos', () => {
+  const scriptPath = path.resolve(__dirname, '../../scripts/simulate-device-shadow.js');
+  const scriptSource = fs.readFileSync(scriptPath, 'utf8');
+
+  assert.match(scriptSource, /readArgument\('username'\)/);
+  assert.match(scriptSource, /readArgument\('password'\)/);
+  assert.match(scriptSource, /SHADOW_DEVICE_USER/);
+  assert.match(scriptSource, /SHADOW_DEVICE_PASS/);
+  assert.match(scriptSource, /mqtts:\/\/mosquitto:8883/);
+  assert.match(scriptSource, /DYNSEC_STATE_FILE/);
+  assert.doesNotMatch(scriptSource, /console\.(log|error).*password|console\.(log|error).*username/i);
+});
+
+test('ACL backend declara read reported y write desired', () => {
+  const aclPath = path.resolve(__dirname, '../../../mosquitto/config/acl.conf');
+  const acl = fs.readFileSync(aclPath, 'utf8');
+  assert.match(acl, /topic read ecotrack\/\+\/\+\/shadow\/reported/);
+  assert.match(acl, /topic write ecotrack\/\+\/\+\/shadow\/desired/);
+});
+
+test('backend observa granted denegado y razones del reporte', () => {
+  const mqttPath = path.resolve(__dirname, '../mqtt/client.js');
+  const mqttSource = fs.readFileSync(mqttPath, 'utf8');
+  assert.match(mqttSource, /grant\?\.qos === 128|grant\.qos === 128/);
+  assert.match(mqttSource, /Suscripción MQTT denegada/);
+  assert.match(mqttSource, /Reporte shadow ignorado: dispositivo o shadow inexistente/);
+  assert.match(mqttSource, /Reporte shadow ignorado: versión fuera de orden/);
+  assert.match(mqttSource, /Reporte shadow ignorado: reporte duplicado/);
+  assert.match(mqttSource, /motivo=duplicate/);
+});
+
+test('provisioning sintético usa cliente en desired/reportado y guarda credenciales externas', () => {
+  const scriptPath = path.resolve(__dirname, '../../../scripts/provision-mqtt-dynamic.js');
+  const scriptSource = fs.readFileSync(scriptPath, 'utf8');
+  assert.match(scriptSource, /SHADOW_TEST_CLIENT_ID/);
+  assert.match(scriptSource, /--client-id/);
+  assert.match(scriptSource, /publishClientSend/);
+  assert.match(scriptSource, /subscribeLiteral/);
+  assert.match(scriptSource, /publishClientReceive/);
+  assert.match(scriptSource, /shadow\/reported/);
+  assert.match(scriptSource, /shadow\/desired/);
+  assert.match(scriptSource, /clientId: Number\(clientId\)/);
+});
+
+test('dos reportes iguales producen una sola fila de historial y log duplicate', async (context) => {
+  if (!process.env.TEST_DATABASE_URL) {
+    context.skip('TEST_DATABASE_URL no está configurada');
+    return;
+  }
+
+  await withTemporaryMigrationDatabase(async ({ connectionString, runMigrations }) => {
+    await runMigrations();
+
+    const url = new URL(connectionString);
+    const previousEnv = {
+      DB_HOST: process.env.DB_HOST,
+      DB_PORT: process.env.DB_PORT,
+      DB_NAME: process.env.DB_NAME,
+      DB_USER: process.env.DB_USER,
+      DB_PASS: process.env.DB_PASS,
+    };
+    process.env.DB_HOST = url.hostname;
+    process.env.DB_PORT = url.port || '5432';
+    process.env.DB_NAME = decodeURIComponent(url.pathname.slice(1));
+    process.env.DB_USER = decodeURIComponent(url.username);
+    process.env.DB_PASS = decodeURIComponent(url.password);
+
+    const dbPath = require.resolve('../config/db');
+    const shadowPath = require.resolve('../services/deviceShadow.service');
+    const dispositivosPath = require.resolve('../services/dispositivos.service');
+    const mqttPath = require.resolve('../mqtt/client');
+    for (const modulePath of [mqttPath, dispositivosPath, shadowPath, dbPath]) {
+      delete require.cache[modulePath];
+    }
+
+    const { Pool } = require('pg');
+    const pool = new Pool({ connectionString });
+    const shadowService = require('../services/deviceShadow.service');
+    const { procesarMensaje } = require('../mqtt/client');
+    const singletonPool = require('../config/db');
+
+    const logs = [];
+    const originalInfo = console.info;
+    console.info = (...args) => logs.push(args.join(' '));
+
+    try {
+      const { rows: clientes } = await pool.query(
+        `INSERT INTO clientes (nombre) VALUES ($1) RETURNING id`,
+        [`shadow_duplicate_${Date.now()}`],
+      );
+      const clienteId = clientes[0].id;
+      await pool.query(
+        `INSERT INTO dispositivos (codigo, nombre, activo, cliente_id)
+         VALUES ($1, 'Duplicado', true, $2)
+         ON CONFLICT (codigo) DO UPDATE
+         SET activo = true, cliente_id = EXCLUDED.cliente_id`,
+        ['SHADOW-DUPLICATE', clienteId],
+      );
+      await pool.query(
+        `INSERT INTO device_shadow
+           (dispositivo_codigo, desired_key, desired_value, desired_version,
+            no_response_timeout_seconds)
+         VALUES ($1, 'measurement_interval', 30, 1, 60)
+         ON CONFLICT (dispositivo_codigo) DO UPDATE
+         SET desired_value = 30, desired_version = 1,
+             reported_value = NULL, reported_version = NULL,
+             reported_at = NULL, rejection_reason = NULL, rejection_at = NULL`,
+        ['SHADOW-DUPLICATE'],
+      );
+
+      const io = {
+        to() {
+          return { emit() {} };
+        },
+      };
+      const report = JSON.stringify({
+        key: 'measurement_interval',
+        value: 30,
+        version: 1,
+        result: 'applied',
+        reportedAt: '2026-11-18T21:40:00Z',
+      });
+      const topic = `ecotrack/${clienteId}/SHADOW-DUPLICATE/shadow/reported`;
+
+      await procesarMensaje(io, topic, Buffer.from(report));
+      await procesarMensaje(io, topic, Buffer.from(report));
+
+      const { rows: history } = await pool.query(
+        `SELECT id, result
+         FROM device_shadow_history
+         WHERE dispositivo_codigo = $1`,
+        ['SHADOW-DUPLICATE'],
+      );
+      assert.equal(history.length, 1);
+      assert.equal(history[0].result, 'reported');
+
+      assert.ok(logs.some((line) =>
+        line.includes('Reporte shadow ignorado: reporte duplicado')
+        && line.includes(`device=SHADOW-DUPLICATE`)
+        && line.includes(`cliente=${clienteId}`)
+        && line.includes('version=1')
+        && line.includes('motivo=duplicate')
+      ));
+    } finally {
+      console.info = originalInfo;
+      await singletonPool.end();
+      await pool.end();
+      for (const modulePath of [mqttPath, dispositivosPath, shadowPath, dbPath]) {
+        delete require.cache[modulePath];
+      }
+      for (const [key, value] of Object.entries(previousEnv)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
+});
