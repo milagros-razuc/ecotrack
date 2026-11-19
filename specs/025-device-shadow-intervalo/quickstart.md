@@ -40,6 +40,32 @@ Expected:
 4. Confirm a report of version 4 and value 30.
 5. Reload-less update should show synchronized in under 10 seconds.
 
+### Prueba manual US2 con el simulador
+
+1. Crear/reutilizar el dispositivo sintético y su fila `device_shadow` como se
+   indica en la sección del simulador.
+2. Reconstruir backend y Mosquitto:
+
+```powershell
+docker compose build mosquitto backend
+docker compose up -d mosquitto backend
+```
+
+3. Publicar por el endpoint autenticado un cambio válido de 30 segundos.
+4. Verificar MQTT retained en
+   `ecotrack/<cliente>/<dispositivo>/shadow/desired`.
+5. Ejecutar el simulador con el mismo cliente/dispositivo:
+
+```powershell
+node backend\scripts\simulate-device-shadow.js --device DYNSEC-A --client-id 1 --scenario versions
+```
+
+6. El backend debe aceptar solo el reporte con la versión deseada, ignorar
+   versiones viejas/duplicadas y emitir realtime.
+7. Dar de baja el dispositivo y verificar que el tópico desired queda con
+   payload retenido de cero bytes y que un suscriptor nuevo no recibe ningún
+   mensaje retenido.
+
 ## 4. Offline
 
 1. Disconnect the device.

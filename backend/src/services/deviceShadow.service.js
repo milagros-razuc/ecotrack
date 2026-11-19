@@ -44,24 +44,6 @@ function deriveShadowState({ shadow, firmwareVersion, connectedAt, now = new Dat
   return elapsedSeconds >= Math.max(30, timeoutSeconds) ? 'sin_respuesta' : 'pendiente';
 }
 
-async function crearSiAusente(codigo, desiredUpdatedBy = null, client = null) {
-  const executor = client || pool;
-  const existing = await executor.query(
-    `SELECT 1 FROM device_shadow WHERE dispositivo_codigo = $1`,
-    [codigo],
-  );
-  if (existing.rowCount > 0) return;
-
-  await executor.query(
-    `INSERT INTO device_shadow
-       (dispositivo_codigo, desired_key, desired_value, desired_version,
-        desired_updated_at, desired_updated_by, no_response_timeout_seconds)
-     VALUES ($1, 'measurement_interval', $2, 1, NOW(), $3, $4)
-     ON CONFLICT (dispositivo_codigo) DO NOTHING`,
-    [codigo, FACTORY_INTERVAL, desiredUpdatedBy, NO_RESPONSE_TIMEOUT],
-  );
-}
-
 async function cambiarDesired({ codigo, value, actorId, clienteId }) {
   const desired = shadowDesiredIntervalSchema.parse({
     key: 'measurement_interval',
@@ -72,11 +54,11 @@ async function cambiarDesired({ codigo, value, actorId, clienteId }) {
   try {
     await client.query('BEGIN');
     const result = await client.query(
-      `SELECT s.*, d.cliente_id
-       FROM device_shadow s
-       JOIN dispositivos d ON d.codigo = s.dispositivo_codigo
-       WHERE s.dispositivo_codigo = $1 AND d.cliente_id = $2
-       FOR UPDATE OF s`,
+      `SELECT d.cliente_id, s.*
+       FROM dispositivos d
+       LEFT JOIN device_shadow s ON s.dispositivo_codigo = d.codigo
+       WHERE d.codigo = $1 AND d.activo = true AND d.cliente_id = $2
+       FOR UPDATE OF d`,
       [codigo, clienteId],
     );
     if (result.rowCount === 0) {
@@ -84,25 +66,58 @@ async function cambiarDesired({ codigo, value, actorId, clienteId }) {
       return null;
     }
 
-    const previous = result.rows[0];
-    const nextVersion = Number(previous.desired_version) + 1;
-    await client.query(
-      `UPDATE device_shadow
-       SET desired_value = $2,
-           desired_version = $3,
-           desired_updated_at = NOW(),
-           desired_updated_by = $4,
-           rejection_reason = NULL,
-           rejection_at = NULL
-       WHERE dispositivo_codigo = $1`,
-      [codigo, desired.value, nextVersion, actorId],
-    );
+    const row = result.rows[0];
+    let previousValue = null;
+    let nextVersion = 1;
+    if (row.desired_version === null) {
+      await client.query(
+        `INSERT INTO device_shadow
+           (dispositivo_codigo, desired_key, desired_value, desired_version,
+            desired_updated_at, desired_updated_by, no_response_timeout_seconds)
+         VALUES ($1, 'measurement_interval', $2, 1, NOW(), NULL, $3)`,
+        [codigo, FACTORY_INTERVAL, NO_RESPONSE_TIMEOUT],
+      );
+      await client.query(
+        `INSERT INTO device_shadow_history
+           (dispositivo_codigo, cliente_id, actor_type, actor_id, desired_version,
+            previous_value, new_value, result)
+         VALUES ($1, $2, 'sistema', NULL, 1, NULL, $3, 'accepted')`,
+        [codigo, clienteId, FACTORY_INTERVAL],
+      );
+      previousValue = FACTORY_INTERVAL;
+      nextVersion = 2;
+      await client.query(
+        `UPDATE device_shadow
+         SET desired_value = $2,
+             desired_version = $3,
+             desired_updated_at = NOW(),
+             desired_updated_by = $4,
+             rejection_reason = NULL,
+             rejection_at = NULL
+         WHERE dispositivo_codigo = $1`,
+        [codigo, desired.value, nextVersion, actorId],
+      );
+    } else {
+      previousValue = Number(row.desired_value);
+      nextVersion = Number(row.desired_version) + 1;
+      await client.query(
+        `UPDATE device_shadow
+         SET desired_value = $2,
+             desired_version = $3,
+             desired_updated_at = NOW(),
+             desired_updated_by = $4,
+             rejection_reason = NULL,
+             rejection_at = NULL
+         WHERE dispositivo_codigo = $1`,
+        [codigo, desired.value, nextVersion, actorId],
+      );
+    }
     await client.query(
       `INSERT INTO device_shadow_history
          (dispositivo_codigo, cliente_id, actor_type, actor_id, desired_version,
           previous_value, new_value, result)
        VALUES ($1, $2, 'usuario', $3, $4, $5, $6, 'accepted')`,
-      [codigo, clienteId, String(actorId), nextVersion, previous.desired_value, desired.value],
+      [codigo, clienteId, String(actorId), nextVersion, previousValue, desired.value],
     );
     await client.query('COMMIT');
     return { value: desired.value, version: nextVersion };
@@ -212,16 +227,19 @@ async function obtener(codigo, clienteId) {
   if (result.rowCount === 0) return null;
   const row = result.rows[0];
   if (!row.desired_key) {
-    await crearSiAusente(codigo, null);
-    const created = await pool.query(
-      `SELECT s.*, d.cliente_id, d.firmware_version, d.ultima_conexion
-       FROM device_shadow s
-       JOIN dispositivos d ON d.codigo = s.dispositivo_codigo
-       WHERE s.dispositivo_codigo = $1`,
-      [codigo],
-    );
-    if (created.rowCount === 0) return null;
-    Object.assign(row, created.rows[0]);
+    Object.assign(row, {
+      desired_key: 'measurement_interval',
+      desired_value: FACTORY_INTERVAL,
+      desired_version: 1,
+      desired_updated_at: null,
+      desired_updated_by: null,
+      reported_value: null,
+      reported_version: null,
+      reported_at: null,
+      rejection_reason: null,
+      rejection_at: null,
+      no_response_timeout_seconds: NO_RESPONSE_TIMEOUT,
+    });
   }
   const shadow = row;
   return {
@@ -234,13 +252,23 @@ async function obtener(codigo, clienteId) {
   };
 }
 
+async function obtenerPropietario(codigo) {
+  const result = await pool.query(
+    `SELECT cliente_id
+     FROM dispositivos
+     WHERE codigo = $1 AND activo = true`,
+    [codigo],
+  );
+  return result.rowCount > 0 ? result.rows[0].cliente_id : null;
+}
+
 module.exports = {
   FACTORY_INTERVAL,
   NO_RESPONSE_TIMEOUT,
   MIN_FIRMWARE_VERSION,
   deriveShadowState,
-  crearSiAusente,
   cambiarDesired,
   procesarReporte,
   obtener,
+  obtenerPropietario,
 };

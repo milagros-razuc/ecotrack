@@ -177,27 +177,66 @@ async function listarVersionesPorCliente(clienteId) {
 
 async function reclamar({ codigo, nombre, ubicacion, token, clienteId }) {
   const tokenHash = hashTokenReclamo(token);
-  const result = await pool.query(
-    `INSERT INTO dispositivos (codigo, nombre, ubicacion, activo, cliente_id, token_reclamo_hash, reclamado_en)
-     SELECT $1::varchar, $2::varchar, $3::varchar, true, $4::int, NULL, NOW()
-     WHERE EXISTS (SELECT 1 FROM dispositivos WHERE codigo = $1::varchar)
-     ON CONFLICT (codigo) DO UPDATE
-       SET nombre = EXCLUDED.nombre,
-           ubicacion = EXCLUDED.ubicacion,
-           activo = true,
-           cliente_id = EXCLUDED.cliente_id,
-           token_reclamo_hash = NULL,
-           reclamado_en = EXCLUDED.reclamado_en
+  const client = await pool.connect();
+  let oldClientId = null;
+  try {
+    await client.query('BEGIN');
+    const owner = await client.query(
+      `SELECT cliente_id
+       FROM dispositivos
+       WHERE codigo = $1
+       FOR UPDATE`,
+      [codigo],
+    );
+    if (owner.rowCount > 0) oldClientId = owner.rows[0].cliente_id;
+
+    const result = await client.query(
+      `INSERT INTO dispositivos (codigo, nombre, ubicacion, activo, cliente_id, token_reclamo_hash, reclamado_en)
+       SELECT $1::varchar, $2::varchar, $3::varchar, true, $4::int, NULL, NOW()
+       WHERE EXISTS (SELECT 1 FROM dispositivos WHERE codigo = $1::varchar)
+       ON CONFLICT (codigo) DO UPDATE
+         SET nombre = EXCLUDED.nombre,
+             ubicacion = EXCLUDED.ubicacion,
+             activo = true,
+             cliente_id = EXCLUDED.cliente_id,
+             token_reclamo_hash = NULL,
+             reclamado_en = EXCLUDED.reclamado_en
        WHERE dispositivos.cliente_id IS NULL
          AND dispositivos.token_reclamo_hash = $5::varchar
-     RETURNING codigo, reclamado_en AS "reclamadoEn"`,
-    [codigo, nombre || null, ubicacion || null, clienteId, tokenHash]
-  );
+       RETURNING codigo, reclamado_en AS "reclamadoEn"`,
+      [codigo, nombre || null, ubicacion || null, clienteId, tokenHash],
+    );
 
-  if (result.rowCount === 0) {
-    return null;
+    if (result.rowCount === 0) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+
+    await limpiarYCrearSnapshot({
+      codigo,
+      newClientId: clienteId,
+      client,
+    });
+    await client.query('COMMIT');
+
+    if (oldClientId !== null && oldClientId !== clienteId) {
+      try {
+        await limpiarRetenidoAnterior({
+          codigo,
+          oldClientId,
+          newClientId: clienteId,
+        });
+      } catch (error) {
+        console.error(`No se pudo limpiar el shadow retenido de ${codigo}: ${error.message}`);
+      }
+    }
+    return { ok: true, ...result.rows[0] };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
   }
-  return { ok: true, ...result.rows[0] };
 }
 
 // Compatibilidad para fixtures internas que preparan datos históricos sin
@@ -217,6 +256,36 @@ async function crearOActualizar({ codigo, nombre, ubicacion, clienteId }) {
     return { error: 'Ese código de dispositivo ya pertenece a otro cliente' };
   }
   return { ok: true };
+}
+
+async function limpiarYCrearSnapshot({ codigo, newClientId, client }) {
+  await client.query(
+    `DELETE FROM device_shadow WHERE dispositivo_codigo = $1`,
+    [codigo],
+  );
+  await client.query(
+    `INSERT INTO device_shadow
+       (dispositivo_codigo, desired_key, desired_value, desired_version,
+        desired_updated_at, desired_updated_by, no_response_timeout_seconds)
+     VALUES ($1, 'measurement_interval', 10, 1, NOW(), NULL, 60)`,
+    [codigo],
+  );
+  await client.query(
+    `INSERT INTO device_shadow_history
+       (dispositivo_codigo, cliente_id, actor_type, actor_id, desired_version,
+        previous_value, new_value, result)
+     VALUES ($1, $2, 'sistema', NULL, 1, NULL, 10, 'accepted')`,
+    [codigo, newClientId],
+  );
+}
+
+async function limpiarRetenidoAnterior({ codigo, oldClientId, newClientId }) {
+  if (oldClientId === null || oldClientId === undefined || oldClientId === newClientId) return;
+  const mqttClientModule = require('../mqtt/client');
+  await mqttClientModule.limpiarDesired({
+    clienteId: oldClientId,
+    dispositivoCodigo: codigo,
+  });
 }
 
 // Baja lógica transaccional, restringida al cliente dueño del dispositivo:
@@ -239,7 +308,17 @@ async function eliminar(codigo, clienteId) {
     }
 
     await client.query('DELETE FROM umbrales WHERE dispositivo_codigo = $1', [codigo]);
+    await client.query('DELETE FROM device_shadow WHERE dispositivo_codigo = $1', [codigo]);
     await client.query('COMMIT');
+    try {
+      const mqttClientModule = require('../mqtt/client');
+      await mqttClientModule.limpiarDesired({
+        clienteId,
+        dispositivoCodigo: codigo,
+      });
+    } catch (error) {
+      console.error(`No se pudo limpiar el shadow retenido de ${codigo}: ${error.message}`);
+    }
     return result.rows[0];
   } catch (err) {
     await client.query('ROLLBACK');
@@ -259,6 +338,8 @@ module.exports = {
   listarConEstado,
   reclamar,
   crearOActualizar,
+  limpiarYCrearSnapshot,
+  limpiarRetenidoAnterior,
   eliminar,
   estaActivo,
   obtenerClienteId,

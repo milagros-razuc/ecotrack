@@ -8,6 +8,8 @@ const deviceShadowService = require('../services/deviceShadow.service');
 const { lecturaMqttSchema, firmwareVersionMqttSchema } = require('../schemas');
 const { clientRoom, getActiveRegistry } = require('../realtime/socketRegistry');
 
+let activeMqttClient = null;
+
 async function evaluarUmbral(io, dispositivoCodigo, variable, valor, clienteId) {
   if (valor === undefined || valor === null || clienteId === null || clienteId === undefined) return;
   const umbral = await umbralesService.obtener(dispositivoCodigo, variable);
@@ -50,6 +52,7 @@ function iniciarMQTT(io) {
     ca: fs.readFileSync(process.env.MQTT_CA_PATH),
     rejectUnauthorized: true,
   });
+  activeMqttClient = mqttClient;
 
   mqttClient.on('connect', () => {
     console.log('Conectado a Mosquitto');
@@ -85,7 +88,8 @@ function iniciarMQTT(io) {
 }
 
 function publicarDesired(mqttClient, { clienteId, dispositivoCodigo, value, version }) {
-  if (!mqttClient) throw new Error('Cliente MQTT no disponible');
+  const client = mqttClient || activeMqttClient;
+  if (!client) throw new Error('Cliente MQTT no disponible');
   const topic = `ecotrack/${clienteId}/${dispositivoCodigo}/shadow/desired`;
   const payload = JSON.stringify({
     key: 'measurement_interval',
@@ -94,9 +98,20 @@ function publicarDesired(mqttClient, { clienteId, dispositivoCodigo, value, vers
     updatedAt: new Date().toISOString(),
   });
   return new Promise((resolve, reject) => {
-    mqttClient.publish(topic, payload, { qos: 1, retain: true }, (error) => {
+    client.publish(topic, payload, { qos: 1, retain: true }, (error) => {
       if (error) reject(error);
       else resolve({ topic, payload });
+    });
+  });
+}
+
+function limpiarDesired({ clienteId, dispositivoCodigo }) {
+  if (!activeMqttClient) throw new Error('Cliente MQTT no disponible');
+  const topic = `ecotrack/${clienteId}/${dispositivoCodigo}/shadow/desired`;
+  return new Promise((resolve, reject) => {
+    activeMqttClient.publish(topic, Buffer.alloc(0), { qos: 1, retain: true }, (error) => {
+      if (error) reject(error);
+      else resolve({ topic, cleared: true });
     });
   });
 }
@@ -270,3 +285,4 @@ async function procesarMensaje(io, topic, message, recibidaEn = new Date()) {
 module.exports = iniciarMQTT;
 module.exports.procesarMensaje = procesarMensaje;
 module.exports.publicarDesired = publicarDesired;
+module.exports.limpiarDesired = limpiarDesired;

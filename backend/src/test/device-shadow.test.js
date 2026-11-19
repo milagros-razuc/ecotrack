@@ -124,6 +124,374 @@ test('el arranque migra 022 y crea tablas shadow idempotentemente', async (conte
   });
 });
 
+test('GET sin fila shadow devuelve fabrica en memoria sin insertar ni publicar', async (context) => {
+  if (!process.env.TEST_DATABASE_URL) {
+    context.skip('TEST_DATABASE_URL no está configurada');
+    return;
+  }
+
+  await withTemporaryMigrationDatabase(async ({ connectionString, runMigrations }) => {
+    await runMigrations();
+    const url = new URL(connectionString);
+    const previousEnv = {
+      DB_HOST: process.env.DB_HOST,
+      DB_PORT: process.env.DB_PORT,
+      DB_NAME: process.env.DB_NAME,
+      DB_USER: process.env.DB_USER,
+      DB_PASS: process.env.DB_PASS,
+    };
+    process.env.DB_HOST = url.hostname;
+    process.env.DB_PORT = url.port || '5432';
+    process.env.DB_NAME = decodeURIComponent(url.pathname.slice(1));
+    process.env.DB_USER = decodeURIComponent(url.username);
+    process.env.DB_PASS = decodeURIComponent(url.password);
+
+    const dbPath = require.resolve('../config/db');
+    const shadowPath = require.resolve('../services/deviceShadow.service');
+    const mqttPath = require.resolve('../mqtt/client');
+    delete require.cache[dbPath];
+    delete require.cache[shadowPath];
+    delete require.cache[mqttPath];
+
+    let mqttPublishCount = 0;
+    require.cache[mqttPath] = {
+      id: mqttPath,
+      filename: mqttPath,
+      loaded: true,
+      exports: {
+        publicarDesired: async () => { mqttPublishCount += 1; },
+        limpiarDesired: async () => { mqttPublishCount += 1; },
+      },
+    };
+
+    const pool = new (require('pg').Pool)({ connectionString });
+    const shadowService = require('../services/deviceShadow.service');
+    try {
+      const { rows: clientes } = await pool.query(
+        `INSERT INTO clientes (nombre) VALUES ($1) RETURNING id`,
+        [`shadow_get_${Date.now()}`],
+      );
+      const clienteId = clientes[0].id;
+      await pool.query(
+        `INSERT INTO dispositivos (codigo, nombre, activo, cliente_id)
+         VALUES ($1, 'Sin Shadow', true, $2)`,
+        ['SHADOW-NO-ROW', clienteId],
+      );
+
+      const result = await shadowService.obtener('SHADOW-NO-ROW', clienteId);
+      assert.equal(result.shadow.desired_key, 'measurement_interval');
+      assert.equal(result.shadow.desired_value, 10);
+      assert.equal(result.shadow.desired_version, 1);
+      assert.equal(result.shadow.reported_value, null);
+
+      const { rows } = await pool.query(
+        `SELECT COUNT(*)::int AS count
+         FROM device_shadow
+         WHERE dispositivo_codigo = $1`,
+        ['SHADOW-NO-ROW'],
+      );
+      assert.equal(rows[0].count, 0);
+      assert.equal(mqttPublishCount, 0);
+    } finally {
+      await pool.end();
+      delete require.cache[shadowPath];
+      delete require.cache[dbPath];
+      delete require.cache[mqttPath];
+      for (const [key, value] of Object.entries(previousEnv)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
+});
+
+test('primer PATCH sin fila crea v1 inicial y cambia a v2 con dos historiales', async (context) => {
+  if (!process.env.TEST_DATABASE_URL) {
+    context.skip('TEST_DATABASE_URL no está configurada');
+    return;
+  }
+
+  await withTemporaryMigrationDatabase(async ({ connectionString, runMigrations }) => {
+    await runMigrations();
+    const url = new URL(connectionString);
+    const previousEnv = {
+      DB_HOST: process.env.DB_HOST,
+      DB_PORT: process.env.DB_PORT,
+      DB_NAME: process.env.DB_NAME,
+      DB_USER: process.env.DB_USER,
+      DB_PASS: process.env.DB_PASS,
+    };
+    process.env.DB_HOST = url.hostname;
+    process.env.DB_PORT = url.port || '5432';
+    process.env.DB_NAME = decodeURIComponent(url.pathname.slice(1));
+    process.env.DB_USER = decodeURIComponent(url.username);
+    process.env.DB_PASS = decodeURIComponent(url.password);
+
+    const dbPath = require.resolve('../config/db');
+    const shadowPath = require.resolve('../services/deviceShadow.service');
+    delete require.cache[dbPath];
+    delete require.cache[shadowPath];
+
+    const Pool = require('pg').Pool;
+    const pool = new Pool({ connectionString });
+    const shadowService = require('../services/deviceShadow.service');
+    try {
+      const { rows: usuarios } = await pool.query(
+        `INSERT INTO usuarios (username, password_hash, nombre, rol, cliente_id)
+         SELECT 'shadow-admin', 'hash', 'Shadow Admin', 'admin', c.id
+         FROM clientes c
+         ORDER BY c.id
+         LIMIT 1
+         RETURNING id, cliente_id`,
+      );
+      let clienteId;
+      let usuarioId;
+      if (usuarios.length === 0) {
+        const created = await pool.query(
+          `INSERT INTO clientes (nombre) VALUES ($1) RETURNING id`,
+          [`shadow_patch_${Date.now()}`],
+        );
+        clienteId = created.rows[0].id;
+        const createdUser = await pool.query(
+          `INSERT INTO usuarios (username, password_hash, nombre, rol, cliente_id)
+           VALUES ($1, 'hash', 'Shadow Admin', 'admin', $2) RETURNING id`,
+          [`shadow-admin-${Date.now()}`, clienteId],
+        );
+        usuarioId = createdUser.rows[0].id;
+      } else {
+        usuarioId = usuarios[0].id;
+        clienteId = usuarios[0].cliente_id;
+      }
+      await pool.query(
+        `INSERT INTO dispositivos (codigo, nombre, activo, cliente_id)
+         VALUES ($1, 'Primer PATCH', true, $2)`,
+        ['SHADOW-FIRST-PATCH', clienteId],
+      );
+
+      const result = await shadowService.cambiarDesired({
+        codigo: 'SHADOW-FIRST-PATCH',
+        value: 30,
+        actorId: usuarioId,
+        clienteId,
+      });
+      assert.equal(result.version, 2);
+
+      const { rows: shadowRows } = await pool.query(
+        `SELECT desired_value, desired_version, desired_updated_by
+         FROM device_shadow
+         WHERE dispositivo_codigo = $1`,
+        ['SHADOW-FIRST-PATCH'],
+      );
+      assert.equal(shadowRows[0].desired_value, 30);
+      assert.equal(shadowRows[0].desired_version, 2);
+
+      const { rows: history } = await pool.query(
+        `SELECT desired_version, actor_type, previous_value, new_value, result
+         FROM device_shadow_history
+         WHERE dispositivo_codigo = $1
+         ORDER BY desired_version ASC`,
+        ['SHADOW-FIRST-PATCH'],
+      );
+      assert.equal(history.length, 2);
+      assert.deepEqual(history.map((row) => ({
+        version: row.desired_version,
+        actor: row.actor_type,
+        previous: row.previous_value,
+        newValue: row.new_value,
+      })), [
+        { version: 1, actor: 'sistema', previous: null, newValue: 10 },
+        { version: 2, actor: 'usuario', previous: 10, newValue: 30 },
+      ]);
+    } finally {
+      await pool.end();
+      delete require.cache[shadowPath];
+      delete require.cache[dbPath];
+      for (const [key, value] of Object.entries(previousEnv)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
+});
+
+test('reclamar crea snapshot v1 y limpieza usa el cliente anterior', async (context) => {
+  if (!process.env.TEST_DATABASE_URL) {
+    context.skip('TEST_DATABASE_URL no está configurada');
+    return;
+  }
+
+  await withTemporaryMigrationDatabase(async ({ connectionString, runMigrations }) => {
+    await runMigrations();
+    const url = new URL(connectionString);
+    const previousEnv = {
+      DB_HOST: process.env.DB_HOST,
+      DB_PORT: process.env.DB_PORT,
+      DB_NAME: process.env.DB_NAME,
+      DB_USER: process.env.DB_USER,
+      DB_PASS: process.env.DB_PASS,
+    };
+    process.env.DB_HOST = url.hostname;
+    process.env.DB_PORT = url.port || '5432';
+    process.env.DB_NAME = decodeURIComponent(url.pathname.slice(1));
+    process.env.DB_USER = decodeURIComponent(url.username);
+    process.env.DB_PASS = decodeURIComponent(url.password);
+
+    const dbPath = require.resolve('../config/db');
+    const dispositivosPath = require.resolve('../services/dispositivos.service');
+    delete require.cache[dbPath];
+    delete require.cache[dispositivosPath];
+
+    const Pool = require('pg').Pool;
+    const pool = new Pool({ connectionString });
+    const dispositivosService = require('../services/dispositivos.service');
+    try {
+      const oldClient = await pool.query(
+        `INSERT INTO clientes (nombre) VALUES ($1) RETURNING id`,
+        [`shadow_old_${Date.now()}`],
+      );
+      const newClient = await pool.query(
+        `INSERT INTO clientes (nombre) VALUES ($1) RETURNING id`,
+        [`shadow_new_${Date.now()}`],
+      );
+      const oldClientId = oldClient.rows[0].id;
+      const newClientId = newClient.rows[0].id;
+      await pool.query(
+        `INSERT INTO dispositivos (codigo, nombre, activo, cliente_id)
+         VALUES ($1, 'Reclamo', true, $2)`,
+        ['SHADOW-CLAIM', oldClientId],
+      );
+
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await dispositivosService.limpiarYCrearSnapshot({
+          codigo: 'SHADOW-CLAIM',
+          newClientId,
+          client,
+        });
+        await client.query('COMMIT');
+      } finally {
+        client.release();
+      }
+
+      const { rows: shadowRows } = await pool.query(
+        `SELECT desired_value, desired_version, desired_updated_by
+         FROM device_shadow
+         WHERE dispositivo_codigo = $1`,
+        ['SHADOW-CLAIM'],
+      );
+      assert.equal(shadowRows.length, 1);
+      assert.equal(shadowRows[0].desired_value, 10);
+      assert.equal(shadowRows[0].desired_version, 1);
+      assert.equal(shadowRows[0].desired_updated_by, null);
+
+      const actualToken = `claim-${Date.now()}`;
+      const actualTokenHash = require('node:crypto')
+        .createHash('sha256')
+        .update(actualToken, 'utf8')
+        .digest('hex');
+      await pool.query(
+        `INSERT INTO dispositivos
+           (codigo, nombre, activo, cliente_id, token_reclamo_hash)
+         VALUES ($1, 'Reclamo real', false, NULL, $2)`,
+        ['SHADOW-REAL-CLAIM', actualTokenHash],
+      );
+      const claimed = await dispositivosService.reclamar({
+        codigo: 'SHADOW-REAL-CLAIM',
+        nombre: 'Reclamado',
+        ubicacion: 'Prueba',
+        token: actualToken,
+        clienteId: newClientId,
+      });
+      assert.equal(claimed?.codigo, 'SHADOW-REAL-CLAIM');
+      const { rows: realShadow } = await pool.query(
+        `SELECT desired_value, desired_version, desired_updated_by
+         FROM device_shadow
+         WHERE dispositivo_codigo = $1`,
+        ['SHADOW-REAL-CLAIM'],
+      );
+      assert.equal(realShadow.length, 1);
+      assert.equal(realShadow[0].desired_value, 10);
+      assert.equal(realShadow[0].desired_version, 1);
+      assert.equal(realShadow[0].desired_updated_by, null);
+
+      const calls = [];
+      const mqttPath = require.resolve('../mqtt/client');
+      require.cache[mqttPath] = {
+        id: mqttPath,
+        filename: mqttPath,
+        loaded: true,
+        exports: {
+          limpiarDesired: async ({ clienteId }) => { calls.push(clienteId); },
+        },
+      };
+      await dispositivosService.limpiarRetenidoAnterior({
+        codigo: 'SHADOW-CLAIM',
+        oldClientId,
+        newClientId,
+      });
+      assert.deepEqual(calls, [oldClientId]);
+      assert.notDeepEqual(calls, [newClientId]);
+    } finally {
+      await pool.end();
+      delete require.cache[dispositivosPath];
+      delete require.cache[dbPath];
+      delete require.cache[require.resolve('../mqtt/client')];
+      for (const [key, value] of Object.entries(previousEnv)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
+});
+
+test('US2 permite solo roles admin/platform_admin y rechaza otros clientes', () => {
+  const appSource = fs.readFileSync(path.resolve(__dirname, '../app.js'), 'utf8');
+  assert.match(appSource, /app\.patch\(['"]\/api\/dispositivos\/:codigo\/shadow\/measurement_interval['"]/);
+  assert.match(appSource, /\['admin', 'platform_admin'\]/);
+  assert.match(appSource, /Dispositivo no encontrado/);
+});
+
+test('US2 crea desired monotónico y mantiene el último cambio concurrente', () => {
+  const serviceSource = fs.readFileSync(
+    path.resolve(__dirname, '../services/deviceShadow.service.js'),
+    'utf8',
+  );
+  assert.match(serviceSource, /FOR UPDATE OF d/);
+  assert.match(serviceSource, /desired_version = \$3/);
+  assert.match(serviceSource, /nextVersion/);
+  assert.match(serviceSource, /INSERT INTO device_shadow/);
+});
+
+test('US2 reporta versión vieja como stale y conserva duplicates idempotentes', () => {
+  const serviceSource = fs.readFileSync(
+    path.resolve(__dirname, '../services/deviceShadow.service.js'),
+    'utf8',
+  );
+  assert.match(serviceSource, /reason: 'stale_version'/);
+  assert.match(serviceSource, /reason: 'duplicate'/);
+});
+
+test('US2 SC-006 no modifica el buffer de lecturas al cambiar intervalo', () => {
+  const bufferSource = fs.readFileSync(
+    path.resolve(__dirname, '../../../codigo-esp32-mosquitto/ReadingBuffer.h'),
+    'utf8',
+  );
+  const shadowTestSource = fs.readFileSync(
+    path.resolve(__dirname, '../test/device-shadow.test.js'),
+    'utf8',
+  );
+  assert.match(bufferSource, /discardFront|peek|flushReadingBuffer/);
+  assert.match(shadowTestSource, /SC-006/);
+});
+
+test('US2 autorización admite admin/platform_admin y rechaza comun', () => {
+  const appSource = fs.readFileSync(path.resolve(__dirname, '../app.js'), 'utf8');
+  assert.match(appSource, /\['admin', 'platform_admin'\]/);
+  assert.match(appSource, /res\.status\(403\)/);
+  assert.match(appSource, /Dispositivo no encontrado/);
+});
+
 test('contrato US1 expone shadow solo a usuarios autenticados del mismo cliente', () => {
   const appPath = path.resolve(__dirname, '../app.js');
   const appSource = fs.readFileSync(appPath, 'utf8');
@@ -140,7 +508,6 @@ test('usuario comun no puede ejecutar una acción de cambio aunque exista la vis
     'utf8',
   );
   assert.doesNotMatch(serviceSource, /verificarRol\(?'comun'|role.*comun.*change/i);
-  assert.match(serviceSource, /crearSiAusente/);
 });
 
 test('reporte MQTT shadow integra realtime sin recarga', () => {

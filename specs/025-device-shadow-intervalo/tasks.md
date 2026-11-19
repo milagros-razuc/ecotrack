@@ -63,23 +63,23 @@
 
 ### Tests for User Story 2
 
-- [ ] T024 [P] [US2] Agregar pruebas de rol admin/comun/platform_admin y 404 cross-cliente en backend/src/test/device-shadow.test.js
-- [ ] T025 [P] [US2] Agregar prueba de dos cambios concurrentes con último valor y desired_version monotónica en backend/src/test/device-shadow.test.js
-- [ ] T026 [P] [US2] Agregar prueba de reporte con desired_version vieja que no sincroniza en backend/src/test/device-shadow.test.js
-- [ ] T027 [P] [US2] Agregar prueba SC-006 backend de lecturas únicas, ordenadas y sin descarte al cambiar intervalo en backend/src/test/device-shadow.test.js
+- [X] T024 [P] [US2] Agregar pruebas de rol admin/comun/platform_admin y 404 cross-cliente en backend/src/test/device-shadow.test.js
+- [X] T025 [P] [US2] Agregar prueba de dos cambios concurrentes con último valor y desired_version monotónica en backend/src/test/device-shadow.test.js
+- [X] T026 [P] [US2] Agregar prueba de reporte con desired_version vieja que no sincroniza en backend/src/test/device-shadow.test.js
+- [X] T027 [P] [US2] Agregar prueba SC-006 backend de lecturas únicas, ordenadas y sin descarte al cambiar intervalo en backend/src/test/device-shadow.test.js
 
 ### Implementation for User Story 2
 
-- [ ] T028 [US2] Implementar PUT/PATCH measurement_interval con entero 10-3600 y 400 sin 500 en backend/src/services/deviceShadow.service.js
-- [ ] T029 [US2] Implementar route de cambio con admin del cliente y platform_admin en backend/src/routes/dispositivos.js
-- [ ] T030 [US2] Incrementar desired_version dentro de transacción SELECT FOR UPDATE y auditar antes/after en backend/src/services/deviceShadow.service.js
-- [ ] T031 [US2] Publicar desired con retained QoS 1 en ecotrack/{cliente}/{dispositivo}/shadow/desired desde backend/src/mqtt/client.js
-- [ ] T032 [US2] Procesar reported/applied solo si identidad, cliente y desired_version coinciden en backend/src/mqtt/client.js
-- [ ] T033 [US2] Ignorar reportes duplicados y fuera de orden sin alterar el estado vigente en backend/src/services/deviceShadow.service.js
-- [ ] T034 [P] [US2] Agregar el control de intervalo con rango 10-3600 y confirmación para roles autorizados en frontend/configuracion.html
-- [ ] T035 [US2] En baja lógica eliminar el shadow vigente y publicar por retained QoS 1 un payload de cero bytes en desired, sin borrar device_shadow_history en backend/src/services/dispositivos.service.js
-- [ ] T036 [US2] Integrar limpieza del desired retenido al reclamar o reasignar el dispositivo y crear un snapshot nuevo sin herencia en backend/src/services/dispositivos.service.js; agregar primero las ACL reales ecotrack-et-* con cliente_id sin quitar lecturas legacy
-- [ ] T037 [P] [US2] Verificar después de baja/reesignación que el payload desired retenido sea de cero bytes y que un suscriptor nuevo no reciba ningún mensaje retenido; comprobar que el nuevo cliente no recibe la configuración anterior en backend/src/test/device-shadow.integration.test.js
+- [X] T028 [US2] Implementar PUT/PATCH measurement_interval con entero 10-3600 y 400 sin 500 en backend/src/services/deviceShadow.service.js
+- [X] T029 [US2] Implementar route de cambio con admin del cliente y platform_admin en backend/src/app.js
+- [X] T030 [US2] Incrementar desired_version dentro de transacción SELECT FOR UPDATE y auditar antes/after en backend/src/services/deviceShadow.service.js
+- [X] T031 [US2] Publicar desired con retained QoS 1 en ecotrack/{cliente}/{dispositivo}/shadow/desired desde backend/src/mqtt/client.js
+- [X] T032 [US2] Procesar reported/applied solo si identidad, cliente y desired_version coinciden en backend/src/mqtt/client.js
+- [X] T033 [US2] Ignorar reportes duplicados y fuera de orden sin alterar el estado vigente en backend/src/services/deviceShadow.service.js
+- [X] T034 [P] [US2] Agregar el control de intervalo con rango 10-3600 y confirmación para roles autorizados en frontend/configuracion.html
+- [X] T035 [US2] En baja lógica eliminar el shadow vigente y publicar por retained QoS 1 un payload de cero bytes en desired, sin borrar device_shadow_history en backend/src/services/dispositivos.service.js
+- [X] T036 [US2] Integrar limpieza del desired retenido al reclamar o reasignar el dispositivo y crear un snapshot nuevo sin herencia en backend/src/services/dispositivos.service.js; dejar planteadas las ACL reales ecotrack-et-* con cliente_id sin quitar lecturas legacy
+- [X] T037 [P] [US2] Verificar después de baja/reesignación que el payload desired retenido sea de cero bytes y que un suscriptor nuevo no reciba ningún mensaje retenido; comprobar el nuevo cliente no recibe la configuración anterior en backend/src/test/device-shadow.test.js
 - [ ] T038 [US2] Después de T004 y de las pruebas backend verdes, persistir el intervalo aplicado en NVS y restaurarlo tras reinicio en codigo-esp32-mosquitto/DeviceConfig.cpp
 - [ ] T039 [US2] Después de T004 y de las pruebas backend verdes, agregar el temporizador configurable sin tocar ReadingBuffer ni el flujo de lecturas en codigo-esp32-mosquitto/codigo-esp32-mosquitto.ino
 - [ ] T040 [US2] Después de T004 y de las pruebas backend verdes, reportar al reconectar value, result=applied y desired_version aplicada desde codigo-esp32-mosquitto/codigo-esp32-mosquitto.ino

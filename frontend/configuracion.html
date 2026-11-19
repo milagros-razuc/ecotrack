@@ -419,6 +419,26 @@
             </div>
           </dl>
           <p id="shadow-rechazo" class="mt-3 hidden text-body-sm text-error"></p>
+          <div id="shadow-control" class="mt-4 hidden flex-wrap items-end gap-3 sm:flex">
+            <label class="flex flex-col gap-1 text-label-sm text-on-surface-variant">
+              Nuevo intervalo (segundos)
+              <input
+                id="shadow-intervalo"
+                type="number"
+                min="10"
+                max="3600"
+                step="1"
+                class="w-44 rounded-lg border border-outline-variant bg-surface px-3 py-2 text-on-surface"
+              />
+            </label>
+            <button
+              id="shadow-aplicar"
+              type="button"
+              class="rounded-lg bg-primary px-4 py-2 font-bold text-on-primary"
+            >
+              Aplicar
+            </button>
+          </div>
         </section>
 
 
@@ -1016,6 +1036,43 @@
         renderShadow(await response.json());
       } catch (error) {
         console.error('Error cargando shadow:', error);
+      }
+    }
+
+    async function aplicarIntervaloShadow() {
+      const input = document.getElementById('shadow-intervalo');
+      const value = Number(input.value);
+      if (!Number.isInteger(value) || value < 10 || value > 3600) {
+        mostrarToast('El intervalo debe ser un entero entre 10 y 3600', true);
+        return;
+      }
+      try {
+        const response = await fetch(
+          `${API}/api/dispositivos/${encodeURIComponent(dispositivoActual)}/shadow/measurement_interval`,
+          {
+            method: 'PATCH',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: token
+            },
+            body: JSON.stringify({ value })
+          }
+        );
+        const data = await response.json();
+        if (response.status === 401) return manejarNoAutorizado();
+        if (!response.ok) {
+          throw new Error(data.error || 'No se pudo cambiar el intervalo');
+        }
+        renderShadow({
+          device: dispositivoActual,
+          desired: data.desired,
+          reported: null,
+          syncState: data.syncState
+        });
+        mostrarToast('Intervalo pendiente de confirmación');
+      } catch (error) {
+        console.error('Error cambiando shadow:', error);
+        mostrarToast(error.message, true);
       }
     }
 
@@ -1865,6 +1922,16 @@
       if (!update || update.dispositivoCodigo !== dispositivoActual) return;
       cargarShadow();
     });
+
+    const puedeCambiarShadow = typeof esAdmin !== 'undefined'
+      ? esAdmin || (typeof esPlatformAdmin !== 'undefined' && esPlatformAdmin)
+      : false;
+    if (puedeCambiarShadow) {
+      document.getElementById('shadow-control').classList.remove('hidden');
+      document.getElementById('shadow-control').classList.add('flex');
+      document.getElementById('shadow-aplicar')
+        .addEventListener('click', aplicarIntervaloShadow);
+    }
 
 
     // ─────────────────────────────────────────────────────────

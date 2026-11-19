@@ -21,6 +21,9 @@ const extraerCliente = require('./middleware/cliente');
 const requirePlatformAdmin = require('./middleware/platformAdmin');
 const resetPasswordHandler = require('./routes/reset-password');
 const deviceShadowService = require('./services/deviceShadow.service');
+const mqttClientModule = require('./mqtt/client');
+const dispositivosService = require('./services/dispositivos.service');
+const { shadowDesiredIntervalSchema } = require('./schemas');
 
 const { apiPublicaPorIp } = require('./middleware/rateLimiter');
 const { obtenerOrigenesPermitidos } = require('./config/cors');
@@ -81,6 +84,63 @@ app.get('/api/dispositivos/:codigo/shadow', verificarToken, async (req, res, nex
         reportedAt: shadow.firmware_reported_at || null,
       },
       noResponseTimeoutSeconds: shadow.no_response_timeout_seconds,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+app.patch('/api/dispositivos/:codigo/shadow/measurement_interval', verificarToken, async (req, res, next) => {
+  try {
+    const rol = req.usuario.rol;
+    if (!['admin', 'platform_admin'].includes(rol)) {
+      return res.status(403).json({ error: 'No tenés permisos para realizar esta acción' });
+    }
+
+    const parsed = shadowDesiredIntervalSchema.safeParse({
+      key: 'measurement_interval',
+      value: req.body?.value,
+      version: 1,
+    });
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: 'El intervalo debe ser un entero entre 10 y 3600',
+      });
+    }
+
+    let clienteId;
+    if (rol === 'platform_admin') {
+      clienteId = await dispositivosService.obtenerClienteId(req.params.codigo);
+    } else {
+      clienteId = req.usuario.clienteId;
+    }
+    if (!clienteId) {
+      return res.status(404).json({ error: 'Dispositivo no encontrado' });
+    }
+
+    const result = await deviceShadowService.cambiarDesired({
+      codigo: req.params.codigo,
+      value: parsed.data.value,
+      actorId: req.usuario.sub,
+      clienteId,
+    });
+    if (!result) {
+      return res.status(404).json({ error: 'Dispositivo no encontrado' });
+    }
+
+    await mqttClientModule.publicarDesired(null, {
+      clienteId,
+      dispositivoCodigo: req.params.codigo,
+      value: result.value,
+      version: result.version,
+    });
+
+    return res.json({
+      desired: {
+        key: 'measurement_interval',
+        value: result.value,
+        version: result.version,
+      },
+      syncState: 'pendiente',
     });
   } catch (error) {
     next(error);
