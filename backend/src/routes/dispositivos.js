@@ -2,6 +2,7 @@ const express = require('express');
 const dispositivosService = require('../services/dispositivos.service');
 const validar = require('../middleware/validar');
 const verificarRol = require('../middleware/rol');
+const auditoriaService = require('../services/auditoria.service');
 const { dispositivoSchema } = require('../schemas');
 const {
   ERROR_RESET_CREDENCIALES,
