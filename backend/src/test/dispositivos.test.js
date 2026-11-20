@@ -30,6 +30,19 @@ function makeClient() {
       if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') {
         return { rows: [], rowCount: 0 };
       }
+      if (sql.includes('INSERT INTO dispositivos') && sql.includes('ON CONFLICT (codigo) DO UPDATE')) {
+        const [codigo, nombre, ubicacion, clienteId, tokenHash] = params;
+        const device = devices.get(codigo);
+        if (!device || device.cliente_id !== null || device.token_reclamo_hash !== tokenHash) {
+          return { rows: [], rowCount: 0 };
+        }
+        device.cliente_id = clienteId;
+        device.nombre = nombre;
+        device.ubicacion = ubicacion;
+        device.activo = true;
+        device.token_reclamo_hash = null;
+        return { rows: [{ codigo, reclamadoEn: '2026-10-31T16:00:00.000Z' }], rowCount: 1 };
+      }
       if (sql.includes('UPDATE dispositivos') && sql.includes('SET cliente_id = NULL')) {
         const [codigo, clienteId] = params;
         const device = devices.get(codigo);
@@ -125,7 +138,8 @@ test('CP-RF21 reclamo válido asigna dueño, consume token y compara hash SHA-25
   assert.equal(result.ok, true);
   assert.equal(devices.get('DEV-A').cliente_id, 10);
   assert.equal(devices.get('DEV-A').token_reclamo_hash, null);
-  const query = queries[0];
+  const query = queries.find(({ sql }) => sql.includes('token_reclamo_hash = $5'));
+  assert.ok(query);
   assert.match(query.sql, /token_reclamo_hash = \$5/);
   assert.equal(query.params[4], crypto.createHash('sha256').update('token-a').digest('hex'));
   assert.notEqual(query.params[4], 'token-a');
@@ -167,9 +181,11 @@ test('CP-RF21 dos reclamos concurrentes dejan un único ganador con UPDATE/ON CO
 
   assert.equal(results.filter(Boolean).length, 1);
   assert.equal(devices.get('DEV-A').cliente_id, 10);
-  assert.match(queries[0].sql, /ON CONFLICT \(codigo\) DO UPDATE/);
-  assert.match(queries[0].sql, /dispositivos\.cliente_id IS NULL/);
-  assert.match(queries[0].sql, /dispositivos\.token_reclamo_hash = \$5/);
+  const query = queries.find(({ sql }) => sql.includes('ON CONFLICT (codigo) DO UPDATE'));
+  assert.ok(query);
+  assert.match(query.sql, /ON CONFLICT \(codigo\) DO UPDATE/);
+  assert.match(query.sql, /dispositivos\.cliente_id IS NULL/);
+  assert.match(query.sql, /dispositivos\.token_reclamo_hash = \$5/);
 });
 
 test('CP-RF12 baja lógica libera dueño, desactiva y elimina datos configurables sin borrar histórico', async () => {

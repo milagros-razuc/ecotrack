@@ -194,6 +194,7 @@ test('GET sin fila shadow devuelve fabrica en memoria sin insertar ni publicar',
       assert.equal(rows[0].count, 0);
       assert.equal(mqttPublishCount, 0);
     } finally {
+      await require('../config/db').end();
       await pool.end();
       delete require.cache[shadowPath];
       delete require.cache[dbPath];
@@ -284,7 +285,7 @@ test('primer PATCH sin fila crea v1 inicial y cambia a v2 con dos historiales', 
         ['SHADOW-FIRST-PATCH'],
       );
       assert.equal(shadowRows[0].desired_value, 30);
-      assert.equal(shadowRows[0].desired_version, 2);
+      assert.equal(Number(shadowRows[0].desired_version), 2);
 
       const { rows: history } = await pool.query(
         `SELECT desired_version, actor_type, previous_value, new_value, result
@@ -295,7 +296,7 @@ test('primer PATCH sin fila crea v1 inicial y cambia a v2 con dos historiales', 
       );
       assert.equal(history.length, 2);
       assert.deepEqual(history.map((row) => ({
-        version: row.desired_version,
+        version: Number(row.desired_version),
         actor: row.actor_type,
         previous: row.previous_value,
         newValue: row.new_value,
@@ -321,6 +322,7 @@ test('primer PATCH sin fila crea v1 inicial y cambia a v2 con dos historiales', 
         desired_version: 2,
       });
     } finally {
+      await require('../config/db').end();
       await pool.end();
       delete require.cache[shadowPath];
       delete require.cache[dbPath];
@@ -400,7 +402,7 @@ test('reclamar crea snapshot v1 y limpieza usa el cliente anterior', async (cont
       );
       assert.equal(shadowRows.length, 1);
       assert.equal(shadowRows[0].desired_value, 10);
-      assert.equal(shadowRows[0].desired_version, 1);
+      assert.equal(Number(shadowRows[0].desired_version), 1);
       assert.equal(shadowRows[0].desired_updated_by, null);
 
       const actualToken = `claim-${Date.now()}`;
@@ -430,7 +432,7 @@ test('reclamar crea snapshot v1 y limpieza usa el cliente anterior', async (cont
       );
       assert.equal(realShadow.length, 1);
       assert.equal(realShadow[0].desired_value, 10);
-      assert.equal(realShadow[0].desired_version, 1);
+      assert.equal(Number(realShadow[0].desired_version), 1);
       assert.equal(realShadow[0].desired_updated_by, null);
 
       const calls = [];
@@ -451,6 +453,7 @@ test('reclamar crea snapshot v1 y limpieza usa el cliente anterior', async (cont
       assert.deepEqual(calls, [oldClientId]);
       assert.notDeepEqual(calls, [newClientId]);
     } finally {
+      await require('../config/db').end();
       await pool.end();
       delete require.cache[dispositivosPath];
       delete require.cache[dbPath];
@@ -473,6 +476,9 @@ test('audita PATCH shadow aceptado y rechazado, rollback e aislamiento entre cli
   const baseUrl = `http://127.0.0.1:${fixture.server.address().port}`;
   const tokenA = fixture.signToken(fixture.seed.users.a);
   const tokenB = fixture.signToken(fixture.seed.users.b);
+  const mqttClientModule = require('../mqtt/client');
+  const originalPublicarDesired = mqttClientModule.publicarDesired;
+  mqttClientModule.publicarDesired = async () => {};
   try {
     const rejected = await fetch(
       `${baseUrl}/api/dispositivos/${fixture.seed.devices.a}/shadow/measurement_interval`,
@@ -601,6 +607,7 @@ test('audita PATCH shadow aceptado y rechazado, rollback e aislamiento entre cli
     assert.equal(bajaAudits[0].usuario_id, fixture.seed.users.a.id);
     assert.equal(bajaAudits[0].actor_tipo, 'tenant');
   } finally {
+    mqttClientModule.publicarDesired = originalPublicarDesired;
     await fixture.close();
   }
 });
