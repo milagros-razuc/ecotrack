@@ -161,10 +161,22 @@ async function createRealtimeFixture() {
   process.env.DB_USER = decodeURIComponent(database.testUrl.username);
   process.env.DB_PASS = decodeURIComponent(database.testUrl.password);
 
+  const appPath = path.resolve(__dirname, '../app.js');
+  const indexPath = path.resolve(__dirname, '../../index.js');
+  const dbPath = path.resolve(__dirname, '../config/db.js');
+  const auditoriaPath = path.resolve(__dirname, '../services/auditoria.service.js');
+  for (const modulePath of [appPath, indexPath, dbPath, auditoriaPath]) {
+    delete require.cache[modulePath];
+  }
+
   const pool = new Pool({ connectionString: database.connectionString });
   const { iniciar } = require('../../index');
   const { procesarMensaje } = require('../mqtt/client');
   const instance = await iniciar({ port: 0, inicializarBase: true, iniciarMqtt: false });
+  await pool.query(fs.readFileSync(
+    path.resolve(__dirname, '../../migrations/018_audit_actor.sql'),
+    'utf8',
+  ));
   await pool.query(fs.readFileSync(
     path.resolve(__dirname, '../../migrations/020_client_admin.sql'),
     'utf8',
@@ -176,8 +188,8 @@ async function createRealtimeFixture() {
       await cleanupDatabase(pool, seed);
     } finally {
       await new Promise((resolve) => instance.io.close(resolve));
-      await pool.end();
       await require('../config/db').end();
+      await pool.end();
     }
   }
 

@@ -118,6 +118,10 @@ async function withMigratedDatabase(callback) {
     const pool = new Pool(database);
     try {
       await pool.query(fs.readFileSync(
+        require('path').resolve(__dirname, '../../migrations/018_audit_actor.sql'),
+        'utf8',
+      ));
+      await pool.query(fs.readFileSync(
         require('path').resolve(__dirname, '../../migrations/020_client_admin.sql'),
         'utf8',
       ));
