@@ -54,8 +54,13 @@ function loadMqttClientDoubles() {
           on(event, handler) {
             handlers[event] = handler;
           },
-          subscribe(topic, callback) {
-            subscriptions.push(topic);
+          subscribe(topic, options, callback) {
+            if (typeof options === 'function') {
+              callback = options;
+              options = undefined;
+            }
+            if (Array.isArray(topic)) subscriptions.push(...topic);
+            else subscriptions.push(topic);
             callback(null);
           },
         };
@@ -132,14 +137,19 @@ test('device_id del payload no es una fuente de identidad', async () => {
   assert.notEqual(calls[0]?.dispositivoCodigo, 'DEV-B');
 });
 
-test('el suscriptor solo usa el tópico de lecturas', () => {
+test('el suscriptor usa lecturas y reportes shadow sin suscribirse a firmware', () => {
   const { mqttClient, subscriptions, handlers } = loadMqttClientDoubles();
   process.env.MQTT_CA_PATH = path.join(repositoryRoot, 'backend', 'package.json');
   process.env.MQTT_HOST = 'test-host';
   process.env.MQTT_PORT = '8883';
   mqttClient({});
   handlers.connect();
-  assert.deepEqual(subscriptions, ['ecotrack/+/lecturas']);
+  assert.deepEqual(subscriptions, [
+    'ecotrack/+/lecturas',
+    'ecotrack/+/+/shadow/reported',
+  ]);
+  assert.equal(subscriptions.some((topic) => topic.includes('/firmware')), false);
+  assert.equal(subscriptions.some((topic) => topic === 'ecotrack/#'), false);
 });
 
 test('payload malformado no rompe el suscriptor ni registra secretos', async () => {
