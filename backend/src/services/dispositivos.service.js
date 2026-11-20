@@ -173,9 +173,27 @@ async function listarVersionesPorCliente(clienteId) {
   return listar(clienteId);
 }
 
+async function listarDesiredVigentes() {
+  const { rows } = await pool.query(
+    `SELECT d.codigo, d.cliente_id,
+            s.desired_value, s.desired_version
+       FROM dispositivos d
+       JOIN device_shadow s ON s.dispositivo_codigo = d.codigo
+      WHERE d.activo = true
+        AND d.cliente_id IS NOT NULL
+      ORDER BY d.codigo`,
+  );
+  return rows.map((row) => ({
+    codigo: row.codigo,
+    clienteId: row.cliente_id,
+    value: Number(row.desired_value),
+    version: Number(row.desired_version),
+  }));
+}
+
 // Reclama un dispositivo previamente aprovisionado para el cliente autenticado.
 
-async function reclamar({ codigo, nombre, ubicacion, token, clienteId }) {
+async function reclamar({ codigo, nombre, ubicacion, token, clienteId, actor = null }) {
   const tokenHash = hashTokenReclamo(token);
   const client = await pool.connect();
   let oldClientId = null;
@@ -217,6 +235,18 @@ async function reclamar({ codigo, nombre, ubicacion, token, clienteId }) {
       newClientId: clienteId,
       client,
     });
+    if (actor?.usuarioId) {
+      await auditoriaService.registrarEnTransaccion(client, {
+        clienteId,
+        usuarioId: actor.usuarioId,
+        usuarioUsername: actor.usuarioUsername,
+        actorTipo: actor.actorTipo || 'tenant',
+        accion: 'reclamar_dispositivo',
+        entidad: 'dispositivo',
+        entidadId: codigo,
+        detalle: `Nombre: ${nombre || '—'} · Ubicación: ${ubicacion || '—'}`,
+      });
+    }
     await client.query('COMMIT');
 
     if (oldClientId !== null && oldClientId !== clienteId) {
@@ -229,6 +259,26 @@ async function reclamar({ codigo, nombre, ubicacion, token, clienteId }) {
       } catch (error) {
         console.error(`No se pudo limpiar el shadow retenido de ${codigo}: ${error.message}`);
       }
+    }
+    try {
+      const shadowResult = await client.query(
+        `SELECT desired_value, desired_version
+         FROM device_shadow
+         WHERE dispositivo_codigo = $1`,
+        [codigo],
+      );
+      const shadow = shadowResult.rows[0];
+      if (shadow) {
+        const mqttClientModule = require('../mqtt/client');
+        await mqttClientModule.publicarDesired(null, {
+          clienteId,
+          dispositivoCodigo: codigo,
+          value: Number(shadow.desired_value),
+          version: Number(shadow.desired_version),
+        });
+      }
+    } catch (error) {
+      console.error(`No se pudo publicar el desired retenido de ${codigo}: ${error.message}`);
     }
     return { ok: true, ...result.rows[0] };
   } catch (error) {
@@ -360,4 +410,5 @@ module.exports = {
   guardarReporteFirmware,
   formatearVersionFirmware,
   listarVersionesPorCliente,
+  listarDesiredVigentes,
 };

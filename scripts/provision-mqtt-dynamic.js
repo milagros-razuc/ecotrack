@@ -3,6 +3,10 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const mqtt = require('../backend/node_modules/mqtt');
+const {
+  deviceShadowAclDefinitions,
+  findMissingAclDefinitions,
+} = require('../backend/src/services/dynamicSecurity.service');
 
 const repoRoot = path.resolve(__dirname, '..');
 const envPath = process.env.DYNSEC_ENV_FILE || path.join(repoRoot, '.env');
@@ -23,6 +27,17 @@ function readArgument(name) {
 const clientId = process.env.SHADOW_TEST_CLIENT_ID
   || readArgument('client-id')
   || null;
+const aclOnly = process.argv.includes('--acl-only');
+const dryRun = process.argv.includes('--dry-run');
+const realDevices = (() => {
+  const fromArg = process.argv
+    .map((value, index) => process.argv[index - 1] === '--real-device' ? value : null)
+    .filter(Boolean);
+  const fromEnv = process.env.DYNSEC_REAL_DEVICES
+    ? process.env.DYNSEC_REAL_DEVICES.split(',').map((value) => value.trim()).filter(Boolean)
+    : [];
+  return [...new Set([...fromArg, ...fromEnv])];
+})();
 
 if (process.argv.includes('--client-id') && !readArgument('client-id')) {
   throw new Error('Falta el valor de --client-id');
@@ -158,37 +173,13 @@ async function ensureShadowRole(client, roleName, clientId, deviceId) {
     throw new Error('SHADOW_TEST_CLIENT_ID o --client-id debe ser un entero positivo');
   }
 
-  const reportedTopic = `ecotrack/${clientId}/${deviceId}/shadow/reported`;
-  const desiredTopic = `ecotrack/${clientId}/${deviceId}/shadow/desired`;
-
   try {
     await request(client, { command: 'createRole', rolename: roleName });
   } catch (error) {
     if (!error.message.includes('rejected')) throw error;
   }
 
-  const shadowAcls = [
-    {
-      acltype: 'publishClientSend',
-      topic: reportedTopic,
-      allow: true,
-      priority: 10,
-    },
-    {
-      acltype: 'subscribeLiteral',
-      topic: desiredTopic,
-      allow: true,
-      priority: 10,
-    },
-    {
-      acltype: 'publishClientReceive',
-      topic: desiredTopic,
-      allow: true,
-      priority: 10,
-    },
-  ];
-
-  for (const acl of shadowAcls) {
+  for (const acl of deviceShadowAclDefinitions(deviceId)) {
     await request(client, {
       command: 'addRoleACL',
       rolename: roleName,
@@ -231,6 +222,61 @@ async function ensureClient(client, entry) {
   };
 }
 
+async function listRoles(client) {
+  const response = await request(client, { command: 'listRoles' });
+  if (Array.isArray(response.roles)) {
+    return response.roles.map((role) => typeof role === 'string' ? role : role.rolename).filter(Boolean);
+  }
+  if (Array.isArray(response.data)) {
+    return response.data.map((role) => typeof role === 'string' ? role : role.rolename).filter(Boolean);
+  }
+  return [];
+}
+
+async function getRoleAcls(client, roleName) {
+  const response = await request(client, { command: 'getRole', rolename: roleName });
+  if (Array.isArray(response.acls)) return response.acls;
+  if (Array.isArray(response.role?.acls)) return response.role.acls;
+  if (Array.isArray(response.data?.acls)) return response.data.acls;
+  return [];
+}
+
+async function applyRealRoleShadowAcls(client, roleName, deviceId, options = {}) {
+  let existing;
+  try {
+    existing = await getRoleAcls(client, roleName);
+  } catch (error) {
+    console.log(`${roleName}: rol no encontrado, no se crea ni se modifican credenciales`);
+    return { roleName, missing: [] };
+  }
+  const missing = findMissingAclDefinitions(existing, deviceShadowAclDefinitions(deviceId));
+  if (options.dryRun) {
+    console.log(`${roleName}: ${missing.length === 0 ? 'sin cambios' : `agregaría ${missing.length} ACL`}`);
+    for (const acl of missing) {
+      console.log(`  ${acl.acltype} ${acl.allow ? 'allow' : 'deny'} ${acl.topic} priority=${acl.priority}`);
+    }
+    return { roleName, missing };
+  }
+  for (const acl of missing) {
+    await request(client, {
+      command: 'addRoleACL',
+      rolename: roleName,
+      ...acl,
+    });
+  }
+  console.log(`${roleName}: ${missing.length === 0 ? 'ya estaba actualizado' : `agregadas ${missing.length} ACL`}`);
+  return { roleName, missing };
+}
+
+// Rollback: quitar solo las tres ACL de shadow con removeRoleACL usando el
+// mismo rolename, acltype, topic, allow y priority. No ejecutar removeRoleACL
+// sobre ecotrack/<dev>/lecturas ni sobre ecotrack/<dev>/#.
+//
+// Camino real: los roles role-ET-* los crea enrolamiento.service mediante
+// dynamicSecurity.provisionDevice durante el enrolamiento inicial. Reclamar()
+// asigna el dueño y crea el shadow, pero no crea ni reinicia credenciales MQTT;
+// por eso un dispositivo reclamado y activo puede no tener rol/cliente si antes
+// nunca fue enrolado. Este modo acl-only no crea esos roles ni clientes faltantes.
 async function main() {
   const adminUser = readEnv('DYNSEC_ADMIN_USER');
   const adminPass = readEnv('DYNSEC_ADMIN_PASS');
@@ -242,6 +288,24 @@ async function main() {
         else resolve();
       });
     });
+    if (aclOnly || dryRun) {
+      let devices = realDevices;
+      if (devices.length === 0) {
+        const roleNames = await listRoles(admin);
+        devices = roleNames
+          .filter((roleName) => /^role-ET-.+/i.test(roleName))
+          .map((roleName) => roleName.replace(/^role-/i, ''));
+      }
+      if (devices.length === 0) {
+        console.log('No se encontraron roles reales role-ET-*.');
+        return;
+      }
+      for (const deviceId of devices) {
+        validateDeviceId(deviceId);
+        await applyRealRoleShadowAcls(admin, `role-${deviceId}`, deviceId, { dryRun });
+      }
+      return;
+    }
     const clients = [];
     for (const entry of clientNames) {
       clients.push(await ensureClient(admin, entry));

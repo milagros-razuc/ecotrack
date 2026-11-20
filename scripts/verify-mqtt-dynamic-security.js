@@ -50,6 +50,75 @@ function subscribe(client, topic) {
   });
 }
 
+function subscribeAndWait(client, topic, timeoutMs = 400) {
+  return new Promise((resolve) => {
+    let delivered = null;
+    const timer = setTimeout(() => {
+      client.removeListener('message', onMessage);
+      client.unsubscribe(topic);
+      resolve(delivered
+        ? { ok: true, kind: 'delivered', detail: 'mensaje recibido', payload: delivered }
+        : { ok: false, kind: 'granted-not-delivered', detail: 'sin entrega durante la ventana' });
+    }, timeoutMs);
+    function onMessage(receivedTopic, message) {
+      if (receivedTopic !== topic) return;
+      clearTimeout(timer);
+      client.removeListener('message', onMessage);
+      client.unsubscribe(topic);
+      try {
+        delivered = JSON.parse(message.toString());
+      } catch {
+        delivered = { raw: message.toString() };
+      }
+      resolve({ ok: true, kind: 'delivered', detail: 'mensaje recibido', payload: delivered });
+    }
+    client.on('message', onMessage);
+    client.subscribe(topic, { qos: 1 }, (error, granted) => {
+      if (error) {
+        clearTimeout(timer);
+        client.removeListener('message', onMessage);
+        resolve({ ok: false, kind: 'subscribe-rejected', detail: error.message });
+      } else if (granted?.some((item) => item.qos === 128)) {
+        clearTimeout(timer);
+        client.removeListener('message', onMessage);
+        resolve({ ok: false, kind: 'subscribe-denied', detail: 'qos=128' });
+      }
+    });
+  });
+}
+
+function publishRetained(client, topic, payload) {
+  return new Promise((resolve) => {
+    client.publish(topic, JSON.stringify(payload), { qos: 1, retain: true }, (error) => {
+      resolve(error ? { ok: false, detail: error.message } : { ok: true, detail: 'PUBACK retained' });
+    });
+  });
+}
+
+async function connectAdmin(state) {
+  const username = process.env.DYNSEC_ADMIN_USER;
+  const password = process.env.DYNSEC_ADMIN_PASS;
+  if (!username || !password) return null;
+  const mqttClient = mqtt.connect(state.brokerUrl, {
+    username,
+    password,
+    ca: fs.readFileSync(state.caPath),
+    rejectUnauthorized: true,
+    protocolVersion: 5,
+  });
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('backend admin connection timeout')), 10000);
+    mqttClient.once('connect', () => {
+      clearTimeout(timer);
+      resolve(mqttClient);
+    });
+    mqttClient.once('error', (error) => {
+      clearTimeout(timer);
+      reject(new Error(error.message));
+    });
+  });
+}
+
 async function runCase(identity, state, operation, target, expectedAllowed) {
   let client;
   try {
@@ -84,6 +153,85 @@ async function main() {
   for (const [name, identity, operation, target, expectedAllowed] of cases) {
     const result = await runCase(identity, state, operation, target, expectedAllowed);
     results.push({ name, operation, target, expectedAllowed, ...result });
+  }
+
+  const clientIdA = Number(a.clientId);
+  const clientIdB = Number(b.clientId);
+  if (Number.isInteger(clientIdA) && clientIdA > 0
+      && Number.isInteger(clientIdB) && clientIdB > 0) {
+    let admin;
+    try {
+      admin = await connectAdmin(state);
+    } catch (error) {
+      admin = null;
+    }
+
+    if (admin) {
+      await publishRetained(admin, `ecotrack/${clientIdA}/${a.deviceId}/shadow/desired`, {
+        key: 'measurement_interval',
+        value: 30,
+        version: 1,
+      });
+      await publishRetained(admin, `ecotrack/${clientIdB}/${b.deviceId}/shadow/desired`, {
+        key: 'measurement_interval',
+        value: 60,
+        version: 1,
+      });
+      admin.end(true);
+    }
+
+    let ownDeliveryClient;
+    try {
+      ownDeliveryClient = await connect(a, state);
+      const ownTopic = `ecotrack/+/${a.deviceId}/shadow/desired`;
+      const ownResult = admin
+        ? await subscribeAndWait(ownDeliveryClient, ownTopic)
+        : { ok: false, kind: 'credentials-missing', detail: 'DYNSEC_ADMIN_USER/PASS no disponibles' };
+      results.push({
+        name: 'A recibe desired propio',
+        operation: 'subscribe+mensaje',
+        target: ownTopic,
+        expectedAllowed: true,
+        passed: ownResult.ok,
+        result: ownResult.kind,
+        detail: ownResult.detail,
+      });
+    } finally {
+      if (ownDeliveryClient) ownDeliveryClient.end(true);
+    }
+
+    let foreignDeliveryClient;
+    try {
+      foreignDeliveryClient = await connect(a, state);
+      const foreignTopic = `ecotrack/+/${b.deviceId}/shadow/desired`;
+      const foreignResult = admin
+        ? await subscribeAndWait(foreignDeliveryClient, foreignTopic)
+        : { ok: false, kind: 'credentials-missing', detail: 'DYNSEC_ADMIN_USER/PASS no disponibles' };
+      const foreignPassed = admin
+        ? foreignResult.kind === 'subscribe-denied' || foreignResult.kind === 'granted-not-delivered'
+        : false;
+      results.push({
+        name: 'A no recibe desired de B',
+        operation: 'subscribe+mensaje',
+        target: foreignTopic,
+        expectedAllowed: false,
+        passed: foreignPassed,
+        result: foreignResult.kind,
+        detail: foreignResult.detail,
+      });
+    } finally {
+      if (foreignDeliveryClient) foreignDeliveryClient.end(true);
+    }
+
+    const shadowCases = [
+      ['A publica reported propio', a, `ecotrack/${clientIdA}/${a.deviceId}/shadow/reported`, true],
+      ['A no publica reported de B', a, `ecotrack/${clientIdB}/${b.deviceId}/shadow/reported`, false],
+      ['A no publica desired propio', a, `ecotrack/${clientIdA}/${a.deviceId}/shadow/desired`, false],
+    ];
+    for (const [name, identity, target, expectedAllowed] of shadowCases) {
+      const result = await runCase(identity, state, 'publish', target, expectedAllowed);
+      results.push({ name, operation: 'publish', target, expectedAllowed, ...result });
+    }
   }
   const approved = results.every((result) => result.passed);
   const report = [

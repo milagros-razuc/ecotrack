@@ -740,10 +740,11 @@ test('provisioning sintético usa cliente en desired/reportado y guarda credenci
   assert.match(scriptSource, /SHADOW_TEST_CLIENT_ID/);
   assert.match(scriptSource, /--client-id/);
   assert.match(scriptSource, /publishClientSend/);
-  assert.match(scriptSource, /subscribeLiteral/);
-  assert.match(scriptSource, /publishClientReceive/);
-  assert.match(scriptSource, /shadow\/reported/);
-  assert.match(scriptSource, /shadow\/desired/);
+  assert.match(scriptSource, /subscribePattern|deviceShadowAclDefinitions/);
+  assert.match(scriptSource, /--acl-only/);
+  assert.match(scriptSource, /--dry-run/);
+  assert.match(scriptSource, /deviceShadowAclDefinitions/);
+  assert.doesNotMatch(scriptSource, /publishClientReceive/);
   assert.match(scriptSource, /clientId: Number\(clientId\)/);
 });
 

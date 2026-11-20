@@ -15,6 +15,8 @@ let contexto = { activo: true, cliente_id: 10, reclamado_en: null };
 let umbral = null;
 let mqttHandlers;
 let subscriptions;
+let published = [];
+let desiredVigentes = [];
 
 const fakeMqtt = {
   connect() {
@@ -33,6 +35,15 @@ const fakeMqtt = {
         else subscriptions.push(topic);
         callback(null);
       },
+      publish(topic, payload, options, callback) {
+        published.push({ topic, payload: JSON.parse(payload.toString()), options });
+        const shadow = desiredVigentes.find((item) => item.codigo === topic.split('/')[2]);
+        if (shadow && shadow.fail) {
+          callback(new Error('publish fallido'));
+          return;
+        }
+        callback(null);
+      },
     };
   },
 };
@@ -49,6 +60,9 @@ function installDoubles() {
       },
       async registrarConexion(codigo, timestamp) {
         calls.push({ type: 'conexion', codigo, timestamp });
+      },
+      async listarDesiredVigentes() {
+        return desiredVigentes;
       },
     },
   };
@@ -108,6 +122,8 @@ function reset({ deviceContext = { activo: true, cliente_id: 10, reclamado_en: n
   calls.length = 0;
   contexto = deviceContext;
   umbral = threshold;
+  published = [];
+  desiredVigentes = [];
 }
 
 function fakeIo() {
@@ -140,6 +156,35 @@ test('CP-RF04 iniciarMQTT se suscribe a lecturas y reportes shadow con cliente f
   assert.equal(subscriptions.some((topic) => topic === 'ecotrack/#'), false);
   assert.equal(typeof mqttHandlers.message, 'function');
   assert.equal(typeof mqttHandlers.connect, 'function');
+});
+
+test('al reconectar republica todos los desired vigentes y continúa ante un publish fallido', async () => {
+  reset();
+  published = [];
+  desiredVigentes = [
+    { codigo: 'DEV-A', clienteId: 10, value: 30, version: 4 },
+    { codigo: 'DEV-B', clienteId: 20, value: 60, version: 2, fail: true },
+    { codigo: 'DEV-C', clienteId: 30, value: 120, version: 7 },
+  ];
+  process.env.MQTT_CA_PATH = path.resolve(__dirname, '../../package.json');
+  process.env.MQTT_HOST = 'fake-host';
+  process.env.MQTT_PORT = '8883';
+  iniciarMQTT(fakeIo());
+  mqttHandlers.connect();
+  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+
+  assert.deepEqual(published.map(({ topic, payload, options }) => ({
+    topic,
+    value: payload.value,
+    version: payload.version,
+    qos: options.qos,
+    retain: options.retain,
+  })), [
+    { topic: 'ecotrack/10/DEV-A/shadow/desired', value: 30, version: 4, qos: 1, retain: true },
+    { topic: 'ecotrack/20/DEV-B/shadow/desired', value: 60, version: 2, qos: 1, retain: true },
+    { topic: 'ecotrack/30/DEV-C/shadow/desired', value: 120, version: 7, qos: 1, retain: true },
+  ]);
 });
 
 test('CP-RF04 JSON inválido se descarta sin lanzar excepción ni persistir', async () => {

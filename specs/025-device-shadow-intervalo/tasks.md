@@ -161,7 +161,7 @@
 
 - [ ] T068 [P] Extender backend/scripts/simulate-device-shadow.js con los escenarios restantes y conservar versions, duplicate, reject y offline ejecutables con credenciales externas
 - [ ] T069 [P] Agregar escenario test de credenciales de dos dispositivos que no leen/escriben shadow ajeno en backend/src/test/mqtt-acl.integration.test.js
-- [ ] T070 Extender scripts/verify-mqtt-dynamic-security.js y scripts/provision-mqtt-dynamic.js para desired/reported y lecturas existentes
+- [X] T070 Extender scripts/verify-mqtt-dynamic-security.js y scripts/provision-mqtt-dynamic.js para desired/reported y lecturas existentes
 - [ ] T071 Actualizar scripts de despliegue para migración/backend antes de ACL shadow en la VM en scripts/deploy-production-vm.sh
 - [ ] T072 Documentar el rollout VM, rollback ACL y compatibilidad firmware viejo en README.MD y specs/025-device-shadow-intervalo/quickstart.md
 - [ ] T073 Ejecutar backend npm test y suite firmware, revisar SC-001 a SC-007 en specs/025-device-shadow-intervalo/quickstart.md
@@ -169,6 +169,8 @@
 - [X] T075 [P] Registrar cambios aceptados del shadow dentro de la misma transacción mediante registrarEnTransaccion, sin auditar la v1 de sistema
 - [X] T076 [P] Registrar rechazos HTTP de validación mediante registrar con valor rechazado y actor_tipo
 - [X] T077 Auditar baja de dispositivo dentro de la transacción y registrar limpieza retenida con console.info
+- [X] T080 [P] Auditar reclamar_dispositivo dentro de la transacción de reclamar() mediante registrarEnTransaccion (parámetro actor opcional), quitar la llamada a registrar de la ruta POST /api/dispositivos, y agregar pruebas de reclamo válido, 409 repetido, rollback por fallo de auditoría y reclamar() sin actor, en backend/src/services/dispositivos.service.js, backend/src/routes/dispositivos.js y backend/src/test/auditoria.test.js
+- [X] T081 Publicar el desired retenido al reclamar y republicar desde la base todos los desired vigentes al (re)conectar el backend al broker, tolerando fallos de publish sin romper el reclamo ni el PATCH, en backend/src/services/dispositivos.service.js, backend/src/mqtt/client.js y backend/src/test/
 - [X] T078 [P] Verificar aislamiento de registros shadow en GET /api/auditoria con clientes distintos
 - [X] T079 [P] Agregar pruebas de comportamiento para PATCH aceptado, primer PATCH, rechazo, rollback y aislamiento
 

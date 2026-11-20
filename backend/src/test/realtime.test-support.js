@@ -165,7 +165,22 @@ async function createRealtimeFixture() {
   const indexPath = path.resolve(__dirname, '../../index.js');
   const dbPath = path.resolve(__dirname, '../config/db.js');
   const auditoriaPath = path.resolve(__dirname, '../services/auditoria.service.js');
-  for (const modulePath of [appPath, indexPath, dbPath, auditoriaPath]) {
+  const dispositivosPath = path.resolve(__dirname, '../services/dispositivos.service.js');
+  const shadowPath = path.resolve(__dirname, '../services/deviceShadow.service.js');
+  const mqttPath = path.resolve(__dirname, '../mqtt/client.js');
+  const authPath = path.resolve(__dirname, '../middleware/auth.js');
+  const dispositivosRoutePath = path.resolve(__dirname, '../routes/dispositivos.js');
+  for (const modulePath of [
+    appPath,
+    indexPath,
+    dbPath,
+    auditoriaPath,
+    dispositivosPath,
+    shadowPath,
+    mqttPath,
+    authPath,
+    dispositivosRoutePath,
+  ]) {
     delete require.cache[modulePath];
   }
 

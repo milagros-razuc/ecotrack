@@ -150,12 +150,18 @@ app.patch('/api/dispositivos/:codigo/shadow/measurement_interval', verificarToke
       return res.status(404).json({ error: 'Dispositivo no encontrado' });
     }
 
-    await mqttClientModule.publicarDesired(null, {
-      clienteId,
-      dispositivoCodigo: req.params.codigo,
-      value: result.value,
-      version: result.version,
-    });
+    // Si el publish falla después del commit, el desired queda aceptado en
+    // base y se entrega nuevamente al reconectar el backend al broker.
+    try {
+      await mqttClientModule.publicarDesired(null, {
+        clienteId,
+        dispositivoCodigo: req.params.codigo,
+        value: result.value,
+        version: result.version,
+      });
+    } catch (error) {
+      console.error(`No se pudo publicar el desired del PATCH device=${req.params.codigo}: ${error.message}`);
+    }
 
     return res.json({
       desired: {

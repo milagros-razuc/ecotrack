@@ -106,6 +106,39 @@ function identityFor(deviceId, password) {
   };
 }
 
+function deviceShadowAclDefinitions(deviceId) {
+  validateDeviceId(deviceId);
+  return [
+    {
+      acltype: 'publishClientSend',
+      topic: `ecotrack/+/${deviceId}/shadow/reported`,
+      allow: true,
+      priority: 10,
+    },
+    {
+      acltype: 'subscribePattern',
+      topic: `ecotrack/+/${deviceId}/shadow/desired`,
+      allow: true,
+      priority: 10,
+    },
+    {
+      acltype: 'publishClientSend',
+      topic: `ecotrack/+/${deviceId}/shadow/desired`,
+      allow: false,
+      priority: 20,
+    },
+  ];
+}
+
+function findMissingAclDefinitions(existingAcls, requiredAcls) {
+  return requiredAcls.filter((required) => !existingAcls.some((existing) =>
+    existing.acltype === required.acltype
+    && existing.topic === required.topic
+    && existing.allow === required.allow
+    && Number(existing.priority || 0) === Number(required.priority || 0)
+  ));
+}
+
 function createDynamicSecurityService({ connect = createMqttClient, request = requestCommand } = {}) {
   async function runCommands(commands, existingClient) {
     const client = existingClient || await connect();
@@ -135,6 +168,7 @@ function createDynamicSecurityService({ connect = createMqttClient, request = re
 
   async function provisionDevice({ deviceId, password }) {
     const identity = identityFor(deviceId, password);
+    const shadowAcls = deviceShadowAclDefinitions(deviceId);
     const commands = [
       { command: 'createRole', rolename: identity.roleName },
       {
@@ -147,35 +181,16 @@ function createDynamicSecurityService({ connect = createMqttClient, request = re
       {
         command: 'addRoleACL',
         rolename: identity.roleName,
-        acltype: 'publishClientSend',
-        topic: `ecotrack/+/${deviceId}/shadow/reported`,
-        allow: true,
-        priority: 10,
-      },
-      {
-        command: 'addRoleACL',
-        rolename: identity.roleName,
-        acltype: 'publishClientSend',
-        topic: `ecotrack/+/${deviceId}/shadow/desired`,
-        allow: false,
-        priority: 20,
-      },
-      {
-        command: 'addRoleACL',
-        rolename: identity.roleName,
         acltype: 'subscribePattern',
         topic: 'ecotrack/#',
         allow: false,
         priority: 0,
       },
-      {
+      ...shadowAcls.map((acl) => ({
         command: 'addRoleACL',
         rolename: identity.roleName,
-        acltype: 'subscribePattern',
-        topic: `ecotrack/+/${deviceId}/shadow/desired`,
-        allow: true,
-        priority: 10,
-      },
+        ...acl,
+      })),
       {
         command: 'createClient',
         username: identity.username,
@@ -219,6 +234,8 @@ function createDynamicSecurityService({ connect = createMqttClient, request = re
 module.exports = {
   createDynamicSecurityService,
   identityFor,
+  deviceShadowAclDefinitions,
+  findMissingAclDefinitions,
   requestCommand,
   CONTROL_TOPIC,
   RESPONSE_TOPIC,

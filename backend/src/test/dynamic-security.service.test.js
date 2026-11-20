@@ -5,6 +5,8 @@ const {
   createDynamicSecurityService,
   requestCommand,
   RESPONSE_TOPIC,
+  deviceShadowAclDefinitions,
+  findMissingAclDefinitions,
 } = require('../services/dynamicSecurity.service');
 
 function createService(request) {
@@ -121,12 +123,14 @@ test('provisionDevice separa shadow desired/reportado sin quitar lecturas', asyn
     && command.acltype === 'subscribePattern'
     && command.topic === 'ecotrack/+/' + 'DEVICE-A/shadow/desired'
     && command.allow === true
+    && command.priority === 10
   ));
   assert.ok(commands.some((command) =>
     command.command === 'addRoleACL'
     && command.acltype === 'publishClientSend'
     && command.topic === 'ecotrack/+/' + 'DEVICE-A/shadow/reported'
     && command.allow === true
+    && command.priority === 10
   ));
   assert.ok(commands.some((command) =>
     command.command === 'addRoleACL'
@@ -140,6 +144,42 @@ test('provisionDevice separa shadow desired/reportado sin quitar lecturas', asyn
     && command.topic === 'ecotrack/DEVICE-A/lecturas'
     && command.allow === true
   ));
+});
+
+test('definición compartida asigna shadow propio con prioridad 10 y no cubre otro dispositivo', () => {
+  const acls = deviceShadowAclDefinitions('DEVICE-A');
+  assert.deepEqual(acls, [
+    {
+      acltype: 'publishClientSend',
+      topic: 'ecotrack/+/' + 'DEVICE-A/shadow/reported',
+      allow: true,
+      priority: 10,
+    },
+    {
+      acltype: 'subscribePattern',
+      topic: 'ecotrack/+/' + 'DEVICE-A/shadow/desired',
+      allow: true,
+      priority: 10,
+    },
+    {
+      acltype: 'publishClientSend',
+      topic: 'ecotrack/+/' + 'DEVICE-A/shadow/desired',
+      allow: false,
+      priority: 20,
+    },
+  ]);
+  assert.equal(acls.some((acl) => acl.topic.includes('DEVICE-B')), false);
+  assert.equal(acls.some((acl) => acl.topic === 'ecotrack/#'), false);
+});
+
+test('findMissingAclDefinitions aplica dos veces sin duplicar', () => {
+  const required = deviceShadowAclDefinitions('DEVICE-A');
+  const first = findMissingAclDefinitions([], required);
+  assert.equal(first.length, 3);
+  const second = findMissingAclDefinitions([
+    ...required,
+  ], required);
+  assert.equal(second.length, 0);
 });
 
 test('removeDevice borra el rol si el cliente ya no existe', async () => {

@@ -56,6 +56,7 @@ function iniciarMQTT(io) {
 
   mqttClient.on('connect', () => {
     console.log('Conectado a Mosquitto');
+    void republicarDesiredVigentes(mqttClient);
     mqttClient.subscribe(
       ['ecotrack/+/lecturas', 'ecotrack/+/+/shadow/reported'],
       { qos: 1 },
@@ -103,6 +104,29 @@ function publicarDesired(mqttClient, { clienteId, dispositivoCodigo, value, vers
       else resolve({ topic, payload });
     });
   });
+}
+
+async function republicarDesiredVigentes(mqttClient) {
+  let vigentes = [];
+  try {
+    vigentes = await dispositivosService.listarDesiredVigentes();
+  } catch (error) {
+    console.error(`No se pudieron leer los desired vigentes al conectar MQTT: ${error.message}`);
+    return;
+  }
+
+  for (const shadow of vigentes) {
+    try {
+      await publicarDesired(mqttClient, {
+        clienteId: shadow.clienteId,
+        dispositivoCodigo: shadow.codigo,
+        value: shadow.value,
+        version: shadow.version,
+      });
+    } catch (error) {
+      console.error(`No se pudo republicar el desired device=${shadow.codigo} cliente=${shadow.clienteId}: ${error.message}`);
+    }
+  }
 }
 
 function limpiarDesired({ clienteId, dispositivoCodigo }) {
@@ -285,4 +309,5 @@ async function procesarMensaje(io, topic, message, recibidaEn = new Date()) {
 module.exports = iniciarMQTT;
 module.exports.procesarMensaje = procesarMensaje;
 module.exports.publicarDesired = publicarDesired;
+module.exports.republicarDesiredVigentes = republicarDesiredVigentes;
 module.exports.limpiarDesired = limpiarDesired;

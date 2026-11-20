@@ -2,7 +2,6 @@ const express = require('express');
 const dispositivosService = require('../services/dispositivos.service');
 const validar = require('../middleware/validar');
 const verificarRol = require('../middleware/rol');
-const auditoriaService = require('../services/auditoria.service');
 const { dispositivoSchema } = require('../schemas');
 const {
   ERROR_RESET_CREDENCIALES,
@@ -44,21 +43,15 @@ router.post('/', verificarRol('admin'), rechazarTokenAusente, validar(dispositiv
     const { codigo, nombre, ubicacion, token } = req.body;
     const resultado = await dispositivosService.reclamar({
       codigo, nombre, ubicacion, token, clienteId: req.clienteId,
+      actor: {
+        usuarioId: req.usuario.sub,
+        usuarioUsername: req.usuario.username,
+        actorTipo: req.usuario.rol === 'platform_admin' ? 'platform_admin' : 'tenant',
+      },
     });
     if (!resultado) {
       return res.status(409).json({ error: ERROR_RECLAMO });
     }
-
-    await auditoriaService.registrar({
-      clienteId: req.clienteId,
-      usuarioId: req.usuario.sub,
-      usuarioUsername: req.usuario.username,
-      accion: 'reclamar_dispositivo',
-      entidad: 'dispositivo',
-      entidadId: codigo,
-      detalle: `Nombre: ${nombre || '—'} · Ubicación: ${ubicacion || '—'}`,
-    });
-
     res.json({ ok: true, codigo: resultado.codigo, reclamadoEn: resultado.reclamadoEn });
   } catch (err) {
     next(err);
