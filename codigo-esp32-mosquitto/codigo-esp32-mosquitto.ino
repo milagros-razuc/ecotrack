@@ -470,7 +470,7 @@ void pollVerifyingMqtt() {
   saveRecoveryState();
   const String subscriptionTopic = shadowDesiredSubscriptionTopic();
   mqtt.setBufferSize(512);
-  if (!mqtt.subscribe(subscriptionTopic.c_str())) {
+  if (!mqtt.subscribe(subscriptionTopic.c_str(), 1)) {
     mqtt.disconnect();
     setupPortalStatus("MQTT_SUBSCRIBE_FAIL");
     Serial.println("No se pudo suscribir al topico del dispositivo");
