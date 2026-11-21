@@ -1,0 +1,333 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const { Pool } = require('pg');
+
+const {
+  otaDesiredSchema,
+  otaReportedSchema,
+} = require('../schemas');
+const { withTemporaryMigrationDatabase } = require('./platform-panel.test-support');
+
+test('migración OTA define releases, estado e historial sin URLs ni secretos claros', () => {
+  const migrationPath = path.resolve(__dirname, '../../migrations/023_device_ota.sql');
+  const sql = fs.readFileSync(migrationPath, 'utf8');
+  assert.match(sql, /CREATE TABLE IF NOT EXISTS firmware_release/i);
+  assert.match(sql, /CREATE TABLE IF NOT EXISTS device_ota/i);
+  assert.match(sql, /CREATE TABLE IF NOT EXISTS device_ota_history/i);
+  assert.match(sql, /download_token_hash CHAR\(64\)/i);
+  assert.doesNotMatch(sql, /DROP TABLE/i);
+  assert.doesNotMatch(sql, /deviceSecret|factory_secret|token\s+TEXT/i);
+  assert.match(sql, /COMMIT;/i);
+});
+
+test('esquemas OTA rechazan URL y validan firmware, SHA-256 y tamaño', () => {
+  const desired = otaDesiredSchema.safeParse({
+    type: 'firmware_update',
+    version: 3,
+    firmware: '1.2.0',
+    sha256: 'a'.repeat(64),
+    size: 1190000,
+  });
+  assert.equal(desired.success, true);
+  assert.equal(otaDesiredSchema.safeParse({
+    ...desired.data,
+    url: 'https://example.invalid/firmware.bin',
+  }).success, false);
+  assert.equal(otaDesiredSchema.safeParse({
+    ...desired.data,
+    sha256: 'A'.repeat(64),
+  }).success, false);
+  assert.equal(otaDesiredSchema.safeParse({
+    ...desired.data,
+    size: 1966081,
+  }).success, false);
+
+  assert.equal(otaReportedSchema.safeParse({
+    version: 3,
+    firmware: '1.2.0',
+    running: '1.1.0',
+    result: 'failed',
+  }).success, false);
+  assert.equal(otaReportedSchema.safeParse({
+    version: 3,
+    firmware: '1.2.0',
+    running: '1.1.0',
+    result: 'failed',
+    reason: 'no_arranco_sano',
+  }).success, true);
+});
+
+async function loadOtaServiceForDatabase(connectionString) {
+  const url = new URL(connectionString);
+  const previousEnv = {
+    DB_HOST: process.env.DB_HOST,
+    DB_PORT: process.env.DB_PORT,
+    DB_NAME: process.env.DB_NAME,
+    DB_USER: process.env.DB_USER,
+    DB_PASS: process.env.DB_PASS,
+  };
+  process.env.DB_HOST = url.hostname;
+  process.env.DB_PORT = url.port || '5432';
+  process.env.DB_NAME = decodeURIComponent(url.pathname.slice(1));
+  process.env.DB_USER = decodeURIComponent(url.username);
+  process.env.DB_PASS = decodeURIComponent(url.password);
+
+  const dbPath = require.resolve('../config/db');
+  const servicePath = require.resolve('../services/deviceOta.service');
+  delete require.cache[dbPath];
+  delete require.cache[servicePath];
+  const service = require('../services/deviceOta.service');
+
+  return {
+    service,
+    restore() {
+      require('../config/db').end().catch(() => {});
+      delete require.cache[servicePath];
+      delete require.cache[dbPath];
+      for (const [key, value] of Object.entries(previousEnv)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    },
+  };
+}
+
+async function createFixtures(pool) {
+  const clientA = await pool.query(
+    `INSERT INTO clientes (nombre) VALUES ($1) RETURNING id`,
+    [`ota_client_a_${Date.now()}`],
+  );
+  const clientB = await pool.query(
+    `INSERT INTO clientes (nombre) VALUES ($1) RETURNING id`,
+    [`ota_client_b_${Date.now()}`],
+  );
+  const clienteA = clientA.rows[0].id;
+  const clienteB = clientB.rows[0].id;
+
+  const actor = await pool.query(
+    `INSERT INTO usuarios (username, password_hash, nombre, rol, cliente_id)
+     VALUES ($1, 'test-only', 'OTA Admin', 'admin', $2) RETURNING id`,
+    [`ota-admin-${Date.now()}`, clienteA],
+  );
+  const usuarioId = actor.rows[0].id;
+
+  await pool.query(
+    `INSERT INTO dispositivos (codigo, nombre, activo, cliente_id, firmware_version)
+     VALUES
+       ('OTA-A', 'OTA A', true, $1, '1.2.0'),
+       ('OTA-INACTIVE', 'OTA Inactive', false, $1, '1.2.0'),
+       ('OTA-B', 'OTA B', true, $2, '1.2.0')`,
+    [clienteA, clienteB],
+  );
+  await pool.query(
+    `INSERT INTO firmware_release
+       (version, sha256, size_bytes, file_path, active)
+     VALUES ('1.3.0', $1, 1200000, 'firmware/1.3.0.bin', true),
+            ('1.2.0', $2, 1190000, 'firmware/1.2.0.bin', true)`,
+    ['b'.repeat(64), 'a'.repeat(64)],
+  );
+  return { clienteA, clienteB, usuarioId };
+}
+
+test('la migración OTA se aplica y repite sin duplicar tablas', async (context) => {
+  if (!process.env.TEST_DATABASE_URL) {
+    context.skip('TEST_DATABASE_URL no está configurada');
+    return;
+  }
+  await withTemporaryMigrationDatabase(async ({ connectionString, runMigrations }) => {
+    await runMigrations();
+    await runMigrations();
+    const pool = new Pool({ connectionString });
+    try {
+      const { rows } = await pool.query(`
+        SELECT table_name
+        FROM information_schema.tables
+        WHERE table_schema = current_schema()
+          AND table_name IN ('firmware_release', 'device_ota', 'device_ota_history')
+        ORDER BY table_name
+      `);
+      assert.deepEqual(rows.map((row) => row.table_name), [
+        'device_ota',
+        'device_ota_history',
+        'firmware_release',
+      ]);
+      const { rows: applied } = await pool.query(
+        `SELECT version FROM schema_migrations WHERE version = '023_device_ota'`,
+      );
+      assert.deepEqual(applied, [{ version: '023_device_ota' }]);
+    } finally {
+      await pool.end();
+    }
+  });
+});
+
+test('solicitud OTA es monotónica, tenant-safe e inactivos son rechazados', async (context) => {
+  if (!process.env.TEST_DATABASE_URL) {
+    context.skip('TEST_DATABASE_URL no está configurada');
+    return;
+  }
+  await withTemporaryMigrationDatabase(async ({ connectionString, runMigrations }) => {
+    await runMigrations();
+    const pool = new Pool({ connectionString });
+    const loaded = await loadOtaServiceForDatabase(connectionString);
+    try {
+      const fixtures = await createFixtures(pool);
+      const first = await loaded.service.solicitarOta({
+        codigo: 'OTA-A',
+        firmware: '1.3.0',
+        actorId: fixtures.usuarioId,
+        clienteId: fixtures.clienteA,
+      });
+      assert.deepEqual(first, {
+        ok: true,
+        version: 1,
+        firmware: '1.3.0',
+        estado: 'pendiente',
+      });
+
+      const inProgress = await loaded.service.solicitarOta({
+        codigo: 'OTA-A',
+        firmware: '1.3.0',
+        actorId: fixtures.usuarioId,
+        clienteId: fixtures.clienteA,
+      });
+      assert.deepEqual(inProgress, { ok: false, reason: 'ota_in_progress' });
+
+      const inactive = await loaded.service.solicitarOta({
+        codigo: 'OTA-INACTIVE',
+        firmware: '1.3.0',
+        actorId: fixtures.usuarioId,
+        clienteId: fixtures.clienteA,
+      });
+      assert.deepEqual(inactive, { ok: false, reason: 'inactive' });
+
+      const otherClient = await loaded.service.solicitarOta({
+        codigo: 'OTA-B',
+        firmware: '1.3.0',
+        actorId: fixtures.usuarioId,
+        clienteId: fixtures.clienteA,
+      });
+      assert.deepEqual(otherClient, { ok: false, reason: 'not_found' });
+    } finally {
+      loaded.restore();
+      await pool.end();
+    }
+  });
+});
+
+test('reportes duplicados y versiones viejas son idempotentes', async (context) => {
+  if (!process.env.TEST_DATABASE_URL) {
+    context.skip('TEST_DATABASE_URL no está configurada');
+    return;
+  }
+  await withTemporaryMigrationDatabase(async ({ connectionString, runMigrations }) => {
+    await runMigrations();
+    const pool = new Pool({ connectionString });
+    const loaded = await loadOtaServiceForDatabase(connectionString);
+    try {
+      const fixtures = await createFixtures(pool);
+      await loaded.service.solicitarOta({
+        codigo: 'OTA-A',
+        firmware: '1.3.0',
+        actorId: fixtures.usuarioId,
+        clienteId: fixtures.clienteA,
+      });
+
+      const report = {
+        version: 1,
+        firmware: '1.3.0',
+        running: '1.2.0',
+        result: 'downloading',
+      };
+      assert.deepEqual(
+        await loaded.service.procesarReporte({
+          codigo: 'OTA-A',
+          clienteId: fixtures.clienteA,
+          report,
+        }),
+        { result: 'downloading', version: 1, firmware: '1.3.0' },
+      );
+      assert.deepEqual(
+        await loaded.service.procesarReporte({
+          codigo: 'OTA-A',
+          clienteId: fixtures.clienteA,
+          report,
+        }),
+        { ignored: true, reason: 'duplicate' },
+      );
+      assert.deepEqual(
+        await loaded.service.procesarReporte({
+          codigo: 'OTA-A',
+          clienteId: fixtures.clienteA,
+          report: { ...report, version: 0 },
+        }),
+        { ignored: true, reason: 'invalid_report' },
+      );
+      await pool.query(
+        `UPDATE device_ota
+         SET desired_version = 2
+         WHERE dispositivo_codigo = 'OTA-A'`,
+      );
+      assert.deepEqual(
+        await loaded.service.procesarReporte({
+          codigo: 'OTA-A',
+          clienteId: fixtures.clienteA,
+          report,
+        }),
+        { ignored: true, reason: 'stale_version' },
+      );
+      assert.deepEqual(
+        await loaded.service.procesarReporte({
+          codigo: 'OTA-A',
+          clienteId: fixtures.clienteB,
+          report,
+        }),
+        null,
+      );
+    } finally {
+      loaded.restore();
+      await pool.end();
+    }
+  });
+});
+
+test('dos solicitudes concurrentes dejan una sola OTA vigente', async (context) => {
+  if (!process.env.TEST_DATABASE_URL) {
+    context.skip('TEST_DATABASE_URL no está configurada');
+    return;
+  }
+  await withTemporaryMigrationDatabase(async ({ connectionString, runMigrations }) => {
+    await runMigrations();
+    const pool = new Pool({ connectionString });
+    const loaded = await loadOtaServiceForDatabase(connectionString);
+    try {
+      const fixtures = await createFixtures(pool);
+      const results = await Promise.all([
+        loaded.service.solicitarOta({
+          codigo: 'OTA-A',
+          firmware: '1.3.0',
+          actorId: fixtures.usuarioId,
+          clienteId: fixtures.clienteA,
+        }),
+        loaded.service.solicitarOta({
+          codigo: 'OTA-A',
+          firmware: '1.3.0',
+          actorId: fixtures.usuarioId,
+          clienteId: fixtures.clienteA,
+        }),
+      ]);
+      assert.equal(results.filter((result) => result.ok).length, 1);
+      assert.equal(results.filter((result) => result.reason === 'ota_in_progress').length, 1);
+
+      const { rows } = await pool.query(
+        `SELECT desired_version FROM device_ota WHERE dispositivo_codigo = 'OTA-A'`,
+      );
+      assert.equal(Number(rows[0].desired_version), 1);
+    } finally {
+      loaded.restore();
+      await pool.end();
+    }
+  });
+});

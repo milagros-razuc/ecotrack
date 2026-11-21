@@ -43,9 +43,9 @@ Leyenda: `[P]` paralelizable · `US#` historia · cada tarea de código incluye 
 **CP1**: tests de PC verdes y F1 a F4, F6 sobre equipo con el deseado publicado a mano por MQTT.
 
 ## Fase 2: Backend (US1, US3, US4, US5)
-- [ ] T020 Migración `023_device_ota.sql` (023 está libre; no existe 026 ni una migración asociada) + prueba de migración
-- [ ] T021 [P] Esquemas zod de desired y reported (`schemas.js`)
-- [ ] T022 `deviceOta.service.js`: solicitud, estado derivado, reportes idempotentes, ordenamiento por versión
+- [X] T020 Migración `023_device_ota.sql` (023 está libre; no existe 026 ni una migración asociada) + prueba de migración
+- [X] T021 [P] Esquemas zod de desired y reported (`schemas.js`)
+- [X] T022 `deviceOta.service.js`: solicitud, estado derivado, reportes idempotentes, ordenamiento por versión
 - [ ] T023 `mqtt/client.js`: publicar `ota/desired` solo con metadatos, suscribir `ota/reported`, limpiar retenido en resultado terminal y ejecutar T007
 - [ ] T024 Endpoints de `contracts/ota-api.md` (admin) con alcance por cliente
 - [ ] T025 Endpoint de reclamación autenticado por `deviceId + deviceSecret`,
