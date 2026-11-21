@@ -28,9 +28,16 @@ Headers: `X-Device-Id`, `X-Device-Secret`.
   solo evita el re-enrolamiento y no invalida el secreto de fábrica.
 - Ante secreto incorrecto, dispositivo inexistente, no reclamado, inactivo o
   cualquier otro fallo de autenticación se devuelve el mismo `401` genérico.
-- Existe un límite de intentos por dispositivo; al agotarlo también se usa el
-  mismo `401` genérico hasta que expire o se restablezca el contador según la
-  política definida.
+- Los intentos se cuentan con ventanas deslizantes independientes por IP y por
+  `deviceId`. Se aplica backoff creciente en el mismo par IP + `deviceId`, sin
+  bloqueo duro: el tercero que conoce el ID no puede bloquear al equipo legítimo
+  desde otra IP y no se bloquea globalmente a todos los equipos por una IP.
+- Incluso si el `deviceId` no existe o el dispositivo no está reclamado/activo,
+  el backend calcula el SHA-256 recibido y compara siempre con un hash fijo de
+  longitud igual mediante comparación en tiempo constante. Las respuestas fallidas
+  conservan tiempos similares mediante una demora mínima común y no revelan si el
+  dispositivo existe. El backoff acelera la reducción de intentos, no cambia el
+  cuerpo del mismo `401` genérico.
 - Si la OTA sigue pendiente y no venció, se devuelve el token aleatorio una sola vez
   para que el firmware lo use en la descarga.
   - El secreto y el token no se incluyen en logs, auditoría ni respuestas.

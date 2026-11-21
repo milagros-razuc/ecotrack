@@ -8,8 +8,9 @@ Leyenda: `[P]` paralelizable · `US#` historia · cada tarea de código incluye 
 - [ ] T003 Pendiente de hardware/toolchain: verificar `verifyRollbackLater()` y `esp_ota_mark_app_valid_cancel_rollback()` con un build que crashea (F3 manual).
 - [ ] T004 D-A: implementar claim con `deviceId + deviceSecret`, hash SHA-256 y
   comparación en tiempo constante contra `dispositivos_fabrica.factory_secret_hash`;
-  aplicar límite de intentos por dispositivo y el mismo `401` genérico ante todos
-  los fallos de autenticación, sin loguear el secreto.
+  aplicar ventanas deslizantes independientes por IP y `deviceId`, con backoff
+  creciente sin bloqueo duro y el mismo `401` genérico ante todos los fallos,
+  sin loguear el secreto.
 - [ ] T005 Al crear la OTA generar `crypto.randomBytes(32)`, guardar solo su hash
   SHA-256 junto con `expires_at` y `used_at`, entregar el token una sola vez por
   claim y validar el uso con comparación en tiempo constante. El token no aparece
@@ -17,6 +18,9 @@ Leyenda: `[P]` paralelizable · `US#` historia · cada tarea de código incluye 
 - [ ] T006 TDD de autenticación y descarga: probar secreto incorrecto, dispositivo
   inexistente, no reclamado o inactivo, límite de intentos, token ya usado,
   token vencido y token inválido o ausente con el mismo error genérico.
+  Probar además que un tercero desde otra IP no bloquea al equipo legítimo:
+  contadores independientes por IP y por `deviceId`, backoff sin bloqueo duro,
+  comparación contra hash fijo para IDs inexistentes y tiempos similares.
   Verificar además que el secreto y el token no aparecen en logs ni respuestas.
 - [ ] T007 Job de expiración y cancelación: invalidar tokens vencidos/cancelados,
   republicar desired vigentes al reconectar MQTT (`mqtt/client.js`) sin incluir
@@ -45,7 +49,8 @@ Leyenda: `[P]` paralelizable · `US#` historia · cada tarea de código incluye 
 - [ ] T023 `mqtt/client.js`: publicar `ota/desired` solo con metadatos, suscribir `ota/reported`, limpiar retenido en resultado terminal y ejecutar T007
 - [ ] T024 Endpoints de `contracts/ota-api.md` (admin) con alcance por cliente
 - [ ] T025 Endpoint de reclamación autenticado por `deviceId + deviceSecret`,
-  límite de intentos y error genérico; endpoint de descarga con token de un solo
+  ventanas deslizantes por IP y `deviceId`, backoff sin bloqueo duro y error genérico;
+  endpoint de descarga con token de un solo
   uso y autorización por OTA pendiente (stream, `Content-Length`, sin secretos en logs)
 - [ ] T026 `scripts/register-firmware.js` (valida magic byte 0xE9 y tamaño ≤ 1966080)
 - [ ] T027 Auditoría de solicitud y resultado

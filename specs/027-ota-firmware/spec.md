@@ -119,11 +119,25 @@ limpia el retenido, igual que el shadow del intervalo.
      Contras: el backend todavía debe emitir la credencial, el firmware necesita
      guardar o renovar el JWT y la solución añade una dependencia/estado propio.
   Se recomienda (1): reutilizar el secreto de fábrica en cada reclamación OTA,
-  con límite de intentos por dispositivo y error genérico ante cualquier fallo.
+  con límites deslizantes independientes por IP y por `deviceId`, backoff creciente
+  sin bloqueo duro y error genérico ante cualquier fallo. Un tercero que conozca
+  un `deviceId` no debe bloquear al equipo legítimo: el contador del dispositivo
+  puede aplicarse solo al par IP + `deviceId`, mientras el contador de IP también
+  limita el origen, sin cerrar a todos los dispositivos por una sola IP.
+  Ante dispositivo inexistente o no reclamado se ejecuta una comparación contra
+  un hash fijo de longitud idéntica antes de responder; así los resultados fallidos
+  conservan tiempos similares y no permiten enumerar dispositivos.
   `enrolled_at` solo impide volver a enrolar; no invalida el secreto de fábrica,
   que sigue disponible en NVS y su hash sigue en la base. No se usa una credencial
   nueva ni se modifica el enrolamiento validado. El secreto y el token nunca se
   registran en logs, auditoría ni respuestas.
+
+Riesgo aceptado: el secreto de fábrica viajará en cada reclamación OTA por HTTPS
+con la CA fijada del perfil local o de producción. La contraseña sigue siendo un
+secreto con valor de fábrica, por lo que una captura del canal solo sería posible
+ante compromiso de claves o perfil; no se persiste ni se registra. Mitigación
+futura: emitir una credencial exclusiva por dispositivo durante el enrolamiento,
+rotarla o revocarla sin cambiar el secreto de fábrica y usarla solo para el claim.
 - D-B: los `.bin` viven fuera de git y fuera de la imagen, en un volumen local
   `firmware/` montado en el contenedor backend. El equipo usa solo el endpoint
   HTTP, por lo que un cambio posterior a otro almacenamiento no cambia el firmware.

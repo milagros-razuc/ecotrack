@@ -35,9 +35,11 @@ Admin (UI) ──POST /ota──▶ Backend ──MQTT retained──▶ ESP32
 - La reclamación autentica `deviceId + deviceSecret` contra
   `dispositivos_fabrica.factory_secret_hash` usando SHA-256 y comparación
   `timingSafeEqual`, igual que el patrón ya validado de enrolamiento. No cambia
-  `enrolled_at` ni se emite una credencial nueva. Se aplica límite de intentos por
-  dispositivo y una respuesta 401 genérica para secreto incorrecto, dispositivo
-  inexistente, no reclamado, inactivo o cualquier otro fallo de autenticación.
+  `enrolled_at` ni se emite una credencial nueva. Se aplican contadores deslizantes
+  independientes por IP y por `deviceId`, con backoff creciente sin bloqueo duro.
+  Se compara siempre el hash, usando un hash fijo para dispositivos inexistentes,
+  y se devuelve el mismo 401 genérico con tiempos similares ante secreto incorrecto,
+  dispositivo inexistente, no reclamado, inactivo o cualquier otro fallo.
 
 **Infra**
 - `mosquitto/config/acl.conf`: `topic write ecotrack/+/+/ota/desired` y `topic read ecotrack/+/+/ota/reported` para el backend.
