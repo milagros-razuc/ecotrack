@@ -44,3 +44,4 @@ backup_demo.sql
 pre-*.dump
 *.nvs.csv
 nvs.bin
+firmware/

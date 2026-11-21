@@ -11,10 +11,12 @@ son para flashear por USB y no sirven para OTA.
 
 ## 2. Línea base
 
-Flashear por USB un build con soporte OTA y un `FIRMWARE_VERSION` elegido junto
-con D-C. Mientras no se cierre D-C no se usa 1.1.9 como mínimo confirmado.
-Ejemplo histórico del Fase 0: si se aprueba 1.1.9 como mínimo, confirmar
-`fw":"1.1.9"` en las lecturas antes de actualizar a 1.2.0.
+Flashear por USB un build `FIRMWARE_VERSION "1.2.0"`, la primera versión con
+receptor OTA. Confirmar `fw":"1.2.0"` en las lecturas.
+
+Los equipos que todavía tengan `1.1.x` no tienen receptor OTA y deben recibir
+esta primera versión 1.2.0 por USB. No intentar enviarla por el mecanismo OTA
+a una línea 1.1.x.
 
 ## 3. Registrar el release 1.2.0
 

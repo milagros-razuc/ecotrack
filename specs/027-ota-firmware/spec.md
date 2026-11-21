@@ -5,7 +5,8 @@ Depende de: 025 (device shadow del intervalo), 014 (enrolamiento).
 
 Base técnica verificada en el repositorio:
 - La última migración existente es `022_device_shadow.sql`; por lo tanto `023_device_ota.sql` está libre.
-- No existe en el repositorio un paquete `specs/026-*`; la OTA no hereda migraciones pendientes de 026.
+- Existe el paquete `specs/026-seccion-clientes-platform/`, confirmado, pero 027 no depende
+  de él ni modifica su spec. Corrige el dato anterior: no hay ausencia de 026.
 - El dispositivo obtiene `serverHost` y `deviceId` de la identidad de fábrica guardada en NVS
   (`DeviceConfig.cpp:45-52`) y usa el puerto HTTPS 443 del perfil para llamadas HTTPS
   (`EnrollmentClient.cpp:16-20, 71-74`).
@@ -68,6 +69,8 @@ limpia el retenido, igual que el shadow del intervalo.
   mensaje MQTT no trae URL.
 - RF-05 La descarga exige credenciales del dispositivo y solo se sirve si el
   dispositivo tiene esa versión como OTA pendiente.
+- RF-05bis La descarga usa un token derivado, aleatorio, expirable y de un solo
+  uso; el backend guarda solo su SHA-256, fecha de expiración y uso.
 - RF-06 El equipo verifica SHA-256 y tamaño antes de activar la partición.
 - RF-07 El firmware nuevo se marca válido solo tras: WiFi, enrolamiento 200,
   MQTT conectado y reporte publicado.
@@ -89,42 +92,25 @@ limpia el retenido, igual que el shadow del intervalo.
 
 ## Criterios de éxito
 
-1. OTA completa desde el release seleccionado como línea base hasta 1.2.0 en un
-   equipo real, en local. No usar 1.1.x como línea base hasta resolver D-C.
+1. OTA completa desde 1.2.0 hasta un release posterior en un equipo real, en local.
+   Los equipos en 1.1.0 no tienen receptor OTA y deben recibir su primera actualización
+   por USB.
 2. Las 5 pruebas de falla del quickstart pasan (F1 a F5).
 3. Misma prueba en el perfil de producción compilado antes del deploy.
 
-Nota de consistencia: el valor de `OTA_MIN_FIRMWARE_VERSION` debe elegirse antes de
-flashear la primera línea OTA. Mientras siga abierto D-C, no se puede afirmar que
-un build 1.1.9 sea compatible con OTA ni que 1.2.0 sea el mínimo.
+## Decisiones cerradas
 
-## Decisiones abiertas (confirmar antes de implementar)
-
-- D-A: autenticación de la descarga con `deviceId` + `deviceSecret` en headers.
-  Verificar cómo valida el enrolamiento el secreto y reusar esa función.
-  Recomendación: no decidir antes de comparar; propuesta técnica detallada en
-  `tasks.md:T004` y `ota-api.md`. Opciones:
-  1. Reutilizar el secreto de fábrica en headers.
-     Pros: sin nuevo estado ni credencial derivada.
-     Contras: expone más una credencial larga si se replica fuera de NVS, obliga
-     a aplicar timing-safe/hash y exige tasa de aciertos y redacción total.
-  2. Generar una credencial/nonce OTA derivada y expirable.
-     Pros: reduce impacto de copia y permite revocación.
-     Contras: agrega persistencia/código y puede dejar tokens huérfanos.
-  3. Usar firma JWT corta emitida por el backend tras validar MQTT/dispositivo.
-     Pros: estándar para expiración y alcance por release.
-     Contras: requiere distribución segura al equipo y nueva superficie de secretos.
-- D-B: ubicación del `.bin` (volumen `firmware/` montado en el backend).
-  Recomendación: mantener el volumen montado `firmware/` como opción por defecto.
-  Pros: simple en Compose, backup separado y sin dependencia externa.
-  Contras: acopla persistencia al host/VM y exige permisos consistentes y backup.
-  Alternativa: almacenamiento externo tipo object storage.
-  Pros: escalabilidad y durabilidad.
-  Contras: nuevas dependencias, autenticación y costos no necesarios para el alcance.
-- D-C: valor de `OTA_MIN_FIRMWARE_VERSION` (primer firmware con OTA, p. ej. 1.2.0).
-  Recomendación: fijarlo solo al aprobar el primer build capaz de OTA, no inferirlo
-  del release objetivo. Pros de elegir una versión muy baja: permite migración
-  gradual desde el primer firmware instrumentado. Contras: deja flasheables
-  equipos sin capacidades probadas. Pros de elegir una versión alta como 1.2.0:
-  bloqueo claro de builds viejos. Contras: bloquea equipos 1.1.x aunque puedan
-  recuperar por OTA y exige una ruta de flasheo previa.
+- D-A: el backend genera al crear la OTA un token aleatorio de al menos 32 bytes
+  con `crypto.randomBytes`, guarda solo `SHA-256(token)`, `expires_at` y `used_at`,
+  y valida la descarga con comparación en tiempo constante. No usa el secreto de
+  fábrica. El token no viaja en el desired retenido y se entrega mediante un
+  endpoint de reclamación autenticado por la identidad MQTT vigente del dispositivo.
+  El token y sus errores no deben aparecer en logs ni respuestas.
+- D-B: los `.bin` viven fuera de git y fuera de la imagen, en un volumen local
+  `firmware/` montado en el contenedor backend. El equipo usa solo el endpoint
+  HTTP, por lo que un cambio posterior a otro almacenamiento no cambia el firmware.
+  En Azure, el directorio debe estar respaldado y restaurado junto con los metadatos;
+  la copia debe cubrir el volumen o disco montado y verificarse con una restauración.
+- D-C: `OTA_MIN_FIRMWARE_VERSION = "1.2.0"`. Es la primera versión que incluye el
+  receptor OTA. Un equipo en 1.1.0 queda fuera de OTA y recibe por USB antes de
+  poder ser actualizado remotamente.

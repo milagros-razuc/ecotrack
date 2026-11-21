@@ -31,6 +31,9 @@ Fila única por dispositivo.
 | reported_reason | VARCHAR nullable | Motivo no sensible |
 | reported_at | TIMESTAMPTZ nullable | |
 | no_response_timeout_seconds | INTEGER | 300 por defecto (`OTA_NO_RESPONSE_TIMEOUT_SECONDS`) |
+| download_token_hash | CHAR(64) nullable | SHA-256 del token aleatorio; nunca el token claro |
+| download_token_expires_at | TIMESTAMPTZ nullable | Expiración del ticket vigente |
+| download_token_used_at | TIMESTAMPTZ nullable | Marca el primer uso válido de descarga |
 
 ## `device_ota_history`
 
@@ -52,9 +55,9 @@ Append-only. Mismos campos que `device_shadow_history`, con `firmware`
 
 `023_device_ota.sql`, con `IF NOT EXISTS`, sin tocar `dispositivos` ni
 `device_shadow`. Está libre: el máximo actual es `022_device_shadow.sql` y no
-existe una migración 023 previa ni un paquete `specs/026-*` que debiera
-precederla. Rollback: detener publicaciones OTA, quitar ACL de `ota/*`, borrar
-tablas solo después de backup.
+existe una migración 023 previa. Existe `specs/026-seccion-clientes-platform/`,
+pero 027 no depende de ella ni necesita una migración 026. Rollback: detener
+publicaciones OTA, quitar ACL de `ota/*`, borrar tablas solo después de backup.
 
 ## Ciclo de vida
 

@@ -6,17 +6,24 @@
 |---|---|
 | Core Arduino-ESP32 3.3.10, placa ESP32 de 4 MB | log de compilación, `flash-id` |
 | Sketch 1.163.895 B (59 %) de 1.966.080 B | salida del compilador |
-| Tabla propia `partitions.csv`: nvs 0x9000, otadata 0xE000, app0 0x10000, app1 0x1F0000 (0x1E0000 c/u), littlefs 0x3D0000 | archivo de la carpeta del sketch |
+| Tabla propia `codigo-esp32-mosquitto/partitions.csv`: nvs 0x9000/0x5000, otadata 0xE000/0x2000, app0 0x10000/0x1E0000, app1 0x1F0000/0x1E0000, littlefs 0x3D0000/0x20000 | archivo real de la carpeta del sketch |
 | La NVS no cambia de lugar al sumar OTA | misma tabla |
 | `CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y` y `CONFIG_APP_ROLLBACK_ENABLE=y`; anti-rollback desactivado | `sdkconfig` del core |
 | Librería `Hash` (SHA256Builder) ya enlazada en el build | log de compilación |
 | El desired del shadow acepta solo `key == "measurement_interval"` con valor entero | `ShadowInterval.h` |
 
+La partición real está en `codigo-esp32-mosquitto/partitions.csv`, no en una
+tabla implícita: NVS 0x9000/0x5000, otadata 0xE000/0x2000, app0 y app1
+0x1E0000 bytes cada una. El `.bin` máximo por slot es 1.966.080 bytes. No se
+debe cambiar el esquema ni mover NVS: perdería la identidad de fábrica. T082
+verifica el tamaño con margen antes de registrar el release.
+
 ## Evidencia real adicional del repositorio
 
 - Migraciones: `014` a `022`; el último archivo es
   `backend/migrations/022_device_shadow.sql`. No existe `backend/migrations/023_*`
-  ni un paquete `specs/026-*`. La migración propuesta puede usar 023.
+  y existe `specs/026-seccion-clientes-platform/`, confirmada sin relación ni
+  modificación por 027. La migración propuesta puede usar 023.
 - El secreto de fábrica se valida con SHA-256 y `crypto.timingSafeEqual` en
   `backend/src/services/enrolamiento.service.js:21-27,29-52`.
 - Las ACL dinámicas existentes tienen el patrón que debe reutilizarse:
@@ -111,6 +118,33 @@ Defensa en profundidad: el equipo ya ignora versiones procesadas (RF-09).
 
 **D7. Sin reanudación de descarga.** Un corte aborta y reporta `failed`; el
 admin reintenta.
+
+**D8. Credencial de descarga sin transporte por MQTT retenido.**
+Se recomienda que el desired retenido contenga release, versión, hash y tamaño,
+pero nunca el token. Tras recibir el desired, el firmware llama a un endpoint
+autenticado por su identidad MQTT vigente para reclamar el ticket. El backend
+genera `crypto.randomBytes(32)` al crear la OTA, guarda solo su hash SHA-256,
+expiración y uso, y entrega el ticket cuando corresponde. El token usado en HTTPS
+se valida con comparación en tiempo constante.
+
+Alternativas evaluadas:
+- **(a) Incluir el token en el desired retenido.** Pros: el firmware puede
+  descargar sin una segunda solicitud. Contras: el secreto queda en el broker,
+  puede republicarse, subsistir hasta que expire y quedar disponible a cualquier
+  rol con acceso histórico al canal.
+- **(b) Endpoint de reclamación autenticado.** Pros: MQTT solo lleva metadatos,
+  el token se entrega recién cuando el equipo lo necesita y queda limitado por
+  `expires_at`/`used_at`. Contras: exige un contrato de autenticación HTTP del
+  dispositivo y reintentos ante caída de red.
+- **(c) Token firmado/autodetectado.** Pros: menos estado. Contras: requiere una
+  clave privada o secreto compartido que la arquitectura actual no posee, agrega
+  rotación y no aporta ventaja suficiente.
+
+Se recomienda (b). Un reinicio del equipo conserva el desired como trabajo
+pendiente, pero NVS evita repetir una versión ya procesada. Una reconexión del
+backend republica por T081 solo metadatos; el firmware reclama un ticket vigente
+solo si todavía no procesó el job. Expiración o cancelación limpia el desired
+retenido e invalida el ticket.
 
 ## Riesgos
 

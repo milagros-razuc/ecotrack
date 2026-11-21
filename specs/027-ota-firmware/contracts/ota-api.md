@@ -19,19 +19,25 @@ Efecto: incrementa `desired_version`, guarda, audita, publica el retenido.
 ## DELETE /api/dispositivos/:codigo/ota (admin)
 Cancela una OTA `pendiente` (no si está `descargando`). Limpia el retenido, audita.
 
+## POST /api/firmware/:firmware/claim (dispositivo)
+Autenticado con la identidad MQTT vigente del dispositivo, no con el secreto de
+fábrica. Si la OTA sigue pendiente y no venció, responde el token aleatorio una
+vez para que el firmware lo use en la descarga.
+
 ## GET /api/firmware/:firmware/download (dispositivo)
-Headers: `X-Device-Id`, `X-Device-Secret`.
+Header: `X-OTA-Token`.
+- El token fue generado con al menos 32 bytes aleatorios.
+- El backend compara su SHA-256 en tiempo constante, verifica `expires_at`,
+  `used_at` y el firmware pendiente.
 - 200 `application/octet-stream`, `Content-Length`, `X-Firmware-Sha256`
-- 401 credenciales inválidas
+- 401 token ausente, inválido o vencido; se usa el mismo error genérico
 - 403 el dispositivo no tiene ese firmware como OTA pendiente/descargando
 - 404 release inexistente
 Sin soporte de `Range`. Los secretos no se registran en logs.
 
-## Decisión abierta D-A
+## Decisión D-A cerrada
 
-No está implementado en el paquete. Una propuesta viable es reutilizar
-`hashFactorySecret()` y `hashesEqual()` del enrolamiento, pero sin incorporar
-el secreto de fábrica a URLs, cuerpos, logs ni auditoría. La autorización debe
-seguir verificando además que el release solicitado sea el deseado pendiente.
-No se selecciona aquí entre secreto de fábrica, credencial derivada o JWT corto;
-la decisión pertenece al dueño de producto.
+El token se genera al crear la OTA con `crypto.randomBytes`, se conserva solo
+como hash SHA-256 y se entrega fuera de MQTT mediante el claim. No se usa el
+secreto de fábrica. El primer uso válido marca `used_at`; una repetición es
+rechazada aunque el contenido siga disponible en disco.

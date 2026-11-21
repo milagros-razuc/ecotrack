@@ -4,7 +4,7 @@
 
 ```
 Admin (UI) ──POST /ota──▶ Backend ──MQTT retained──▶ ESP32
-                              ▲                          │ HTTPS + headers de dispositivo
+                              ▲                          │ HTTPS claim + token
                               │ ota/reported             ▼
                               └──────────────── GET /api/firmware/:v/download (Caddy → backend)
 ```
@@ -20,14 +20,18 @@ Admin (UI) ──POST /ota──▶ Backend ──MQTT retained──▶ ESP32
 
 **Backend** (`backend/`)
 - Migración `023_device_ota.sql`: confirmada libre al listar las migraciones existentes
-  (`014` a `022`; la última es `022_device_shadow.sql`). No hay `026-*` ni migración 026
-  que la OTA deba heredar.
+  (`014` a `022`; la última es `022_device_shadow.sql`). Existe
+  `specs/026-seccion-clientes-platform/`, pero 027 no depende de él ni de una
+  migración 026.
 - `services/deviceOta.service.js`: solicitud, estado derivado, reportes, ciclo de vida.
 - `mqtt/client.js`: suscribir `ota/reported`, publicar `ota/desired`.
 - `routes/`: endpoints de `contracts/ota-api.md`; descarga con stream de archivo.
 - `schemas.js`: zod de desired/reported.
 - `scripts/register-firmware.js`: valida el `.bin`, calcula SHA-256 y tamaño, copia a `FIRMWARE_DIR`, inserta el release.
 - Variables: `FIRMWARE_DIR`, `OTA_MIN_FIRMWARE_VERSION`, `OTA_NO_RESPONSE_TIMEOUT_SECONDS`.
+- OTA_MIN_FIRMWARE_VERSION fija en `1.2.0`.
+- La descarga usa un token de 32 bytes aleatorios mínimo, guardado por hash SHA-256
+  con expiración y uso, y entregado por endpoint de reclamación.
 
 **Infra**
 - `mosquitto/config/acl.conf`: `topic write ecotrack/+/+/ota/desired` y `topic read ecotrack/+/+/ota/reported` para el backend.
@@ -43,6 +47,10 @@ Admin (UI) ──POST /ota──▶ Backend ──MQTT retained──▶ ESP32
   a cada rol `role-ET-*` sin crear roles ni credenciales faltantes.
 - `docker-compose` / `compose.production.yml`: volumen para `FIRMWARE_DIR`.
 - `deploy-production-vm.sh`: migración 023 y volumen.
+- `firmware/` debe añadirse a `.gitignore`, quedar fuera de la imagen y montarse
+  desde el backend. En Azure debe existir en disco/volumen persistente y entrar en
+  el backup junto a metadatos y releases. La migración posterior a otro almacén no
+  cambia el endpoint usado por el firmware.
 
 **Frontend** (`frontend/configuracion.html`)
 - Sección "Firmware": versión corriendo, selector de release, botón Actualizar, estado y motivo.
@@ -61,6 +69,18 @@ Admin (UI) ──POST /ota──▶ Backend ──MQTT retained──▶ ESP32
 Ajustar las fechas a la entrega real de diciembre. Si el tiempo aprieta, el
 recorte permitido es el frontend (se dispara por API) y el DELETE de cancelación.
 No se recorta: hash, rollback ni pruebas de falla.
+
+## Tabla de particiones y margen
+
+El sketch contiene `codigo-esp32-mosquitto/partitions.csv`:
+NVS 0x9000–0xDFFF (0x5000), otadata 0xE000–0xFFFF (0x2000), app0
+0x10000–0x1FFFFF (0x1E0000), app1 0x1F0000–0x3CFFFF (0x1E0000) y LittleFS
+0x3D0000–0x3EFFFF (0x20000). Por lo tanto el tamaño máximo útil por OTA es
+1.966.080 bytes por slot.
+
+No cambiar el esquema: mover NVS desde 0x9000 puede borrar la identidad de fábrica.
+Toda compilación que participe en OTA debe verificar que el `.bin` entra en el slot
+con margen antes de publicar.
 
 ## Riesgos principales
 Ver `research.md`. El de mayor impacto es compilar producción con la CA local
