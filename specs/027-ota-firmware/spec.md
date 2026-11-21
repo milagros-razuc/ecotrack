@@ -102,10 +102,28 @@ limpia el retenido, igual que el shadow del intervalo.
 
 - D-A: el backend genera al crear la OTA un token aleatorio de al menos 32 bytes
   con `crypto.randomBytes`, guarda solo `SHA-256(token)`, `expires_at` y `used_at`,
-  y valida la descarga con comparación en tiempo constante. No usa el secreto de
-  fábrica. El token no viaja en el desired retenido y se entrega mediante un
-  endpoint de reclamación autenticado por la identidad MQTT vigente del dispositivo.
-  El token y sus errores no deben aparecer en logs ni respuestas.
+  y valida la descarga con comparación en tiempo constante. El token no viaja en el
+  desired retenido.
+  Para reclamarlo se comparan tres mecanismos:
+  1. `deviceId + deviceSecret` de fábrica, calculando SHA-256 del secreto y usando
+     `timingSafeEqual` contra `dispositivos_fabrica.factory_secret_hash`.
+     Pros: reutiliza NVS/base existentes y no cambia el flujo de enrolamiento.
+     Contras: el secreto de fábrica pasa a proteger una operación repetida y hay que
+     limitar intentos, redactar credenciales y mantener la NVS sin cambios.
+  2. Credencial nueva emitida durante el enrolamiento.
+     Pros: separa la credencial OTA del secreto de fábrica y permite revocación.
+     Contras: modifica el enrolamiento, la respuesta persistida y el perfil de NVS,
+     exige una migración o versión de configuración y añade rotación/recuperación.
+  3. JWT corto emitido por la autenticación vigente.
+     Pros: no agrega un secreto nuevo permanente al dispositivo y permite expiración.
+     Contras: el backend todavía debe emitir la credencial, el firmware necesita
+     guardar o renovar el JWT y la solución añade una dependencia/estado propio.
+  Se recomienda (1): reutilizar el secreto de fábrica en cada reclamación OTA,
+  con límite de intentos por dispositivo y error genérico ante cualquier fallo.
+  `enrolled_at` solo impide volver a enrolar; no invalida el secreto de fábrica,
+  que sigue disponible en NVS y su hash sigue en la base. No se usa una credencial
+  nueva ni se modifica el enrolamiento validado. El secreto y el token nunca se
+  registran en logs, auditoría ni respuestas.
 - D-B: los `.bin` viven fuera de git y fuera de la imagen, en un volumen local
   `firmware/` montado en el contenedor backend. El equipo usa solo el endpoint
   HTTP, por lo que un cambio posterior a otro almacenamiento no cambia el firmware.

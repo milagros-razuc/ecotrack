@@ -15,7 +15,7 @@
 La partición real está en `codigo-esp32-mosquitto/partitions.csv`, no en una
 tabla implícita: NVS 0x9000/0x5000, otadata 0xE000/0x2000, app0 y app1
 0x1E0000 bytes cada una. El `.bin` máximo por slot es 1.966.080 bytes. No se
-debe cambiar el esquema ni mover NVS: perdería la identidad de fábrica. T082
+debe cambiar el esquema ni mover NVS: perdería la identidad de fábrica. T008
 verifica el tamaño con margen antes de registrar el release.
 
 ## Evidencia real adicional del repositorio
@@ -122,10 +122,12 @@ admin reintenta.
 **D8. Credencial de descarga sin transporte por MQTT retenido.**
 Se recomienda que el desired retenido contenga release, versión, hash y tamaño,
 pero nunca el token. Tras recibir el desired, el firmware llama a un endpoint
-autenticado por su identidad MQTT vigente para reclamar el ticket. El backend
-genera `crypto.randomBytes(32)` al crear la OTA, guarda solo su hash SHA-256,
-expiración y uso, y entrega el ticket cuando corresponde. El token usado en HTTPS
-se valida con comparación en tiempo constante.
+autenticado con `deviceId + deviceSecret` para reclamar el ticket. El secreto se
+valida contra `dispositivos_fabrica.factory_secret_hash` con SHA-256 y
+`timingSafeEqual`, igual que el enrolamiento. El backend genera
+`crypto.randomBytes(32)` al crear la OTA, guarda solo su hash SHA-256, expiración
+y uso, y entrega el ticket cuando corresponde. El token usado en HTTPS se valida
+con comparación en tiempo constante.
 
 Alternativas evaluadas:
 - **(a) Incluir el token en el desired retenido.** Pros: el firmware puede
@@ -142,7 +144,7 @@ Alternativas evaluadas:
 
 Se recomienda (b). Un reinicio del equipo conserva el desired como trabajo
 pendiente, pero NVS evita repetir una versión ya procesada. Una reconexión del
-backend republica por T081 solo metadatos; el firmware reclama un ticket vigente
+backend republica por T007 solo metadatos; el firmware reclama un ticket vigente
 solo si todavía no procesó el job. Expiración o cancelación limpia el desired
 retenido e invalida el ticket.
 

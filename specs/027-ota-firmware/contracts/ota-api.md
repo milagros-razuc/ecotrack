@@ -20,9 +20,20 @@ Efecto: incrementa `desired_version`, guarda, audita, publica el retenido.
 Cancela una OTA `pendiente` (no si está `descargando`). Limpia el retenido, audita.
 
 ## POST /api/firmware/:firmware/claim (dispositivo)
-Autenticado con la identidad MQTT vigente del dispositivo, no con el secreto de
-fábrica. Si la OTA sigue pendiente y no venció, responde el token aleatorio una
-vez para que el firmware lo use en la descarga.
+Headers: `X-Device-Id`, `X-Device-Secret`.
+- `deviceId` debe identificar un dispositivo reclamado y activo.
+- `deviceSecret` se convierte a SHA-256 y se compara con
+  `dispositivos_fabrica.factory_secret_hash` usando comparación en tiempo constante.
+- La comparación reutiliza el patrón de `enrolamiento.service.js`; `enrolled_at`
+  solo evita el re-enrolamiento y no invalida el secreto de fábrica.
+- Ante secreto incorrecto, dispositivo inexistente, no reclamado, inactivo o
+  cualquier otro fallo de autenticación se devuelve el mismo `401` genérico.
+- Existe un límite de intentos por dispositivo; al agotarlo también se usa el
+  mismo `401` genérico hasta que expire o se restablezca el contador según la
+  política definida.
+- Si la OTA sigue pendiente y no venció, se devuelve el token aleatorio una sola vez
+  para que el firmware lo use en la descarga.
+  - El secreto y el token no se incluyen en logs, auditoría ni respuestas.
 
 ## GET /api/firmware/:firmware/download (dispositivo)
 Header: `X-OTA-Token`.
@@ -39,5 +50,7 @@ Sin soporte de `Range`. Los secretos no se registran en logs.
 
 El token se genera al crear la OTA con `crypto.randomBytes`, se conserva solo
 como hash SHA-256 y se entrega fuera de MQTT mediante el claim. No se usa el
-secreto de fábrica. El primer uso válido marca `used_at`; una repetición es
-rechazada aunque el contenido siga disponible en disco.
+secreto de fábrica para firmar, persistir ni transportar el token. Sí se usa
+una vez, en el claim, para validar la identidad del dispositivo contra
+`dispositivos_fabrica.factory_secret_hash`. El primer uso válido del token marca
+`used_at`; una repetición es rechazada aunque el contenido siga disponible en disco.

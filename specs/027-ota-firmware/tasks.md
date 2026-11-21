@@ -6,20 +6,22 @@ Leyenda: `[P]` paralelizable · `US#` historia · cada tarea de código incluye 
 - [ ] T001 Agregar `FIRMWARE_VERSION` única (reemplaza el `fw` hardcodeado) y compilar la línea base 1.2.0, primera versión con receptor OTA. Equipos 1.1.0 quedan fuera y requieren USB.
 - [ ] T002 Pendiente de hardware/toolchain: OTA con URL fija en local (`Update` + `HTTPClient` + `setCACert`); verificar en el core ESP32 3.3.10 la API real de `Update` y si `abort()` evita activar la partición.
 - [ ] T003 Pendiente de hardware/toolchain: verificar `verifyRollbackLater()` y `esp_ota_mark_app_valid_cancel_rollback()` con un build que crashea (F3 manual).
-- [ ] T004 D-A cerrada: al crear la OTA generar `crypto.randomBytes(32)`, guardar solo
-  su hash SHA-256 junto con `expires_at` y `used_at`, sin usar el secreto de fábrica.
-  Entregar el token mediante el endpoint de reclamación propuesto en el contrato,
-  validar la descarga con el patrón de comparación en tiempo constante de
-  `enrolamiento.service.js:21-27`, y asegurar que el token no aparece en logs,
-  auditoría ni respuestas.
-- [ ] T005 TDD de D-A: probar (i) un solo uso, (ii) vencimiento,
-  (iii) token inválido o ausente devuelve el mismo error genérico,
-  (iv) el token no aparece en logs ni respuestas.
-- [ ] T006 Job de expiración y cancelación: invalidar tokens vencidos/cancelados,
-  publicar payload vacío retenido en `ota/desired` y limpiar el endpoint reclamable.
-- [ ] T081 republicar desired vigentes al reconectar MQTT (`mqtt/client.js`),
-  excluyendo tokens del payload retenido y respetando cancelación/expiración.
-- [ ] T082 Verificar que el `.bin` compilado entra en un slot app0/app1 de
+- [ ] T004 D-A: implementar claim con `deviceId + deviceSecret`, hash SHA-256 y
+  comparación en tiempo constante contra `dispositivos_fabrica.factory_secret_hash`;
+  aplicar límite de intentos por dispositivo y el mismo `401` genérico ante todos
+  los fallos de autenticación, sin loguear el secreto.
+- [ ] T005 Al crear la OTA generar `crypto.randomBytes(32)`, guardar solo su hash
+  SHA-256 junto con `expires_at` y `used_at`, entregar el token una sola vez por
+  claim y validar el uso con comparación en tiempo constante. El token no aparece
+  en logs, auditoría ni respuestas.
+- [ ] T006 TDD de autenticación y descarga: probar secreto incorrecto, dispositivo
+  inexistente, no reclamado o inactivo, límite de intentos, token ya usado,
+  token vencido y token inválido o ausente con el mismo error genérico.
+  Verificar además que el secreto y el token no aparecen en logs ni respuestas.
+- [ ] T007 Job de expiración y cancelación: invalidar tokens vencidos/cancelados,
+  republicar desired vigentes al reconectar MQTT (`mqtt/client.js`) sin incluir
+  tokens, publicar payload vacío retenido al cancelar y limpiar el claim.
+- [ ] T008 Verificar que el `.bin` compilado entra en un slot app0/app1 de
   `codigo-esp32-mosquitto/partitions.csv` (máximo 1.966.080 bytes) con margen
   medido antes del registro.
 
@@ -40,9 +42,11 @@ Leyenda: `[P]` paralelizable · `US#` historia · cada tarea de código incluye 
 - [ ] T020 Migración `023_device_ota.sql` (023 está libre; no existe 026 ni una migración asociada) + prueba de migración
 - [ ] T021 [P] Esquemas zod de desired y reported (`schemas.js`)
 - [ ] T022 `deviceOta.service.js`: solicitud, estado derivado, reportes idempotentes, ordenamiento por versión
-- [ ] T023 `mqtt/client.js`: publicar `ota/desired` solo con metadatos, suscribir `ota/reported`, limpiar retenido en resultado terminal y ejecutar T081/T006
+- [ ] T023 `mqtt/client.js`: publicar `ota/desired` solo con metadatos, suscribir `ota/reported`, limpiar retenido en resultado terminal y ejecutar T007
 - [ ] T024 Endpoints de `contracts/ota-api.md` (admin) con alcance por cliente
-- [ ] T025 Endpoint de reclamación autenticado por identidad MQTT, endpoint de descarga con token de un solo uso y autorización por OTA pendiente (stream, `Content-Length`, sin loguear secretos)
+- [ ] T025 Endpoint de reclamación autenticado por `deviceId + deviceSecret`,
+  límite de intentos y error genérico; endpoint de descarga con token de un solo
+  uso y autorización por OTA pendiente (stream, `Content-Length`, sin secretos en logs)
 - [ ] T026 `scripts/register-firmware.js` (valida magic byte 0xE9 y tamaño ≤ 1966080)
 - [ ] T027 Auditoría de solicitud y resultado
 - [ ] T028 Baja y reasignación: cancelar OTA y limpiar retenido (reusar el flujo de 025)

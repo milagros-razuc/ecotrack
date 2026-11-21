@@ -32,6 +32,12 @@ Admin (UI) ──POST /ota──▶ Backend ──MQTT retained──▶ ESP32
 - OTA_MIN_FIRMWARE_VERSION fija en `1.2.0`.
 - La descarga usa un token de 32 bytes aleatorios mínimo, guardado por hash SHA-256
   con expiración y uso, y entregado por endpoint de reclamación.
+- La reclamación autentica `deviceId + deviceSecret` contra
+  `dispositivos_fabrica.factory_secret_hash` usando SHA-256 y comparación
+  `timingSafeEqual`, igual que el patrón ya validado de enrolamiento. No cambia
+  `enrolled_at` ni se emite una credencial nueva. Se aplica límite de intentos por
+  dispositivo y una respuesta 401 genérica para secreto incorrecto, dispositivo
+  inexistente, no reclamado, inactivo o cualquier otro fallo de autenticación.
 
 **Infra**
 - `mosquitto/config/acl.conf`: `topic write ecotrack/+/+/ota/desired` y `topic read ecotrack/+/+/ota/reported` para el backend.

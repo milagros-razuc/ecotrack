@@ -25,14 +25,14 @@ Backend publishes retained, QoS 1:
   (`EnrollmentClient.cpp:16-20,71-74`) to download from
   `https://{serverHost}:443/api/firmware/{firmware}/download`.
   Antes de descargar reclama el token en
-  `https://{serverHost}:443/api/firmware/{firmware}/claim` usando la identidad
-  MQTT vigente; el download recibe solo `X-OTA-Token`.
+  `https://{serverHost}:443/api/firmware/{firmware}/claim` usando
+  `X-Device-Id` y `X-Device-Secret`; el download recibe solo `X-OTA-Token`.
 - El JSON mostrado cabe holgadamente en 512 bytes de `PubSubClient`, con el topic
   como parte separada del paquete MQTT. El firmware ya configura
   `mqtt.setBufferSize(512)` (`codigo-esp32-mosquitto.ino:472-473,553-554,678-680`);
   el spike debe medir el caso real, pero no se exige ampliar el buffer sin evidencia.
 - El mensaje no contiene el token de descarga. El firmware reclama el token
-  mediante el endpoint autenticado por identidad MQTT vigente después de recibir
+  mediante el claim autenticado por el secreto de fábrica después de recibir
   el desired.
 
 El `cliente_id` no viaja como campo separado: el firmware valida el segundo
