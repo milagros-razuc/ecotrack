@@ -156,6 +156,9 @@ persistente y sin exponer backend:3000 al exterior.
 
 - [ ] T035 [P] [US1] Añadir tests de parsing/validación del payload de enrolamiento y preservación de la primera fila namespace en `codigo-esp32-mosquitto/tests/enrollment_client_test.cpp`.
 - [ ] T036 [P] [US1] Añadir tests de backoff no bloqueante, tope de 15 minutos, no reapertura del portal y ausencia de secretos en Serial en `codigo-esp32-mosquitto/tests/enrollment_client_test.cpp`.
+- [X] T051 [P] [US1] Registrar por serie en `EnrollmentClient.cpp` host, puerto,
+  IP local, hora y diagnóstico HTTP/TLS sin secreto ni body; confirmar que
+  `setCACert(kEnrollCa)` conserva la validación del hostname.
 
 ### Implementation for User Story 1
 

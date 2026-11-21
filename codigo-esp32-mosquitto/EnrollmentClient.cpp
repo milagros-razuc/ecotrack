@@ -1,7 +1,9 @@
 #include "EnrollmentClient.h"
 
 #include <HTTPClient.h>
+#include <WiFi.h>
 #include <WiFiClientSecure.h>
+#include <time.h>
 
 #include "FirmwareProfile.h"
 
@@ -70,10 +72,30 @@ EnrollmentResult enrollDevice(const DeviceConfig& config,
   HTTPClient http;
   const String url = "https://" + config.serverHost + ":" +
                      String(kEnrollmentPort) + "/api/dispositivos/enrolar";
-  if (!http.begin(client, url)) return EnrollmentResult::retry;
+  const time_t now = time(nullptr);
+  Serial.printf("ENROLL host=%s port=%u ip=%s time=%lld\n",
+                config.serverHost.c_str(),
+                static_cast<unsigned>(kEnrollmentPort),
+                WiFi.localIP().toString().c_str(),
+                static_cast<long long>(now));
+  if (!http.begin(client, url)) {
+    char tlsError[128] = {};
+    const int tlsErrorCode = client.lastError(tlsError, sizeof(tlsError));
+    Serial.printf("ENROLL HTTP begin failed lastError=%d", tlsErrorCode);
+    if (tlsError[0] != '\0') Serial.printf(" detail=%s", tlsError);
+    Serial.println();
+    return EnrollmentResult::retry;
+  }
   http.addHeader("Content-Type", "application/json");
   const String body = buildEnrollmentRequest(config);
   const int status = http.POST(body);
+  char tlsError[128] = {};
+  const int tlsErrorCode = client.lastError(tlsError, sizeof(tlsError));
+  const String httpError = HTTPClient::errorToString(status);
+  Serial.printf("ENROLL POST status=%d error=%s lastError=%d",
+                status, httpError.c_str(), tlsErrorCode);
+  if (tlsError[0] != '\0') Serial.printf(" detail=%s", tlsError);
+  Serial.println();
   if (status != 200) {
     http.end();
     return EnrollmentResult::retry;
