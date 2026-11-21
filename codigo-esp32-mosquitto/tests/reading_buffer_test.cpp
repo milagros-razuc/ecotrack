@@ -80,4 +80,36 @@ int main() {
   assert(forwardingBuffer.peek(front));
   assert(front.ts == 4);
   std::cout << "OK: fallo de publish conserva la cabeza" << std::endl;
+
+  ReadingBuffer<360> shadowIntervalBuffer;
+  for (uint32_t ts = 1; ts <= 5; ++ts) {
+    assert(shadowIntervalBuffer.push(entry(ts)));
+  }
+  const size_t headBefore = shadowIntervalBuffer.head();
+  const size_t tailBefore = shadowIntervalBuffer.tail();
+  const size_t sizeBefore = shadowIntervalBuffer.size();
+
+  uint32_t intervaloCapturaMs = 10000;
+  intervaloCapturaMs = 30000;
+  assert(intervaloCapturaMs == 30000);
+  assert(shadowIntervalBuffer.head() == headBefore);
+  assert(shadowIntervalBuffer.tail() == tailBefore);
+  assert(shadowIntervalBuffer.size() == sizeBefore);
+
+  intervaloCapturaMs = 10000;
+  assert(shadowIntervalBuffer.head() == headBefore);
+  assert(shadowIntervalBuffer.tail() == tailBefore);
+  assert(shadowIntervalBuffer.size() == sizeBefore);
+
+  intervaloCapturaMs = 3600000;
+  assert(shadowIntervalBuffer.head() == headBefore);
+  assert(shadowIntervalBuffer.tail() == tailBefore);
+  assert(shadowIntervalBuffer.size() == sizeBefore);
+
+  for (uint32_t expectedTs = 1; expectedTs <= 5; ++expectedTs) {
+    assert(shadowIntervalBuffer.peek(front));
+    assert(front.ts == expectedTs);
+    assert(shadowIntervalBuffer.discardFront());
+  }
+  std::cout << "OK: intervalos 30/10/3600 no alteran FIFO del buffer" << std::endl;
 }

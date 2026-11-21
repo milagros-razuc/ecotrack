@@ -42,6 +42,8 @@ class ReadingBuffer {
   size_t size() const { return count_; }
   bool empty() const { return count_ == 0; }
   bool full() const { return count_ == Capacity; }
+  size_t head() const { return head_; }
+  size_t tail() const { return tail_; }
 
  private:
   ReadingBufferEntry entries_[Capacity] = {};

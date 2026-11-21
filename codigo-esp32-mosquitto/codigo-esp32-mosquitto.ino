@@ -12,6 +12,7 @@
 #include "ReadingBuffer.h"
 #include "SetupPortal.h"
 #include "FirmwareProfile.h"
+#include "ShadowInterval.h"
 #define DHTPIN 26
 #define DHTTYPE DHT22
 #define I2C_SDA_PIN 18
@@ -32,7 +33,7 @@ constexpr unsigned long kHeapLogIntervalMs = 30000;
 constexpr time_t kValidEpoch = 1700000000;
 constexpr size_t kReadingBufferCapacity = 360;
 constexpr size_t kForwardBatchSize = 1;
-constexpr char kFirmwareVersion[] = "1.0.0";
+constexpr char kFirmwareVersion[] = "1.1.0";
 
 enum class Mode { provisioning, connectingWifi, verifyingMqtt, readyDisplay, running };
 
@@ -64,6 +65,13 @@ MqttRecoveryState recoveryState;
 FirmwareRecoveryPolicy recoveryPolicy(recoveryState);
 bool recoveryEnrollmentPending = false;
 ReadingBuffer<kReadingBufferCapacity> readingBuffer;
+uint32_t intervaloCapturaMs = INTERVALO_CAPTURA_MS;
+uint32_t shadowAppliedVersion = 0;
+uint32_t shadowRejectedVersion = 0;
+String shadowClientId;
+String pendingShadowTopic;
+String pendingShadowPayload;
+bool pendingShadowReport = false;
 
 void beginWifi();
 bool pollNtpSync();
@@ -124,7 +132,174 @@ void handleMqttAuthenticationReject() {
   mode = Mode::verifyingMqtt;
 }
 
-void mqttMessageCallback(char*, byte*, unsigned int) {}
+String shadowDesiredSubscriptionTopic() {
+  if (config.deviceId.isEmpty()) return "";
+  return "ecotrack/+/" + config.deviceId + "/shadow/desired";
+}
+
+String isoUtcTimestamp(time_t epoch) {
+  struct tm utcTime = {};
+  if (!gmtime_r(&epoch, &utcTime)) return "";
+  char timestamp[25] = {};
+  strftime(timestamp, sizeof(timestamp), "%Y-%m-%dT%H:%M:%SZ", &utcTime);
+  return String(timestamp);
+}
+
+String buildShadowReportedPayload(int value,
+                                  int version,
+                                  const char* result,
+                                  const char* reason) {
+  String payload = "{\"key\":\"measurement_interval\",\"value\":";
+  payload += String(value);
+  payload += ",\"version\":";
+  payload += String(version);
+  payload += ",\"result\":\"";
+  payload += result;
+  payload += "\"";
+  if (reason != nullptr) {
+    payload += ",\"reason\":\"";
+    payload += reason;
+    payload += "\"";
+  }
+  time_t now = time(nullptr);
+  if (ntpReady && now > kValidEpoch) {
+    const String timestamp = isoUtcTimestamp(now);
+    if (!timestamp.isEmpty()) {
+      payload += ",\"reportedAt\":\"";
+      payload += timestamp;
+      payload += "\"";
+    }
+  }
+  payload += "}";
+  return payload;
+}
+
+bool enqueueShadowReport(int value,
+                         int version,
+                         const char* result,
+                         const char* reason) {
+  if (shadowClientId.isEmpty()) return false;
+  pendingShadowTopic =
+      "ecotrack/" + shadowClientId + "/" + config.deviceId + "/shadow/reported";
+  pendingShadowPayload =
+      buildShadowReportedPayload(value, version, result, reason);
+  pendingShadowReport = true;
+  return true;
+}
+
+void retryPendingShadowReport() {
+  if (!pendingShadowReport || !mqtt.connected()) return;
+  if (mqtt.publish(pendingShadowTopic.c_str(), pendingShadowPayload.c_str())) {
+    pendingShadowReport = false;
+    Serial.println("Reporte shadow publicado: " + pendingShadowPayload);
+  } else {
+    Serial.println("Reporte shadow pendiente; se reintentara");
+  }
+}
+
+void enqueuePersistedAppliedReport() {
+  if (!shadowClientId.isEmpty() && shadowAppliedVersion > 0) {
+    enqueueShadowReport(static_cast<int>(intervaloCapturaMs / 1000),
+                        static_cast<int>(shadowAppliedVersion),
+                        "applied",
+                        nullptr);
+  }
+}
+
+void mqttMessageCallback(char* topic, byte* payload, unsigned int length) {
+  if (length == 0) {
+    Serial.println("Desired shadow vacio ignorado");
+    return;
+  }
+
+  std::string ownDeviceId = config.deviceId.c_str();
+  std::string topicText(topic);
+  std::string clientId;
+  if (!parseShadowDesiredTopic(topicText, ownDeviceId, clientId)) {
+    Serial.println("Topic shadow no corresponde al dispositivo o cliente");
+    return;
+  }
+
+  std::string json(reinterpret_cast<const char*>(payload), length);
+  ShadowDesired desired{};
+  parseDesiredJson(json, desired);
+  if (!desired.jsonValid) {
+    Serial.println("Desired shadow con JSON invalido");
+    return;
+  }
+  if (!desired.keyValid) {
+    Serial.println("Desired shadow con key invalida");
+    return;
+  }
+
+  if (shadowClientId != clientId.c_str()) {
+    shadowClientId = clientId.c_str();
+    shadowAppliedVersion = 0;
+    shadowRejectedVersion = 0;
+    saveShadowClientId(shadowClientId);
+  }
+
+  if (!desired.versionInteger || desired.version <= 0) {
+    Serial.println("Desired shadow con version invalida");
+    return;
+  }
+  if (!desired.valueInteger) {
+    Serial.println("Desired shadow con value invalido");
+    return;
+  }
+
+  const ShadowDecision decision = decideShadowDesired(
+      desired.value,
+      desired.version,
+      static_cast<int>(shadowAppliedVersion),
+      static_cast<int>(intervaloCapturaMs / 1000),
+      static_cast<int>(shadowRejectedVersion));
+
+  if (decision == ShadowDecision::IgnoreOld ||
+      decision == ShadowDecision::Ignore) {
+    Serial.println("Desired shadow duplicado o antiguo ignorado");
+    return;
+  }
+  if (decision == ShadowDecision::RejectValue) {
+    shadowRejectedVersion = static_cast<uint32_t>(desired.version);
+    saveShadowRejected(shadowRejectedVersion, shadowClientId);
+    enqueueShadowReport(desired.value,
+                        desired.version,
+                        "rejected",
+                        "fuera_de_rango");
+    Serial.println("Desired shadow rechazado por fuera de rango");
+    return;
+  }
+  if (decision == ShadowDecision::RejectVersion) {
+    Serial.println("Desired shadow con version invalida");
+    return;
+  }
+  if (decision == ShadowDecision::RepeatApplied) {
+    enqueueShadowReport(desired.value,
+                        desired.version,
+                        "applied",
+                        nullptr);
+    retryPendingShadowReport();
+    return;
+  }
+
+  const uint32_t appliedInterval = static_cast<uint32_t>(desired.value);
+  if (!saveShadowApplied(appliedInterval,
+                         static_cast<uint32_t>(desired.version),
+                         shadowClientId)) {
+    Serial.println("No se pudo persistir el intervalo aplicado");
+    return;
+  }
+  intervaloCapturaMs = appliedInterval * 1000UL;
+  shadowAppliedVersion = static_cast<uint32_t>(desired.version);
+  shadowRejectedVersion = 0;
+  enqueueShadowReport(desired.value,
+                      desired.version,
+                      "applied",
+                      nullptr);
+  Serial.println("Desired shadow aplicado: " +
+                 String(appliedInterval) + " s");
+}
 
 uint16_t enrollmentJitterMs() {
   return static_cast<uint16_t>(random(0, 15000));
@@ -293,7 +468,8 @@ void pollVerifyingMqtt() {
 
   recoveryPolicy.onMqttConnected();
   saveRecoveryState();
-  const String subscriptionTopic = "ecotrack/" + config.deviceId + "/#";
+  const String subscriptionTopic = shadowDesiredSubscriptionTopic();
+  mqtt.setBufferSize(512);
   if (!mqtt.subscribe(subscriptionTopic.c_str())) {
     mqtt.disconnect();
     setupPortalStatus("MQTT_SUBSCRIBE_FAIL");
@@ -315,6 +491,8 @@ void pollVerifyingMqtt() {
   setupPortalStatus("READY:" + WiFi.localIP().toString());
   stopSetupPortal();
   WiFi.mode(WIFI_STA);
+  enqueuePersistedAppliedReport();
+  retryPendingShadowReport();
   Serial.println("WiFi y MQTT confirmados. IP: " +
                  WiFi.localIP().toString());
 }
@@ -371,12 +549,15 @@ void reconnectMqtt() {
   if (mqttConnected) {
     recoveryPolicy.onMqttConnected();
     saveRecoveryState();
-    const String subscriptionTopic = "ecotrack/" + config.deviceId + "/#";
+    const String subscriptionTopic = shadowDesiredSubscriptionTopic();
+    mqtt.setBufferSize(512);
     if (!mqtt.subscribe(subscriptionTopic.c_str())) {
       mqtt.disconnect();
       Serial.println("No se pudo suscribir al topico del dispositivo");
       return;
     }
+    enqueuePersistedAppliedReport();
+    retryPendingShadowReport();
     logHeap("conectado_tls");
     Serial.println("MQTT reconectado");
   } else {
@@ -437,7 +618,7 @@ void flushBufferedReadings() {
 }
 
 void captureReading() {
-  if (lastCaptureAt != 0 && millis() - lastCaptureAt < INTERVALO_CAPTURA_MS) return;
+  if (lastCaptureAt != 0 && millis() - lastCaptureAt < intervaloCapturaMs) return;
   lastCaptureAt = millis();
   const float temperatura = dht.readTemperature();
   const float humedad = dht.readHumidity();
@@ -508,6 +689,15 @@ void setup() {
   }
   const bool saved = loadSavedConfig(config);
   configNeedsSave = !saved;
+  uint32_t restoredIntervalSeconds = 10;
+  if (loadShadowInterval(restoredIntervalSeconds,
+                         shadowAppliedVersion,
+                         shadowRejectedVersion,
+                         shadowClientId)) {
+    intervaloCapturaMs = restoredIntervalSeconds * 1000UL;
+  } else {
+    intervaloCapturaMs = INTERVALO_CAPTURA_MS;
+  }
   const String suffix = String(static_cast<uint32_t>(ESP.getEfuseMac()), HEX);
   apName = "EcoTrack-Setup-" + suffix;
   String error;
@@ -537,6 +727,7 @@ void loop() {
         if (WiFi.status() == WL_CONNECTED) reconnectMqtt();
         if (mqtt.connected()) {
           mqtt.loop();
+          retryPendingShadowReport();
           flushBufferedReadings();
         }
         captureReading();

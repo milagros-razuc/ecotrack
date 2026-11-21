@@ -191,3 +191,63 @@ bool saveMqttRecoveryState(const MqttRecoveryState& state) {
   prefs.end();
   return ok;
 }
+
+bool loadShadowInterval(uint32_t& intervalSeconds,
+                        uint32_t& appliedVersion,
+                        uint32_t& rejectedVersion,
+                        String& clientId) {
+  Preferences prefs;
+  if (!prefs.begin(kNamespace, true)) return false;
+  intervalSeconds = prefs.getUInt("shadowInterval", 10);
+  appliedVersion = prefs.getUInt("shadowAppVer", 0);
+  rejectedVersion = prefs.getUInt("shadowRejectVer", 0);
+  clientId = prefs.getString("shadowClient", "");
+  prefs.end();
+
+  if (intervalSeconds < 10 || intervalSeconds > 3600) intervalSeconds = 10;
+  return true;
+}
+
+bool saveShadowApplied(uint32_t intervalSeconds,
+                       uint32_t appliedVersion,
+                       const String& clientId) {
+  if (intervalSeconds < 10 || intervalSeconds > 3600 ||
+      appliedVersion == 0 || clientId.isEmpty()) {
+    return false;
+  }
+  Preferences prefs;
+  if (!prefs.begin(kNamespace, false)) return false;
+  const bool ok =
+      prefs.putUInt("shadowInterval", intervalSeconds) > 0 &&
+      prefs.putUInt("shadowAppVer", appliedVersion) > 0 &&
+      prefs.putString("shadowClient", clientId) == clientId.length();
+  if (ok) prefs.remove("shadowRejectVer");
+  prefs.end();
+  return ok;
+}
+
+bool saveShadowRejected(uint32_t rejectedVersion,
+                        const String& clientId) {
+  if (rejectedVersion == 0 || clientId.isEmpty()) return false;
+  Preferences prefs;
+  if (!prefs.begin(kNamespace, false)) return false;
+  const bool ok =
+      prefs.putUInt("shadowRejectVer", rejectedVersion) > 0 &&
+      prefs.putString("shadowClient", clientId) == clientId.length();
+  prefs.end();
+  return ok;
+}
+
+bool saveShadowClientId(const String& clientId) {
+  if (clientId.isEmpty()) return false;
+  Preferences prefs;
+  if (!prefs.begin(kNamespace, false)) return false;
+  const bool ok =
+      prefs.putString("shadowClient", clientId) == clientId.length();
+  if (ok) {
+    prefs.remove("shadowAppVer");
+    prefs.remove("shadowRejectVer");
+  }
+  prefs.end();
+  return ok;
+}

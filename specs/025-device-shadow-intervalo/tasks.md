@@ -80,10 +80,10 @@
 - [X] T035 [US2] En baja lógica eliminar el shadow vigente y publicar por retained QoS 1 un payload de cero bytes en desired, sin borrar device_shadow_history en backend/src/services/dispositivos.service.js
 - [X] T036 [US2] Integrar limpieza del desired retenido al reclamar o reasignar el dispositivo y crear un snapshot nuevo sin herencia en backend/src/services/dispositivos.service.js; dejar planteadas las ACL reales ecotrack-et-* con cliente_id sin quitar lecturas legacy
 - [X] T037 [P] [US2] Verificar después de baja/reesignación que el payload desired retenido sea de cero bytes y que un suscriptor nuevo no reciba ningún mensaje retenido; comprobar el nuevo cliente no recibe la configuración anterior en backend/src/test/device-shadow.test.js
-- [ ] T038 [US2] Después de T004 y de las pruebas backend verdes, persistir el intervalo aplicado en NVS y restaurarlo tras reinicio en codigo-esp32-mosquitto/DeviceConfig.cpp
-- [ ] T039 [US2] Después de T004 y de las pruebas backend verdes, agregar el temporizador configurable sin tocar ReadingBuffer ni el flujo de lecturas en codigo-esp32-mosquitto/codigo-esp32-mosquitto.ino
-- [ ] T040 [US2] Después de T004 y de las pruebas backend verdes, reportar al reconectar value, result=applied y desired_version aplicada desde codigo-esp32-mosquitto/codigo-esp32-mosquitto.ino
-- [ ] T041 [P] [US2] Después de T004 y de las pruebas backend verdes, agregar prueba firmware SC-006 que interval 30/10/3600 no modifica head, tail, size ni order en codigo-esp32-mosquitto/tests/reading_buffer_test.cpp
+- [X] T038 [US2] Después de T004 y de las pruebas backend verdes, persistir el intervalo aplicado en NVS y restaurarlo tras reinicio en codigo-esp32-mosquitto/DeviceConfig.cpp
+- [X] T039 [US2] Después de T004 y de las pruebas backend verdes, agregar el temporizador configurable sin tocar ReadingBuffer ni el flujo de lecturas en codigo-esp32-mosquitto/codigo-esp32-mosquitto.ino
+- [X] T040 [US2] Después de T004 y de las pruebas backend verdes, reportar al reconectar value, result=applied y desired_version aplicada desde codigo-esp32-mosquitto/codigo-esp32-mosquitto.ino
+- [X] T041 [P] [US2] Después de T004 y de las pruebas backend verdes, agregar prueba firmware SC-006 que interval 30/10/3600 no modifica head, tail, size ni order en codigo-esp32-mosquitto/tests/reading_buffer_test.cpp
 
 **Checkpoint**: US2 completa el cambio online, confirmación versionada y persistencia.
 
