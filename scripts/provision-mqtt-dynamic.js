@@ -222,30 +222,51 @@ async function ensureClient(client, entry) {
   };
 }
 
-async function listRoles(client) {
-  const response = await request(client, { command: 'listRoles' });
-  if (Array.isArray(response.roles)) {
-    return response.roles.map((role) => typeof role === 'string' ? role : role.rolename).filter(Boolean);
-  }
-  if (Array.isArray(response.data)) {
-    return response.data.map((role) => typeof role === 'string' ? role : role.rolename).filter(Boolean);
-  }
-  return [];
+async function listRoles(client, requester = request) {
+  const response = await requester(client, { command: 'listRoles' });
+  return parseListRolesResponse(response);
 }
 
-async function getRoleAcls(client, roleName) {
-  const response = await request(client, { command: 'getRole', rolename: roleName });
-  if (Array.isArray(response.acls)) return response.acls;
-  if (Array.isArray(response.role?.acls)) return response.role.acls;
-  if (Array.isArray(response.data?.acls)) return response.data.acls;
-  return [];
+async function getRoleAcls(client, roleName, requester = request) {
+  const response = await requester(client, { command: 'getRole', rolename: roleName });
+  return parseGetRoleAclsResponse(response);
+}
+
+function parseListRolesResponse(response) {
+  if (Array.isArray(response?.data?.roles)) {
+    return response.data.roles
+      .map((role) => typeof role === 'string' ? role : role?.rolename)
+      .filter(Boolean);
+  }
+  if (Array.isArray(response?.roles)) {
+    return response.roles
+      .map((role) => typeof role === 'string' ? role : role?.rolename)
+      .filter(Boolean);
+  }
+  if (Array.isArray(response?.data)) {
+    return response.data
+      .map((role) => typeof role === 'string' ? role : role?.rolename)
+      .filter(Boolean);
+  }
+  const keys = Object.keys(response || {}).sort().join(',');
+  throw new Error(`Unrecognized listRoles response; command=listRoles; keys=${keys || 'none'}`);
+}
+
+function parseGetRoleAclsResponse(response) {
+  if (Array.isArray(response?.data?.role?.acls)) return response.data.role.acls;
+  if (Array.isArray(response?.role?.acls)) return response.role.acls;
+  if (Array.isArray(response?.data?.acls)) return response.data.acls;
+  if (Array.isArray(response?.acls)) return response.acls;
+  const keys = Object.keys(response || {}).sort().join(',');
+  throw new Error(`Unrecognized getRole response; command=getRole; keys=${keys || 'none'}`);
 }
 
 async function applyRealRoleShadowAcls(client, roleName, deviceId, options = {}) {
   let existing;
   try {
-    existing = await getRoleAcls(client, roleName);
+    existing = await getRoleAcls(client, roleName, options.requester);
   } catch (error) {
+    if (/Unrecognized getRole response/i.test(error.message)) throw error;
     console.log(`${roleName}: rol no encontrado, no se crea ni se modifican credenciales`);
     return { roleName, missing: [] };
   }
@@ -322,7 +343,17 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  console.error(error.message);
-  process.exitCode = 1;
-});
+if (require.main === module) {
+  main().catch((error) => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = {
+  listRoles,
+  getRoleAcls,
+  parseListRolesResponse,
+  parseGetRoleAclsResponse,
+  applyRealRoleShadowAcls,
+};

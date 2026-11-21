@@ -121,6 +121,9 @@ function deviceShadowAclDefinitions(deviceId) {
       allow: true,
       priority: 10,
     },
+    // Un tercero explícito deniega publicar en el canal desired. Se usa
+    // prioridad 20 para impedir que el dispositivo lo escriba; reported sigue
+    // permitido con prioridad 10 y desired solo se puede suscribir.
     {
       acltype: 'publishClientSend',
       topic: `ecotrack/+/${deviceId}/shadow/desired`,

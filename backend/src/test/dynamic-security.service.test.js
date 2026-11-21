@@ -8,6 +8,13 @@ const {
   deviceShadowAclDefinitions,
   findMissingAclDefinitions,
 } = require('../services/dynamicSecurity.service');
+const {
+  listRoles,
+  getRoleAcls,
+  parseListRolesResponse,
+  parseGetRoleAclsResponse,
+  applyRealRoleShadowAcls,
+} = require('../../../scripts/provision-mqtt-dynamic');
 
 function createService(request) {
   return createDynamicSecurityService({
@@ -180,6 +187,105 @@ test('findMissingAclDefinitions aplica dos veces sin duplicar', () => {
     ...required,
   ], required);
   assert.equal(second.length, 0);
+});
+
+test('listRoles lee data.roles y distingue respuesta desconocida', async () => {
+  const fakeClient = {};
+  const roles = await listRoles(fakeClient, async () => ({
+    data: {
+      roles: [
+        { rolename: 'role-ET-974XQNAHDYVX' },
+        { rolename: 'role-ET-5DBCSUFEVT2E' },
+      ],
+      totalCount: 2,
+    },
+  }));
+  assert.deepEqual(roles, [
+    'role-ET-974XQNAHDYVX',
+    'role-ET-5DBCSUFEVT2E',
+  ]);
+  assert.deepEqual(parseListRolesResponse({ data: { roles: [] } }), []);
+  await assert.rejects(
+    listRoles(fakeClient, async () => ({ unexpected: { values: [] } })),
+    /Unrecognized listRoles response; command=listRoles/,
+  );
+});
+
+test('getRoleAcls lee data.role.acls y distingue respuesta desconocida', async () => {
+  const fakeClient = {};
+  const acls = await getRoleAcls(fakeClient, 'role-ET-974XQNAHDYVX', async () => ({
+    data: {
+      role: {
+        rolename: 'role-ET-974XQNAHDYVX',
+        acls: [
+          {
+            acltype: 'subscribePattern',
+            topic: 'ecotrack/+/' + '974XQNAHDYVX' + '/shadow/desired',
+            allow: true,
+            priority: 10,
+          },
+        ],
+      },
+    },
+  }));
+  assert.deepEqual(acls, [
+    {
+      acltype: 'subscribePattern',
+      topic: 'ecotrack/+/' + '974XQNAHDYVX' + '/shadow/desired',
+      allow: true,
+      priority: 10,
+    },
+  ]);
+  assert.deepEqual(parseGetRoleAclsResponse({ data: { role: { acls: [] } } }), []);
+  await assert.rejects(
+    getRoleAcls(fakeClient, 'role-ET-974XQNAHDYVX', async () => ({
+      unexpected: { role: 'shape' },
+    })),
+    /Unrecognized getRole response; command=getRole/,
+  );
+});
+
+test('dry-run no agrega ACL ya presentes', () => {
+  const required = deviceShadowAclDefinitions('ET-974XQNAHDYVX');
+  const existing = [...required];
+  assert.deepEqual(
+    findMissingAclDefinitions(existing, required),
+    [],
+  );
+});
+
+test('applyRealRoleShadowAcls dry-run reporta sin cambios y rechaza respuesta desconocida', async () => {
+  const required = deviceShadowAclDefinitions('ET-974XQNAHDYVX');
+  const result = await applyRealRoleShadowAcls(
+    {},
+    'role-ET-974XQNAHDYVX',
+    'ET-974XQNAHDYVX',
+    {
+      dryRun: true,
+      requester: async () => ({
+        data: {
+          role: {
+            rolename: 'role-ET-974XQNAHDYVX',
+            acls: required,
+          },
+        },
+      }),
+    },
+  );
+  assert.equal(result.missing.length, 0);
+
+  await assert.rejects(
+    applyRealRoleShadowAcls(
+      {},
+      'role-ET-974XQNAHDYVX',
+      'ET-974XQNAHDYVX',
+      {
+        dryRun: true,
+        requester: async () => ({ unexpected: true }),
+      },
+    ),
+    /Unrecognized getRole response; command=getRole/,
+  );
 });
 
 test('removeDevice borra el rol si el cliente ya no existe', async () => {
