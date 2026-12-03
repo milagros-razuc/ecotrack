@@ -26,6 +26,13 @@ Efecto: incrementa `desired_version`, guarda, audita, publica el retenido.
 Cancela una OTA `pendiente` o `sin_respuesta`. Una OTA en `descargando` cuyo
 último reporte tiene más de `2 × no_response_timeout_seconds` de antigüedad se
 trata como `sin_respuesta` y también se puede cancelar.
+- 200 `{ "estado": "sin_ota" }` cuando la cancelación y la limpieza del retained
+  terminan correctamente.
+- Si la cancelación ya quedó confirmada en la base pero falla el publish del
+  payload vacío retenido, responde igualmente 200:
+  `{ "estado": "sin_ota", "advertencia": "OTA cancelada, pero falló la limpieza del mensaje retenido en el broker" }`.
+  No se reintenta automáticamente. Claim devuelve 403 y la descarga de un ticket
+  invalidado devuelve 401, aunque el retained huérfano permanezca en el broker.
 - 404 si no hay OTA
 - 409 si está `descargando` (con reporte reciente), `aplicada` o `fallida`
 Al cancelar, limpia el retenido y audita.

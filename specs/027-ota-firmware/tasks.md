@@ -70,12 +70,10 @@ Leyenda: `[P]` paralelizable · `US#` historia · cada tarea de código incluye 
 - [ ] T029 Tests (parcial): se verificaron claim y download de T025, incluyendo
   estados, auth, límites, token de un solo uso, path traversal, streaming,
   aislamiento y logs/auditoría sin datos sensibles. También se verificaron
-  ordenamiento, duplicados, versiones y estados de OTA admin en los tramos
-  anteriores. Falta cubrir:
-  - fallo de publicación MQTT después de confirmar el POST admin;
-  - fallo de publicación MQTT después de confirmar el DELETE admin;
-  - fallo al limpiar el retained durante la baja del dispositivo;
-  - reasignación entre clientes, que no tiene hoy un flujo público alcanzable.
+  fallos de publicación en POST/DELETE, limpieza fallida en la baja,
+  ordenamiento, duplicados, versiones y estados de OTA admin. Solo queda sin
+  probar la reasignación entre clientes: no hay un flujo público alcanzable,
+  porque `reclamar()` rechaza dispositivos que ya tienen `cliente_id`.
   Casos incluidos: ordenamiento, duplicados, versión vieja, dispositivo inactivo,
   aislamiento por cliente y códigos 202/400/401/403/404/409/422; estados de
   cancelación y timeout; POST tras aplicada con otra versión; POST tras fallida

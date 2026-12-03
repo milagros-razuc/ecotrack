@@ -221,7 +221,11 @@ async function cancelarOta({
   if (allowedStates !== undefined) cancellation.allowedStates = allowedStates;
   const cancelled = await deviceOtaService.cancelarOta(cancellation);
   if (!cancelled || cancelled.cancelled === false) return cancelled;
-  await limpiarOtaDesired({ clienteId, dispositivoCodigo: codigo });
+  try {
+    await limpiarOtaDesired({ clienteId, dispositivoCodigo: codigo });
+  } catch {
+    return { ...cancelled, retainedCleanupFailed: true };
+  }
   return cancelled;
 }
 

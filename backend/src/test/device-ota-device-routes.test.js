@@ -551,44 +551,82 @@ describe('rutas de dispositivo OTA T025', () => {
   test('cancelar con publish MQTT fallido deja claim en 403 y el ticket previo en 401', async () => {
     const device = await createDevice();
     const { token } = await (await claim(device)).json();
-    const originalCancel = mqttClient.cancelarOta;
     const originalClear = mqttClient.limpiarOtaDesired;
+    const originalCancel = mqttClient.cancelarOta;
+    const ticketHash = crypto.createHash('sha256').update(token).digest('hex');
+    const factorySecretHash = hashFactorySecret(device.secret);
+    const sensitiveValues = [
+      device.secret,
+      factorySecretHash,
+      token,
+      ticketHash,
+      releaseHash,
+    ];
     mqttClient.limpiarOtaDesired = async () => {
-      throw new Error('broker unavailable');
+      throw new Error(`broker unavailable ${sensitiveValues.join(' ')}`);
     };
     mqttClient.cancelarOta = async (options) => {
       const cancelled = await service.cancelarOta(options);
-      if (cancelled?.cancelled) {
+      if (!cancelled || cancelled.cancelled === false) return cancelled;
+      try {
         await mqttClient.limpiarOtaDesired({
           clienteId: options.clienteId,
           dispositivoCodigo: options.codigo,
         });
+      } catch {
+        return { ...cancelled, retainedCleanupFailed: true };
       }
       return cancelled;
     };
-    let cancellationStatus;
+    let cancellationResponse;
     let cancellationLogs;
     try {
       cancellationLogs = await captureLogs(async () => {
-        const cancelled = await fetch(`${origin}/api/dispositivos/${device.deviceId}/ota`, {
+        cancellationResponse = await fetch(`${origin}/api/dispositivos/${device.deviceId}/ota`, {
           method: 'DELETE',
           headers: {
             Authorization: fixture.signToken(fixture.seed.users.a),
           },
         });
-        cancellationStatus = cancelled.status;
       });
     } finally {
-      mqttClient.cancelarOta = originalCancel;
       mqttClient.limpiarOtaDesired = originalClear;
+      mqttClient.cancelarOta = originalCancel;
     }
-    assert.equal(cancellationStatus, 500);
-    const cancellationAudit = await fixture.pool.query(
-      'SELECT detalle FROM auditoria WHERE entidad_id = $1',
+    assert.equal(cancellationResponse.status, 200);
+    assert.deepEqual(await cancellationResponse.json(), {
+      estado: 'sin_ota',
+      advertencia: 'OTA cancelada, pero falló la limpieza del mensaje retenido en el broker',
+    });
+
+    const { rows: cancelledOta } = await fixture.pool.query(
+      `SELECT desired_release_id, download_token_hash,
+              download_token_expires_at, download_token_used_at
+       FROM device_ota WHERE dispositivo_codigo = $1`,
       [device.deviceId],
     );
-    const ticketHash = crypto.createHash('sha256').update(token).digest('hex');
-    for (const sensitiveValue of [device.secret, token, ticketHash, releaseHash]) {
+    assert.equal(cancelledOta[0].desired_release_id, null);
+    assert.equal(cancelledOta[0].download_token_hash, null);
+    assert.equal(cancelledOta[0].download_token_expires_at, null);
+    assert.equal(cancelledOta[0].download_token_used_at, null);
+
+    const { rows: history } = await fixture.pool.query(
+      `SELECT result, firmware
+       FROM device_ota_history
+       WHERE dispositivo_codigo = $1 AND result = 'cancelled'`,
+      [device.deviceId],
+    );
+    assert.equal(history.length, 1);
+    assert.equal(history[0].firmware, releaseVersion);
+    const cancellationAudit = await fixture.pool.query(
+      `SELECT detalle FROM auditoria
+       WHERE entidad_id = $1 AND accion = 'ota.cancelada'`,
+      [device.deviceId],
+    );
+    assert.equal(cancellationAudit.rows.length, 1);
+    assert.doesNotMatch(cancellationAudit.rows[0].detalle, /(token|secret|hash|[a-f0-9]{64})/i);
+    assert.equal(cancellationLogs.includes('No se pudo limpiar el retained OTA'), true);
+    for (const sensitiveValue of sensitiveValues) {
       assert.equal(cancellationLogs.includes(sensitiveValue), false);
       assert.equal(JSON.stringify(cancellationAudit.rows).includes(sensitiveValue), false);
     }
@@ -598,6 +636,35 @@ describe('rutas de dispositivo OTA T025', () => {
     const downloadAfterCancel = await download(releaseVersion, token);
     assert.equal(downloadAfterCancel.status, 401);
     assert.equal(await bodyText(downloadAfterCancel), JSON.stringify(ERROR_TOKEN));
+  });
+
+  test('DELETE exitoso conserva el cuerpo habitual sin advertencia', async () => {
+    const device = await createDevice();
+    const originalClear = mqttClient.limpiarOtaDesired;
+    const originalCancel = mqttClient.cancelarOta;
+    mqttClient.limpiarOtaDesired = async () => ({ cleared: true });
+    mqttClient.cancelarOta = async (options) => {
+      const cancelled = await service.cancelarOta(options);
+      if (!cancelled || cancelled.cancelled === false) return cancelled;
+      await mqttClient.limpiarOtaDesired({
+        clienteId: options.clienteId,
+        dispositivoCodigo: options.codigo,
+      });
+      return cancelled;
+    };
+    try {
+      const response = await fetch(`${origin}/api/dispositivos/${device.deviceId}/ota`, {
+        method: 'DELETE',
+        headers: {
+          Authorization: fixture.signToken(fixture.seed.users.a),
+        },
+      });
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), { estado: 'sin_ota' });
+    } finally {
+      mqttClient.limpiarOtaDesired = originalClear;
+      mqttClient.cancelarOta = originalCancel;
+    }
   });
 
   test('dos descargas simultáneas con el mismo token producen exactamente un 200', async () => {

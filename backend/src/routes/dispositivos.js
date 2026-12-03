@@ -73,7 +73,7 @@ router.post('/:codigo/ota', verificarRol('admin'), validar(otaRequestSchema), as
         size: result.size,
       });
     } catch (error) {
-      console.error(`No se pudo publicar el desired OTA device=${req.params.codigo} cliente=${req.clienteId}: ${error.message}`);
+      console.error(`No se pudo publicar el desired OTA device=${req.params.codigo} cliente=${req.clienteId}`);
     }
 
     return res.status(202).json({
@@ -112,7 +112,15 @@ router.delete('/:codigo/ota', verificarRol('admin'), async (req, res, next) => {
       return res.status(409).json({ error: 'La OTA no se puede cancelar en su estado actual' });
     }
 
-    return res.json({ estado: 'sin_ota' });
+    const response = { estado: 'sin_ota' };
+    if (cancelled.retainedCleanupFailed) {
+      console.error(
+        `No se pudo limpiar el retained OTA device=${req.params.codigo} cliente=${req.clienteId}`,
+      );
+      response.advertencia = 'OTA cancelada, pero falló la limpieza del mensaje retenido en el broker';
+    }
+
+    return res.json(response);
   } catch (error) {
     return next(error);
   }

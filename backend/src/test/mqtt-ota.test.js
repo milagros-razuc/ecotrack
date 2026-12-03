@@ -282,3 +282,24 @@ test('cancelación aceptada limpia el retained OTA', async () => {
     options: { qos: 1, retain: true },
   });
 });
+
+test('cancelación confirmada indica el fallo al publicar la limpieza del retained', async () => {
+  reset();
+  startClient();
+  publishError = new Error('synthetic broker publication error');
+
+  try {
+    const cancelled = await mqttClient.cancelarOta({
+      codigo: 'OTA-A',
+      clienteId: 10,
+      reason: 'admin_cancelled',
+    });
+
+    assert.equal(cancelled.cancelled, true);
+    assert.equal(cancelled.retainedCleanupFailed, true);
+    assert.equal(published.length, 1);
+    assert.equal(published[0].payload, '');
+  } finally {
+    reset();
+  }
+});
