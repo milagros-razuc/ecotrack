@@ -92,7 +92,7 @@ bool parseOtaResult(const String& text, OtaResult& result) {
 
 bool PreferencesOtaStateStorage::load(OtaStateData& output) {
   Preferences preferences;
-  if (!preferences.begin(kOtaStateNamespace, true)) return false;
+  if (!preferences.begin(kOtaStateNamespace, false)) return false;
 
   OtaStateData loaded;
   loaded.lastHandledVersion = preferences.getUInt("lastVersion", 0);
@@ -131,8 +131,10 @@ bool PreferencesOtaStateStorage::save(OtaStateField field,
           "clientId", data.clientId) != 0;
       break;
     case OtaStateField::PendingFirmware:
-      saved = preferences.putString(
-          "pendingFirmware", data.pendingFirmware.c_str()) != 0;
+      saved = data.pendingFirmware.empty()
+          ? preferences.remove("pendingFirmware")
+          : preferences.putString(
+                "pendingFirmware", data.pendingFirmware.c_str()) != 0;
       break;
   }
   preferences.end();

@@ -376,22 +376,6 @@ inline bool parseString(const JsonField* field, std::string& value) {
       parseJsonStringField(fieldJson(field), "field", value);
 }
 
-inline bool parsePositiveIntegerAboveIntMax(const JsonField* field,
-                                            uint64_t& value) {
-  if (field == nullptr || field->kind != JsonValueKind::Number ||
-      field->rawValue.empty()) return false;
-  uint64_t parsed = 0;
-  for (char digit : field->rawValue) {
-    if (digit < '0' || digit > '9') return false;
-    const uint64_t numeric = static_cast<uint64_t>(digit - '0');
-    if (parsed > (UINT64_MAX - numeric) / 10U) return false;
-    parsed = parsed * 10U + numeric;
-  }
-  if (parsed <= 2147483647ULL) return false;
-  value = parsed;
-  return true;
-}
-
 inline std::string escapeJsonString(const std::string& value) {
   static const char hex[] = "0123456789abcdef";
   std::string escaped;
@@ -476,16 +460,7 @@ inline OtaDesiredDecision decideOtaDesired(const std::string& payload,
   const ota_detail::JsonField* versionField =
       ota_detail::findField(fields, "version");
   int parsedVersion = 0;
-  if (!ota_detail::parseInteger(versionField, parsedVersion)) {
-    uint64_t oversizedVersion = 0;
-    if (ota_detail::parsePositiveIntegerAboveIntMax(versionField, oversizedVersion)) {
-      result.decision = OtaDecision::Reject;
-      result.version = oversizedVersion;
-      result.reason = OtaReason::VersionInvalid;
-      result.hasReason = true;
-    }
-    return result;
-  }
+  if (!ota_detail::parseInteger(versionField, parsedVersion)) return result;
   if (parsedVersion < 1) return result;
   result.version = static_cast<uint64_t>(parsedVersion);
 
@@ -568,6 +543,7 @@ inline OtaBootDecision decideOtaBoot(bool imagePendingVerification,
   if (imagePendingVerification && pendingFirmware.empty()) {
     return OtaBootDecision::CheckHealthAndMarkValidWithoutReport;
   }
+  // Imagen pendiente con running distinto de pendingFirmware: no hay acción segura.
   return OtaBootDecision::NoAction;
 }
 

@@ -141,10 +141,11 @@ int main() {
     REQUIRE(result.decision == OtaDecision::Download);
     REQUIRE(result.version == 2147483647);
   });
-  runTest("rechaza version entera fuera del maximo con version_invalida", [] {
+  runTest("ignora version fuera del rango que acepta el backend", [] {
     const OtaDesiredDecision result = decideOtaDesired(
         desiredJson("2147483648"), 0, "1.1.0");
-    requireReason(result, OtaReason::VersionInvalid);
+    REQUIRE(result.decision == OtaDecision::Ignore);
+    REQUIRE(!result.hasReason);
   });
   runTest("rechaza firmware con solo dos componentes", [] {
     const OtaDesiredDecision result = decideOtaDesired(
