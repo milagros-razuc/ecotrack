@@ -331,3 +331,159 @@ test('dos solicitudes concurrentes dejan una sola OTA vigente', async (context) 
     }
   });
 });
+
+test('desired OTA vigentes quedan aislados por cliente y excluyen resultados terminales', async (context) => {
+  if (!process.env.TEST_DATABASE_URL) {
+    context.skip('TEST_DATABASE_URL no está configurada');
+    return;
+  }
+  await withTemporaryMigrationDatabase(async ({ connectionString, runMigrations }) => {
+    await runMigrations();
+    const pool = new Pool({ connectionString });
+    const loaded = await loadOtaServiceForDatabase(connectionString);
+    try {
+      const fixtures = await createFixtures(pool);
+      await loaded.service.solicitarOta({
+        codigo: 'OTA-A',
+        firmware: '1.3.0',
+        actorId: fixtures.usuarioId,
+        clienteId: fixtures.clienteA,
+      });
+
+      const vigentes = await loaded.service.listarDesiredVigentes(fixtures.clienteA);
+      assert.equal(vigentes.length, 1);
+      assert.equal(vigentes[0].codigo, 'OTA-A');
+      assert.equal(vigentes[0].clienteId, fixtures.clienteA);
+      assert.equal(vigentes[0].firmware, '1.3.0');
+      assert.equal(await loaded.service.listarDesiredVigentes(fixtures.clienteB).then((rows) => rows.length), 0);
+
+      await loaded.service.procesarReporte({
+        codigo: 'OTA-A',
+        clienteId: fixtures.clienteA,
+        report: {
+          version: 1,
+          firmware: '1.3.0',
+          running: '1.3.0',
+          result: 'applied',
+        },
+      });
+      assert.deepEqual(await loaded.service.listarDesiredVigentes(fixtures.clienteA), []);
+    } finally {
+      loaded.restore();
+      await pool.end();
+    }
+  });
+});
+
+test('expirarTokens limpia solo tickets vencidos y conserva la OTA vigente', async (context) => {
+  if (!process.env.TEST_DATABASE_URL) {
+    context.skip('TEST_DATABASE_URL no está configurada');
+    return;
+  }
+  await withTemporaryMigrationDatabase(async ({ connectionString, runMigrations }) => {
+    await runMigrations();
+    const pool = new Pool({ connectionString });
+    const loaded = await loadOtaServiceForDatabase(connectionString);
+    try {
+      const fixtures = await createFixtures(pool);
+      await loaded.service.solicitarOta({
+        codigo: 'OTA-A',
+        firmware: '1.3.0',
+        actorId: fixtures.usuarioId,
+        clienteId: fixtures.clienteA,
+      });
+      const now = new Date('2026-12-01T15:00:00.000Z');
+      await pool.query(
+        `UPDATE device_ota
+         SET download_token_hash = $2,
+             download_token_expires_at = $3,
+             download_token_used_at = $4
+         WHERE dispositivo_codigo = 'OTA-A'`,
+        ['a'.repeat(64), new Date(now.getTime() - 1), new Date(now.getTime() - 2)],
+      );
+
+      assert.equal(await loaded.service.expirarTokens(now), 1);
+      const { rows } = await pool.query(
+        `SELECT desired_release_id, download_token_hash,
+                download_token_expires_at, download_token_used_at
+         FROM device_ota WHERE dispositivo_codigo = 'OTA-A'`,
+      );
+      assert.notEqual(rows[0].desired_release_id, null);
+      assert.equal(rows[0].download_token_hash, null);
+      assert.equal(rows[0].download_token_expires_at, null);
+      assert.equal(rows[0].download_token_used_at, null);
+    } finally {
+      loaded.restore();
+      await pool.end();
+    }
+  });
+});
+
+test('cancelarOta limpia desired y ticket y registra cancelación en una transacción', async (context) => {
+  if (!process.env.TEST_DATABASE_URL) {
+    context.skip('TEST_DATABASE_URL no está configurada');
+    return;
+  }
+  await withTemporaryMigrationDatabase(async ({ connectionString, runMigrations }) => {
+    await runMigrations();
+    const pool = new Pool({ connectionString });
+    const loaded = await loadOtaServiceForDatabase(connectionString);
+    try {
+      const fixtures = await createFixtures(pool);
+      await loaded.service.solicitarOta({
+        codigo: 'OTA-A',
+        firmware: '1.3.0',
+        actorId: fixtures.usuarioId,
+        clienteId: fixtures.clienteA,
+      });
+      await pool.query(
+        `UPDATE device_ota
+         SET download_token_hash = $2,
+             download_token_expires_at = NOW() + INTERVAL '1 hour'
+         WHERE dispositivo_codigo = 'OTA-A'`,
+        ['b'.repeat(64)],
+      );
+
+      const cancelled = await loaded.service.cancelarOta({
+        codigo: 'OTA-A',
+        clienteId: fixtures.clienteA,
+        actorId: fixtures.usuarioId,
+        reason: 'baja_dispositivo',
+      });
+      assert.deepEqual(cancelled, {
+        codigo: 'OTA-A',
+        clienteId: fixtures.clienteA,
+        version: 1,
+        firmware: '1.3.0',
+        cancelled: true,
+      });
+      assert.equal(await loaded.service.cancelarOta({
+        codigo: 'OTA-A',
+        clienteId: fixtures.clienteB,
+      }), null);
+
+      const { rows } = await pool.query(
+        `SELECT desired_release_id, download_token_hash,
+                download_token_expires_at, download_token_used_at
+         FROM device_ota WHERE dispositivo_codigo = 'OTA-A'`,
+      );
+      assert.equal(rows[0].desired_release_id, null);
+      assert.equal(rows[0].download_token_hash, null);
+      assert.equal(rows[0].download_token_expires_at, null);
+      assert.equal(rows[0].download_token_used_at, null);
+      const { rows: history } = await pool.query(
+        `SELECT result, reason, cliente_id
+         FROM device_ota_history
+         WHERE dispositivo_codigo = 'OTA-A' AND result = 'cancelled'`,
+      );
+      assert.deepEqual(history, [{
+        result: 'cancelled',
+        reason: 'baja_dispositivo',
+        cliente_id: fixtures.clienteA,
+      }]);
+    } finally {
+      loaded.restore();
+      await pool.end();
+    }
+  });
+});

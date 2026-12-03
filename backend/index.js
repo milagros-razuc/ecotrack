@@ -4,6 +4,7 @@ const { Server } = require('socket.io');
 const app = require('./src/app');
 const inicializarDB = require('./src/config/migrate');
 const iniciarMQTT = require('./src/mqtt/client');
+const deviceOtaService = require('./src/services/deviceOta.service');
 const { validarToken } = require('./src/middleware/auth');
 const { createSocketRegistry, setActiveRegistry } = require('./src/realtime/socketRegistry');
 const { obtenerOrigenesPermitidos } = require('./src/config/cors');
@@ -64,6 +65,13 @@ async function iniciar({ port = PORT, inicializarBase = true, iniciarMqtt = true
   const instancia = crearServidor({ iniciarMqtt });
   await new Promise((resolve) => instancia.server.listen(port, resolve));
   console.log(`Backend EcoTrack corriendo en puerto ${port}`);
+  const otaTokenExpiryTimer = setInterval(() => {
+    deviceOtaService.expirarTokens().catch((error) => {
+      console.error(`No se pudieron expirar los tokens OTA: ${error.message}`);
+    });
+  }, 60_000);
+  otaTokenExpiryTimer.unref();
+  instancia.server.once('close', () => clearInterval(otaTokenExpiryTimer));
   return instancia;
 }
 

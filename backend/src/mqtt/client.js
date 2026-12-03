@@ -5,7 +5,8 @@ const lecturasService = require('../services/lecturas.service');
 const umbralesService = require('../services/umbrales.service');
 const alertasService = require('../services/alertas.service');
 const deviceShadowService = require('../services/deviceShadow.service');
-const { lecturaMqttSchema, firmwareVersionMqttSchema } = require('../schemas');
+const deviceOtaService = require('../services/deviceOta.service');
+const { lecturaMqttSchema, firmwareVersionMqttSchema, otaDesiredSchema, otaReportedSchema } = require('../schemas');
 const { clientRoom, getActiveRegistry } = require('../realtime/socketRegistry');
 
 let activeMqttClient = null;
@@ -57,12 +58,13 @@ function iniciarMQTT(io) {
   mqttClient.on('connect', () => {
     console.log('Conectado a Mosquitto');
     void republicarDesiredVigentes(mqttClient);
+    void republicarOtaDesiredVigentes(mqttClient);
     mqttClient.subscribe(
-      ['ecotrack/+/lecturas', 'ecotrack/+/+/shadow/reported'],
+      ['ecotrack/+/lecturas', 'ecotrack/+/+/shadow/reported', 'ecotrack/+/+/ota/reported'],
       { qos: 1 },
       (error, granted) => {
         if (error) {
-          console.error('Error suscribiendo a lecturas/reports shadow:', error.message);
+          console.error('Error suscribiendo a lecturas y reportes shadow/OTA:', error.message);
           return;
         }
         const denied = (granted || []).filter((grant) => grant?.qos === 128);
@@ -72,7 +74,7 @@ function iniciarMQTT(io) {
           ).join(', '));
           return;
         }
-        console.log('Suscrito a lecturas y reportes shadow');
+        console.log('Suscrito a lecturas y reportes shadow/OTA');
       },
     );
   });
@@ -109,7 +111,7 @@ function publicarDesired(mqttClient, { clienteId, dispositivoCodigo, value, vers
 async function republicarDesiredVigentes(mqttClient) {
   let vigentes = [];
   try {
-    vigentes = await dispositivosService.listarDesiredVigentes();
+    vigentes = await deviceShadowService.listarDesiredVigentes();
   } catch (error) {
     console.error(`No se pudieron leer los desired vigentes al conectar MQTT: ${error.message}`);
     return;
@@ -140,9 +142,127 @@ function limpiarDesired({ clienteId, dispositivoCodigo }) {
   });
 }
 
+function publicarOtaDesired(mqttClient, {
+  clienteId,
+  dispositivoCodigo,
+  version,
+  firmware,
+  sha256,
+  size,
+  updatedAt,
+}) {
+  const client = mqttClient || activeMqttClient;
+  if (!client) throw new Error('Cliente MQTT no disponible');
+  const payload = otaDesiredSchema.parse({
+    type: 'firmware_update',
+    version: Number(version),
+    firmware,
+    sha256,
+    size: Number(size),
+    updatedAt: updatedAt instanceof Date ? updatedAt.toISOString() : (updatedAt || new Date().toISOString()),
+  });
+  const topic = `ecotrack/${clienteId}/${dispositivoCodigo}/ota/desired`;
+  return new Promise((resolve, reject) => {
+    client.publish(topic, JSON.stringify(payload), { qos: 1, retain: true }, (error) => {
+      if (error) reject(error);
+      else resolve({ topic, payload });
+    });
+  });
+}
+
+function limpiarOtaDesired({ clienteId, dispositivoCodigo }) {
+  if (!activeMqttClient) throw new Error('Cliente MQTT no disponible');
+  const topic = `ecotrack/${clienteId}/${dispositivoCodigo}/ota/desired`;
+  return new Promise((resolve, reject) => {
+    activeMqttClient.publish(topic, Buffer.alloc(0), { qos: 1, retain: true }, (error) => {
+      if (error) reject(error);
+      else resolve({ topic, cleared: true });
+    });
+  });
+}
+
+async function republicarOtaDesiredVigentes(mqttClient) {
+  let vigentes;
+  try {
+    vigentes = await deviceOtaService.listarDesiredVigentes();
+  } catch (error) {
+    console.error(`No se pudieron leer los desired OTA vigentes al conectar MQTT: ${error.message}`);
+    return;
+  }
+  for (const ota of vigentes) {
+    try {
+      await publicarOtaDesired(mqttClient, ota);
+    } catch (error) {
+      console.error(`No se pudo republicar el desired OTA device=${ota.codigo} cliente=${ota.clienteId}: ${error.message}`);
+    }
+  }
+}
+
+async function cancelarOta({ codigo, clienteId, actorId, reason }) {
+  const cancelled = await deviceOtaService.cancelarOta({ codigo, clienteId, actorId, reason });
+  if (!cancelled) return null;
+  await limpiarOtaDesired({ clienteId, dispositivoCodigo: codigo });
+  return cancelled;
+}
+
+async function procesarReporteOta(topicParts, message) {
+  if (topicParts.length !== 5
+      || topicParts[0] !== 'ecotrack'
+      || topicParts[3] !== 'ota'
+      || topicParts[4] !== 'reported'
+      || !/^\d+$/.test(topicParts[1])
+      || !Number.isSafeInteger(Number(topicParts[1]))
+      || Number(topicParts[1]) <= 0
+      || !topicParts[2]) {
+    console.error('Reporte OTA descartado: topic invalido');
+    return;
+  }
+  const clienteIdFromTopic = Number(topicParts[1]);
+  const dispositivoCodigo = topicParts[2];
+  let report;
+  try {
+    report = JSON.parse(message.toString());
+  } catch {
+    console.error(`Reporte OTA descartado de ${dispositivoCodigo}: no es JSON valido`);
+    return;
+  }
+  const parsed = otaReportedSchema.safeParse(report);
+  if (!parsed.success) {
+    console.error(`Reporte OTA descartado de ${dispositivoCodigo}: esquema invalido`);
+    return;
+  }
+  const contexto = await dispositivosService.obtenerContextoLectura(dispositivoCodigo);
+  if (!contexto?.activo
+      || contexto.cliente_id !== clienteIdFromTopic
+      || contexto.cliente_id !== Number(contexto.cliente_id)) {
+    console.info(`Reporte OTA ignorado: identidad o cliente no coincide device=${dispositivoCodigo} cliente=${clienteIdFromTopic}`);
+    return;
+  }
+  const resultado = await deviceOtaService.procesarReporte({
+    codigo: dispositivoCodigo,
+    clienteId: contexto.cliente_id,
+    report: parsed.data,
+  });
+  if (resultado === null) {
+    console.info(`Reporte OTA ignorado: dispositivo o OTA inexistente device=${dispositivoCodigo} cliente=${contexto.cliente_id}`);
+  } else if (resultado.ignored) {
+    console.info(`Reporte OTA ignorado device=${dispositivoCodigo} cliente=${contexto.cliente_id} version=${parsed.data.version} motivo=${resultado.reason}`);
+  } else if (['applied', 'rejected', 'failed'].includes(resultado.result)) {
+    try {
+      await limpiarOtaDesired({ clienteId: contexto.cliente_id, dispositivoCodigo });
+    } catch (error) {
+      console.error(`No se pudo limpiar el desired OTA device=${dispositivoCodigo} cliente=${contexto.cliente_id}: ${error.message}`);
+    }
+  }
+}
+
 async function procesarMensaje(io, topic, message, recibidaEn = new Date()) {
   try {
       const topicParts = topic.split('/');
+      if (topicParts[3] === 'ota' || topic.endsWith('/ota/reported')) {
+        await procesarReporteOta(topicParts, message);
+        return;
+      }
       if (topicParts.length === 5
           && topicParts[0] === 'ecotrack'
           && topicParts[3] === 'shadow'
@@ -311,3 +431,7 @@ module.exports.procesarMensaje = procesarMensaje;
 module.exports.publicarDesired = publicarDesired;
 module.exports.republicarDesiredVigentes = republicarDesiredVigentes;
 module.exports.limpiarDesired = limpiarDesired;
+module.exports.publicarOtaDesired = publicarOtaDesired;
+module.exports.republicarOtaDesiredVigentes = republicarOtaDesiredVigentes;
+module.exports.limpiarOtaDesired = limpiarOtaDesired;
+module.exports.cancelarOta = cancelarOta;

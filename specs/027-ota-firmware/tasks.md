@@ -22,9 +22,10 @@ Leyenda: `[P]` paralelizable · `US#` historia · cada tarea de código incluye 
   contadores independientes por IP y por `deviceId`, backoff sin bloqueo duro,
   comparación contra hash fijo para IDs inexistentes y tiempos similares.
   Verificar además que el secreto y el token no aparecen en logs ni respuestas.
-- [ ] T007 Job de expiración y cancelación: invalidar tokens vencidos/cancelados,
-  republicar desired vigentes al reconectar MQTT (`mqtt/client.js`) sin incluir
-  tokens, publicar payload vacío retenido al cancelar y limpiar el claim.
+- [X] T007 Job de expiración y cancelación: limpiar solo los campos del ticket
+  vencido (sin cancelar la OTA ni borrar el desired retenido), republicar desired
+  OTA vigentes al reconectar MQTT (`mqtt/client.js`) sin incluir tokens y cancelar
+  transaccionalmente la OTA antes de publicar payload vacío retenido.
 - [ ] T008 Verificar que el `.bin` compilado entra en un slot app0/app1 de
   `codigo-esp32-mosquitto/partitions.csv` (máximo 1.966.080 bytes) con margen
   medido antes del registro.
@@ -46,7 +47,7 @@ Leyenda: `[P]` paralelizable · `US#` historia · cada tarea de código incluye 
 - [X] T020 Migración `023_device_ota.sql` (023 está libre; no existe 026 ni una migración asociada) + prueba de migración
 - [X] T021 [P] Esquemas zod de desired y reported (`schemas.js`)
 - [X] T022 `deviceOta.service.js`: solicitud, estado derivado, reportes idempotentes, ordenamiento por versión
-- [ ] T023 `mqtt/client.js`: publicar `ota/desired` solo con metadatos, suscribir `ota/reported`, limpiar retenido en resultado terminal y ejecutar T007
+- [X] T023 `mqtt/client.js`: publicar `ota/desired` solo con metadatos, suscribir `ota/reported`, limpiar retenido en resultado terminal y ejecutar T007
 - [ ] T024 Endpoints de `contracts/ota-api.md` (admin) con alcance por cliente
 - [ ] T025 Endpoint de reclamación autenticado por `deviceId + deviceSecret`,
   ventanas deslizantes por IP y `deviceId`, backoff sin bloqueo duro y error genérico;
