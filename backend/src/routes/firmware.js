@@ -4,7 +4,7 @@ const deviceOtaService = require('../services/deviceOta.service');
 
 const router = express.Router();
 
-router.get('/releases', verificarRol('admin'), async (req, res, next) => {
+router.get('/', verificarRol('admin'), async (req, res, next) => {
   try {
     const releases = await deviceOtaService.listarReleasesActivos();
     return res.json(releases);

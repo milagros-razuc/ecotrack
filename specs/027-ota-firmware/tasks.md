@@ -6,19 +6,19 @@ Leyenda: `[P]` paralelizable · `US#` historia · cada tarea de código incluye 
 - [ ] T001 Agregar `FIRMWARE_VERSION` única (reemplaza el `fw` hardcodeado) y compilar la línea base 1.2.0, primera versión con receptor OTA. Equipos 1.1.0 quedan fuera y requieren USB.
 - [ ] T002 Pendiente de hardware/toolchain: OTA con URL fija en local (`Update` + `HTTPClient` + `setCACert`); verificar en el core ESP32 3.3.10 la API real de `Update` y si `abort()` evita activar la partición.
 - [ ] T003 Pendiente de hardware/toolchain: verificar `verifyRollbackLater()` y `esp_ota_mark_app_valid_cancel_rollback()` con un build que crashea (F3 manual).
-- [ ] T004 D-A: implementar claim con `deviceId + deviceSecret`, hash SHA-256 y
+- [X] T004 D-A: implementar claim con `deviceId + deviceSecret`, hash SHA-256 y
   comparación en tiempo constante contra `dispositivos_fabrica.factory_secret_hash`;
   aplicar ventanas deslizantes por IP y por el par IP + `deviceId`, con backoff
   creciente sin bloqueo duro y el mismo `401` genérico ante todos los fallos,
   sin loguear el secreto.
-- [ ] T005 En la reclamación (T025) generar `crypto.randomBytes(32)`, guardar
+- [X] T005 En la reclamación (T025) generar `crypto.randomBytes(32)`, guardar
   solo su hash SHA-256 en `download_token_hash` junto con
   `download_token_expires_at` y limpiar `download_token_used_at`, y entregar el
   token una sola vez en la respuesta de esa reclamación. Validar el uso con
   comparación en tiempo constante. El token no aparece en logs, auditoría ni
   respuestas posteriores. La solicitud de OTA (T022) no genera ni guarda ningún
   token.
-- [ ] T006 TDD de autenticación y descarga: probar secreto incorrecto, dispositivo
+- [X] T006 TDD de autenticación y descarga: probar secreto incorrecto, dispositivo
   inexistente, no reclamado o inactivo, límite de intentos, token ya usado,
   token vencido y token inválido o ausente con el mismo error genérico.
   Probar además que un tercero que conoce el `deviceId` desde otra IP no bloquea
@@ -55,11 +55,10 @@ Leyenda: `[P]` paralelizable · `US#` historia · cada tarea de código incluye 
 - [X] T024 Endpoints de `contracts/ota-api.md` (admin) con alcance por cliente.
   Los estados terminales permiten crear otra OTA; se bloquea solo en `pendiente`,
   `descargando` o `sin_respuesta`, usando la función de estado derivado compartida.
-- [ ] T025 Endpoint de reclamación autenticado por `deviceId + deviceSecret`,
-  ventanas deslizantes por IP y por el par IP + `deviceId`, backoff sin bloqueo
-  duro y error genérico;
-  endpoint de descarga con token de un solo
-  uso y autorización por OTA pendiente (stream, `Content-Length`, sin secretos en logs)
+- [X] T025 Endpoint de reclamación autenticado por `deviceId + deviceSecret`,
+  ventanas deslizantes independientes por IP y por el par IP + `deviceId`,
+  backoff y 429 genérico; descarga con token de un solo uso, estado vigente,
+  path seguro dentro de `FIRMWARE_DIR` y stream.
 - [X] T026 `scripts/register-firmware.js`: validar magic byte 0xE9, tamaño ≤
   1966080, SHA-256 y versión única; copiar a `FIRMWARE_DIR` fuera del repositorio
   y registrar release activo.
@@ -68,15 +67,21 @@ Leyenda: `[P]` paralelizable · `US#` historia · cada tarea de código incluye 
 - [X] T028 Baja: cancelar OTA y limpiar retained antes de desactivar/liberar el
   dispositivo. Reasignación queda excluida: no existe un flujo alcanzable de
   reasignación entre clientes; reevaluar si se incorpora uno.
-- [ ] T029 Tests: ordenamiento, duplicados, versión vieja, dispositivo inactivo,
+- [ ] T029 Tests (parcial): se verificaron claim y download de T025, incluyendo
+  estados, auth, límites, token de un solo uso, path traversal, streaming,
+  aislamiento y logs/auditoría sin datos sensibles. También se verificaron
+  ordenamiento, duplicados, versiones y estados de OTA admin en los tramos
+  anteriores. Falta cubrir:
+  - fallo de publicación MQTT después de confirmar el POST admin;
+  - fallo de publicación MQTT después de confirmar el DELETE admin;
+  - fallo al limpiar el retained durante la baja del dispositivo;
+  - reasignación entre clientes, que no tiene hoy un flujo público alcanzable.
+  Casos incluidos: ordenamiento, duplicados, versión vieja, dispositivo inactivo,
   aislamiento por cliente y códigos 202/400/401/403/404/409/422; estados de
   cancelación y timeout; POST tras aplicada con otra versión; POST tras fallida
   con la misma versión sin arrastrar reporte; POST bloqueado en pendiente,
   descargando y sin_respuesta; POST tras aplicada de la misma versión; orden de
-  validación claim/download. Quedan pendientes las pruebas de claim/download
-  (T025), del fallo de publicación MQTT después de confirmar el POST y de
-  reasignación: no existe una vía pública alcanzable para reasignar un
-  dispositivo ya asignado.
+  validación claim/download.
 
 **CP2**: OTA completa disparada por API.
 

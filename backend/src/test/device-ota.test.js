@@ -331,6 +331,51 @@ test('reportes duplicados y versiones viejas son idempotentes', async (context) 
   });
 });
 
+test('un reporte reciente saca la OTA de sin_respuesta y la devuelve a descargando', async (context) => {
+  if (!process.env.TEST_DATABASE_URL) {
+    context.skip('TEST_DATABASE_URL no está configurada');
+    return;
+  }
+  await withTemporaryMigrationDatabase(async ({ connectionString, runMigrations }) => {
+    await runMigrations();
+    const pool = new Pool({ connectionString });
+    const loaded = await loadOtaServiceForDatabase(connectionString);
+    try {
+      const fixtures = await createFixtures(pool);
+      await loaded.service.solicitarOta({
+        codigo: 'OTA-A',
+        firmware: '1.3.0',
+        actorId: fixtures.usuarioId,
+        clienteId: fixtures.clienteA,
+      });
+      await pool.query(
+        `UPDATE device_ota
+         SET desired_updated_at = NOW() - INTERVAL '20 minutes'
+         WHERE dispositivo_codigo = 'OTA-A'`,
+      );
+      assert.equal((await loaded.service.obtener('OTA-A', fixtures.clienteA)).state, 'sin_respuesta');
+
+      assert.deepEqual(
+        await loaded.service.procesarReporte({
+          codigo: 'OTA-A',
+          clienteId: fixtures.clienteA,
+          report: {
+            version: 1,
+            firmware: '1.3.0',
+            running: '1.2.0',
+            result: 'downloading',
+          },
+        }),
+        { result: 'downloading', version: 1, firmware: '1.3.0' },
+      );
+      assert.equal((await loaded.service.obtener('OTA-A', fixtures.clienteA)).state, 'descargando');
+    } finally {
+      loaded.restore();
+      await pool.end();
+    }
+  });
+});
+
 test('dos solicitudes concurrentes dejan una sola OTA vigente', async (context) => {
   if (!process.env.TEST_DATABASE_URL) {
     context.skip('TEST_DATABASE_URL no está configurada');

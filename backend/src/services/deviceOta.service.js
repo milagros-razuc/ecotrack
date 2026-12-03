@@ -1,9 +1,25 @@
+const crypto = require('node:crypto');
+const fs = require('node:fs/promises');
+const path = require('node:path');
 const pool = require('../config/db');
 const { otaDesiredSchema, otaReportedSchema } = require('../schemas');
 const auditoriaService = require('./auditoria.service');
+const { hashFactorySecret, hashesEqual } = require('./enrolamiento.service');
 
 const MIN_FIRMWARE_VERSION = process.env.OTA_MIN_FIRMWARE_VERSION || '1.2.0';
 const NO_RESPONSE_TIMEOUT = Number(process.env.OTA_NO_RESPONSE_TIMEOUT_SECONDS || 300);
+const FIRMWARE_REPOSITORY_ROOT = path.resolve(__dirname, '../../..');
+const DUMMY_SECRET_HASH = '0'.repeat(64);
+const AUTH_FAILURE_MIN_DELAY_MS = 50;
+const DOWNLOAD_TOKEN_TTL_MS = 10 * 60 * 1000;
+
+class FirmwareFileError extends Error {
+  constructor(code) {
+    super('No se pudo acceder al firmware');
+    this.name = 'FirmwareFileError';
+    this.code = code;
+  }
+}
 
 function semverParts(version) {
   const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(version || ''));
@@ -49,6 +65,287 @@ function deriveOtaState({ ota, firmwareVersion, now = new Date() }) {
     if (elapsedSeconds >= Math.max(30, timeoutSeconds)) return 'sin_respuesta';
   }
   return 'pendiente';
+}
+
+function isSemver(version) {
+  return /^\d+\.\d+\.\d+$/.test(String(version || ''));
+}
+
+function delayAuthenticationFailure(startedAt) {
+  const remaining = AUTH_FAILURE_MIN_DELAY_MS - (Date.now() - startedAt);
+  if (remaining <= 0) return Promise.resolve();
+  return new Promise((resolve) => setTimeout(resolve, remaining));
+}
+
+async function verificarIdentidadDispositivo({ deviceId, deviceSecret }) {
+  const startedAt = Date.now();
+  const normalizedDeviceId = typeof deviceId === 'string' ? deviceId : '';
+  const normalizedSecret = typeof deviceSecret === 'string' ? deviceSecret : '';
+  const secretHash = hashFactorySecret(normalizedSecret);
+  const result = await pool.query(
+    `SELECT f.device_id, f.factory_secret_hash, f.enrolled_at,
+            d.cliente_id, d.reclamado_en, d.activo
+     FROM dispositivos_fabrica f
+     LEFT JOIN dispositivos d ON d.codigo = f.device_id
+     WHERE f.device_id = $1`,
+    [normalizedDeviceId],
+  );
+  const row = result.rows[0] || null;
+  const matches = hashesEqual(row?.factory_secret_hash || DUMMY_SECRET_HASH, secretHash);
+  const valid = Boolean(
+    row
+    && row.activo === true
+    && row.cliente_id !== null
+    && row.reclamado_en
+    && row.enrolled_at !== null
+    && matches,
+  );
+  if (!valid) {
+    await delayAuthenticationFailure(startedAt);
+    return null;
+  }
+  return { deviceId: row.device_id, clienteId: row.cliente_id };
+}
+
+async function reclamarTokenDescarga({
+  identity,
+  firmware,
+  firmwareValido = true,
+  ip,
+  limiter,
+  now = new Date(),
+  randomBytes = crypto.randomBytes,
+}) {
+  if (!firmwareValido || !isSemver(firmware)) {
+    return { ok: false, status: 403 };
+  }
+
+  const client = await pool.connect();
+  let transactionOpen = false;
+  let reservation = null;
+  try {
+    await client.query('BEGIN');
+    transactionOpen = true;
+    const deviceResult = await client.query(
+      `SELECT d.codigo, d.cliente_id, d.activo, d.firmware_version,
+              d.reclamado_en, f.enrolled_at
+       FROM dispositivos d
+       JOIN dispositivos_fabrica f ON f.device_id = d.codigo
+       WHERE d.codigo = $1
+       FOR UPDATE OF d, f`,
+      [identity.deviceId],
+    );
+    if (deviceResult.rowCount !== 1
+        || !deviceResult.rows[0].activo
+        || deviceResult.rows[0].cliente_id !== identity.clienteId
+        || deviceResult.rows[0].cliente_id === null
+        || !deviceResult.rows[0].reclamado_en
+        || deviceResult.rows[0].enrolled_at === null) {
+      await client.query('ROLLBACK');
+      transactionOpen = false;
+      return { ok: false, status: 403 };
+    }
+
+    const otaResult = await client.query(
+      `SELECT o.*, fr.version AS desired_firmware
+       FROM device_ota o
+       LEFT JOIN firmware_release fr ON fr.id = o.desired_release_id
+       WHERE o.dispositivo_codigo = $1
+       FOR UPDATE OF o`,
+      [identity.deviceId],
+    );
+    if (otaResult.rowCount !== 1) {
+      await client.query('ROLLBACK');
+      transactionOpen = false;
+      return { ok: false, status: 403 };
+    }
+    const device = deviceResult.rows[0];
+    const ota = otaResult.rows[0];
+    const state = deriveOtaState({
+      ota,
+      firmwareVersion: device.firmware_version,
+      now,
+    });
+    if (ota.desired_release_id === null
+        || ota.desired_firmware !== firmware
+        || !['pendiente', 'descargando'].includes(state)) {
+      await client.query('ROLLBACK');
+      transactionOpen = false;
+      return { ok: false, status: 403 };
+    }
+
+    reservation = limiter.reserveValidClaim(ip, identity.deviceId, now.getTime());
+    if (!reservation.allowed) {
+      await client.query('ROLLBACK');
+      transactionOpen = false;
+      return { ok: false, status: 429, retryAfter: reservation.retryAfter };
+    }
+
+    const token = randomBytes(32).toString('hex');
+    const tokenHash = crypto.createHash('sha256').update(token, 'utf8').digest('hex');
+    const expiresAt = new Date(now.getTime() + DOWNLOAD_TOKEN_TTL_MS);
+    const updated = await client.query(
+      `UPDATE device_ota
+       SET download_token_hash = $2,
+           download_token_expires_at = $3,
+           download_token_used_at = NULL
+       WHERE dispositivo_codigo = $1`,
+      [identity.deviceId, tokenHash, expiresAt],
+    );
+    if (updated.rowCount !== 1) throw new Error('No se pudo guardar el ticket OTA');
+    await client.query('COMMIT');
+    transactionOpen = false;
+    reservation = null;
+    return { ok: true, token, expiresAt: expiresAt.toISOString() };
+  } catch (error) {
+    if (reservation?.release) reservation.release();
+    if (transactionOpen) await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+function isPathWithin(root, candidate) {
+  const relative = path.relative(root, candidate);
+  return relative !== ''
+    && relative !== '..'
+    && !relative.startsWith(`..${path.sep}`)
+    && !path.isAbsolute(relative);
+}
+
+async function openFirmwareFile(filePath, sizeBytes, firmwareDir) {
+  const root = path.resolve(FIRMWARE_REPOSITORY_ROOT, firmwareDir || 'firmware');
+  let handle = null;
+  try {
+    const rootRealPath = await fs.realpath(root);
+    const resolvedPath = path.resolve(root, filePath);
+    if (!isPathWithin(root, resolvedPath)) throw new FirmwareFileError('path');
+    const realPath = await fs.realpath(resolvedPath);
+    if (!isPathWithin(rootRealPath, realPath)) throw new FirmwareFileError('path');
+    handle = await fs.open(realPath, 'r');
+    const stats = await handle.stat();
+    if (!stats.isFile() || stats.size !== sizeBytes) {
+      throw new FirmwareFileError('size');
+    }
+    return handle;
+  } catch (error) {
+    if (handle) {
+      try {
+        await handle.close();
+      } catch (closeError) {
+        throw new AggregateError([error, closeError], 'No se pudo cerrar el archivo de firmware');
+      }
+    }
+    if (error instanceof FirmwareFileError) throw error;
+    throw new FirmwareFileError(error.code || 'unavailable');
+  }
+}
+
+async function prepararDescarga({
+  token,
+  firmware,
+  firmwareValido = true,
+  firmwareDir = process.env.FIRMWARE_DIR || 'firmware',
+  now = new Date(),
+}) {
+  const normalizedToken = typeof token === 'string' ? token : '';
+  const tokenValido = /^[0-9a-f]{64}$/.test(normalizedToken);
+  const tokenHash = crypto.createHash('sha256').update(normalizedToken, 'utf8').digest('hex');
+  const client = await pool.connect();
+  let transactionOpen = false;
+  let fileHandle = null;
+  try {
+    await client.query('BEGIN');
+    transactionOpen = true;
+    const result = await client.query(
+      `SELECT o.*, d.activo, d.firmware_version, fr.version AS desired_firmware,
+              fr.sha256, fr.size_bytes, fr.file_path
+       FROM device_ota o
+       JOIN dispositivos d ON d.codigo = o.dispositivo_codigo
+       LEFT JOIN firmware_release fr ON fr.id = o.desired_release_id
+       WHERE o.download_token_hash = $1
+       FOR UPDATE OF o`,
+      [tokenHash],
+    );
+    const ota = result.rows[0] || null;
+    const matches = hashesEqual(ota?.download_token_hash || DUMMY_SECRET_HASH, tokenHash);
+    if (!tokenValido
+        || !ota
+        || !matches
+        || ota.download_token_used_at !== null
+        || !ota.download_token_expires_at
+        || new Date(ota.download_token_expires_at).getTime() <= now.getTime()) {
+      await client.query('ROLLBACK');
+      transactionOpen = false;
+      return { ok: false, status: 401 };
+    }
+
+    const state = deriveOtaState({
+      ota,
+      firmwareVersion: ota.firmware_version,
+      now,
+    });
+    if (!firmwareValido
+        || !isSemver(firmware)
+        || !ota.activo
+        || ota.desired_release_id === null
+        || ota.desired_firmware !== firmware
+        || !['pendiente', 'descargando'].includes(state)) {
+      await client.query('ROLLBACK');
+      transactionOpen = false;
+      return { ok: false, status: 403 };
+    }
+
+    try {
+      fileHandle = await openFirmwareFile(
+        ota.file_path,
+        Number(ota.size_bytes),
+        firmwareDir,
+      );
+    } catch (error) {
+      await client.query('ROLLBACK');
+      transactionOpen = false;
+      if (error instanceof FirmwareFileError) {
+        return { ok: false, status: 500, reason: error.code };
+      }
+      throw error;
+    }
+
+    const usedAt = now;
+    const updated = await client.query(
+      `UPDATE device_ota
+       SET download_token_used_at = $2
+       WHERE dispositivo_codigo = $1
+         AND download_token_hash = $3
+         AND download_token_used_at IS NULL
+         AND download_token_expires_at > $2`,
+      [ota.dispositivo_codigo, usedAt, tokenHash],
+    );
+    if (updated.rowCount !== 1) {
+      await client.query('ROLLBACK');
+      transactionOpen = false;
+      await fileHandle.close();
+      fileHandle = null;
+      return { ok: false, status: 401 };
+    }
+    await client.query('COMMIT');
+    transactionOpen = false;
+    const resultData = {
+      ok: true,
+      fileHandle,
+      sizeBytes: Number(ota.size_bytes),
+      sha256: ota.sha256,
+    };
+    fileHandle = null;
+    return resultData;
+  } catch (error) {
+    if (transactionOpen) await client.query('ROLLBACK');
+    if (fileHandle) await fileHandle.close();
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 async function solicitarOta({
@@ -477,8 +774,14 @@ async function cancelarOta(params) {
 module.exports = {
   MIN_FIRMWARE_VERSION,
   NO_RESPONSE_TIMEOUT,
+  DOWNLOAD_TOKEN_TTL_MS,
+  FirmwareFileError,
+  isSemver,
   isFirmwareAtLeast,
   deriveOtaState,
+  verificarIdentidadDispositivo,
+  reclamarTokenDescarga,
+  prepararDescarga,
   solicitarOta,
   procesarReporte,
   obtener,

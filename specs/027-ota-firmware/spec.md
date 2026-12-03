@@ -146,3 +146,26 @@ rotarla o revocarla sin cambiar el secreto de fábrica y usarla solo para el cla
 - D-C: `OTA_MIN_FIRMWARE_VERSION = "1.2.0"`. Es la primera versión que incluye el
   receptor OTA. Un equipo en 1.1.0 queda fuera de OTA y recibe por USB antes de
   poder ser actualizado remotamente.
+
+Decisiones de implementación T025:
+- El claim se permite solo en estado derivado `pendiente` o `descargando`.
+  `sin_respuesta`, `aplicada`, `fallida` y `sin_ota` devuelven 403 tras autenticar.
+  La recuperación de `sin_respuesta` depende de un reporte MQTT vigente que
+  actualice `reported_at` y devuelva el estado a `pendiente` o `descargando`.
+- Un dispositivo con `enrolled_at` nulo no terminó el enrolamiento y no puede
+  reclamar OTA; falla con el mismo 401 genérico. El secreto de fábrica se valida
+  en cada claim usando SHA-256 y comparación en tiempo constante; nunca se vuelve
+  a ejecutar el enrolamiento.
+- Límite de claim en memoria: ventana deslizante de 15 minutos; fallos 10/IP y
+  5/IP+deviceId; claims válidos 30/IP y 6/IP+deviceId. Los contadores son
+  independientes y no existe contador solo por deviceId. El backoff por clave
+  ante fallos es 1, 5, 15 y 60 minutos como máximo; el nivel se reinicia tras
+  24 horas sin bloqueos. Los intentos bloqueados no cuentan ni extienden el
+  bloqueo; el 429 es genérico e incluye `Retry-After`.
+- Limitación aceptada: los contadores viven en memoria, se pierden al reiniciar
+  y no se comparten entre instancias del backend.
+- Una descarga posterior a cancelación con el ticket previo devuelve 401: la
+  cancelación borra el hash, por lo que no se puede validar el token antes de
+  evaluar el estado OTA. El contrato de token inválido/ausente (401) y el orden
+  de validación tienen precedencia sobre un 403 de OTA cancelada. Una descarga
+  que ya empezó no se interrumpe por una cancelación concurrente.

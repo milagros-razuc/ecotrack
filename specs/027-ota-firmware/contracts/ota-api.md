@@ -37,12 +37,16 @@ Headers: `X-Device-Id`, `X-Device-Secret`.
   `dispositivos_fabrica.factory_secret_hash` usando comparación en tiempo constante.
 - La comparación reutiliza el patrón de `enrolamiento.service.js`; `enrolled_at`
   solo evita el re-enrolamiento y no invalida el secreto de fábrica.
+- Si `enrolled_at` es nulo, el dispositivo aún no terminó su enrolamiento y la
+  autenticación falla con el mismo `401` genérico.
 - Ante secreto incorrecto, dispositivo inexistente, no reclamado, inactivo o
   cualquier otro fallo de autenticación se devuelve el mismo `401` genérico.
 - Los intentos se cuentan con ventanas deslizantes por IP y por el par IP +
-  `deviceId`. Se aplica backoff creciente en el par IP + `deviceId`, sin
-  bloqueo duro: el tercero que conoce el ID no puede bloquear al equipo legítimo
-  desde otra IP y no se bloquea globalmente a todos los equipos por una IP.
+  `deviceId`. El backoff creciente se aplica de forma independiente a cada clave
+  que excede su límite, sin bloqueo permanente: el tercero que conoce el ID no
+  puede bloquear al equipo legítimo desde otra IP. El límite por IP es compartido
+  por solicitudes que salen de esa IP; no existe un bloqueo global que afecte a
+  dispositivos desde otras IP.
 - Incluso si el `deviceId` no existe o el dispositivo no está reclamado/activo,
   el backend calcula el SHA-256 recibido y compara siempre con un hash fijo de
   longitud igual mediante comparación en tiempo constante. Las respuestas fallidas
@@ -56,9 +60,27 @@ Headers: `X-Device-Id`, `X-Device-Secret`.
   permite reclamar de nuevo si el equipo se reinicia entre el claim y la descarga;
   el límite de intentos evita abusar de la renovación.
 - Si el dispositivo se autenticó correctamente pero `:firmware` no coincide con la
-  OTA deseada vigente, o no tiene una OTA pendiente, se devuelve `403`, igual que
-  en la descarga. La autenticación fallida devuelve el `401` genérico.
+  OTA deseada vigente, o no tiene una OTA reclamable (`pendiente` o `descargando`),
+  se devuelve `403`, igual que en la descarga. La autenticación fallida devuelve
+  el `401` genérico.
 - El secreto y el token no se incluyen en logs, auditoría ni respuestas posteriores.
+- Límite de intentos en ventanas deslizantes de 15 minutos, sin clave solo por
+  `deviceId`: autenticaciones fallidas, máximo 10 por IP y 5 por IP + `deviceId`;
+  reclamaciones válidas, máximo 30 por IP y 6 por IP + `deviceId`. Los dos tipos
+  de contador son independientes. Una respuesta 403 por estado OTA no incrementa
+  ninguno.
+- Al exceder un límite de fallos, se bloquea esa clave por 1, 5, 15 y luego 60
+  minutos (tope). El nivel vuelve a cero tras 24 horas sin bloqueos. Durante un
+  bloqueo se responde 429 con cuerpo genérico y `Retry-After`, sin contar ni
+  extender el bloqueo. Superar el límite de reclamaciones válidas da 429 hasta
+  que venza una entrada de la ventana, sin backoff.
+- Los contadores son en memoria: se pierden al reiniciar y no se comparten entre
+  procesos/instancias. Se limpian periódicamente con un intervalo no referenciado
+  (`unref`) iniciado solo al arrancar el backend.
+- `sin_respuesta` no permite reclamar: el estado debe ser `pendiente` o
+  `descargando`. El equipo que vuelve tras silencio recibe el retained, publica
+  un reporte MQTT vigente que actualiza `reported_at` y puede volver a reclamar
+  cuando el estado derivado sea `pendiente` o `descargando`.
 
 ## GET /api/firmware/:firmware/download (dispositivo)
 Header: `X-OTA-Token`.
@@ -68,10 +90,19 @@ Header: `X-OTA-Token`.
 - 200 `application/octet-stream`, `Content-Length`, `X-Firmware-Sha256`
 - 401 token ausente, inválido o vencido; se usa el mismo error genérico
 - 403 el dispositivo no tiene ese firmware como OTA pendiente/descargando
-- 404 release inexistente
+- 500 si el archivo falta o la ruta del release sale de `FIRMWARE_DIR`; respuesta
+  genérica sin revelar la ruta
 Orden de validación: comprobar primero el token (fallo `401`) y después que el
 firmware siga pendiente para ese dispositivo (fallo `403`).
 Sin soporte de `Range`. Los secretos no se registran en logs.
+La ruta del release se resuelve desde `FIRMWARE_DIR` y debe permanecer dentro de
+ese directorio. Un token válido se marca usado atómicamente antes de iniciar el
+stream; si el cliente corta la descarga, debe reclamar otro. Solo una descarga
+simultánea puede consumirlo.
+Una cancelación limpia el hash del ticket: una descarga posterior con el token
+previamente emitido devuelve `401` genérico antes de consultar el estado OTA.
+Una descarga que ya pasó la validación y comenzó el stream no se interrumpe por
+una cancelación concurrente.
 
 ## Decisión D-A cerrada
 

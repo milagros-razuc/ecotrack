@@ -172,6 +172,11 @@ async function createRealtimeFixture() {
   const authPath = path.resolve(__dirname, '../middleware/auth.js');
   const dispositivosRoutePath = path.resolve(__dirname, '../routes/dispositivos.js');
   const firmwareRoutePath = path.resolve(__dirname, '../routes/firmware.js');
+  const firmwareDeviceRoutePath = path.resolve(__dirname, '../routes/firmware-device.js');
+  const deviceOtaClaimLimiterPath = path.resolve(
+    __dirname,
+    '../middleware/deviceOtaClaimLimiter.js',
+  );
   for (const modulePath of [
     appPath,
     indexPath,
@@ -184,6 +189,8 @@ async function createRealtimeFixture() {
     authPath,
     dispositivosRoutePath,
     firmwareRoutePath,
+    firmwareDeviceRoutePath,
+    deviceOtaClaimLimiterPath,
   ]) {
     delete require.cache[modulePath];
   }

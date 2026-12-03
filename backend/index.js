@@ -8,6 +8,7 @@ const deviceOtaService = require('./src/services/deviceOta.service');
 const { validarToken } = require('./src/middleware/auth');
 const { createSocketRegistry, setActiveRegistry } = require('./src/realtime/socketRegistry');
 const { obtenerOrigenesPermitidos } = require('./src/config/cors');
+const { startCleanupTimer, stopCleanupTimer } = require('./src/middleware/deviceOtaClaimLimiter');
 
 const PORT = process.env.PORT || 3000;
 
@@ -71,7 +72,11 @@ async function iniciar({ port = PORT, inicializarBase = true, iniciarMqtt = true
     });
   }, 60_000);
   otaTokenExpiryTimer.unref();
-  instancia.server.once('close', () => clearInterval(otaTokenExpiryTimer));
+  startCleanupTimer();
+  instancia.server.once('close', () => {
+    clearInterval(otaTokenExpiryTimer);
+    stopCleanupTimer();
+  });
   return instancia;
 }
 
