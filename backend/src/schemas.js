@@ -137,6 +137,11 @@ const otaDesiredSchema = z.object({
   updatedAt: z.string().datetime().optional(),
 }).strict();
 
+const otaRequestSchema = z.object({
+  firmware: z.string()
+    .regex(/^\d+\.\d+\.\d+$/, 'versión debe usar SemVer MAJOR.MINOR.PATCH'),
+}).strict();
+
 const otaReportedSchema = z.object({
   version: z.number().int().min(1).max(2147483647),
   firmware: z.string()
@@ -224,6 +229,7 @@ module.exports = {
   shadowDesiredIntervalSchema,
   shadowReportedIntervalSchema,
   otaDesiredSchema,
+  otaRequestSchema,
   otaReportedSchema,
   actualizarPerfilSchema,
   crearApiKeySchema,

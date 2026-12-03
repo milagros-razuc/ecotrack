@@ -13,6 +13,10 @@ Body: `{ "firmware": "1.2.0" }`
 - 409 hay una OTA en curso, o el dispositivo ya corre esa versión
 - 422 firmware del dispositivo menor a `OTA_MIN_FIRMWARE_VERSION` o versión
   corriendo desconocida (no se puede confirmar que cumpla el mínimo)
+Una OTA está en curso mientras su estado derivado sea `pendiente`, `descargando`
+o `sin_respuesta`; tras `aplicada` o `fallida` se puede solicitar otra. Una nueva
+solicitud reemplaza el deseado y limpia el reporte y ticket anteriores, pero
+conserva el historial.
 Efecto: incrementa `desired_version`, guarda, audita, publica el retenido.
 
 ## GET /api/dispositivos/:codigo/ota (admin)

@@ -180,12 +180,12 @@ test('solicitud OTA es monotónica, tenant-safe e inactivos son rechazados', asy
         actorId: fixtures.usuarioId,
         clienteId: fixtures.clienteA,
       });
-      assert.deepEqual(first, {
-        ok: true,
-        version: 1,
-        firmware: '1.3.0',
-        estado: 'pendiente',
-      });
+      assert.equal(first.ok, true);
+      assert.equal(first.version, 1);
+      assert.equal(first.firmware, '1.3.0');
+      assert.equal(first.sha256 === 'b'.repeat(64), true);
+      assert.equal(first.size, 1200000);
+      assert.equal(first.estado, 'pendiente');
 
       const inProgress = await loaded.service.solicitarOta({
         codigo: 'OTA-A',
@@ -194,6 +194,44 @@ test('solicitud OTA es monotónica, tenant-safe e inactivos son rechazados', asy
         clienteId: fixtures.clienteA,
       });
       assert.deepEqual(inProgress, { ok: false, reason: 'ota_in_progress' });
+
+      await pool.query(
+        `UPDATE device_ota
+         SET reported_firmware = '1.3.0',
+             reported_result = 'failed',
+             reported_version = 1,
+             reported_reason = 'descarga_fallida',
+             reported_at = NOW(),
+             download_token_hash = $2,
+             download_token_expires_at = NOW(),
+             download_token_used_at = NOW()
+         WHERE dispositivo_codigo = $1`,
+        ['OTA-A', 'c'.repeat(64)],
+      );
+      const retryAfterFailure = await loaded.service.solicitarOta({
+        codigo: 'OTA-A',
+        firmware: '1.3.0',
+        actorId: fixtures.usuarioId,
+        clienteId: fixtures.clienteA,
+      });
+      assert.equal(retryAfterFailure.ok, true);
+      assert.equal(retryAfterFailure.version, 2);
+      const { rows: resetReports } = await pool.query(
+        `SELECT reported_firmware, reported_result, reported_version,
+                reported_reason, reported_at, download_token_hash,
+                download_token_expires_at, download_token_used_at
+         FROM device_ota WHERE dispositivo_codigo = 'OTA-A'`,
+      );
+      assert.deepEqual(resetReports[0], {
+        reported_firmware: null,
+        reported_result: null,
+        reported_version: null,
+        reported_reason: null,
+        reported_at: null,
+        download_token_hash: null,
+        download_token_expires_at: null,
+        download_token_used_at: null,
+      });
 
       const inactive = await loaded.service.solicitarOta({
         codigo: 'OTA-INACTIVE',

@@ -52,18 +52,31 @@ Leyenda: `[P]` paralelizable · `US#` historia · cada tarea de código incluye 
 - [X] T021 [P] Esquemas zod de desired y reported (`schemas.js`)
 - [X] T022 `deviceOta.service.js`: solicitud, estado derivado, reportes idempotentes, ordenamiento por versión
 - [X] T023 `mqtt/client.js`: publicar `ota/desired` solo con metadatos, suscribir `ota/reported`, limpiar retenido en resultado terminal y ejecutar T007
-- [ ] T024 Endpoints de `contracts/ota-api.md` (admin) con alcance por cliente
+- [X] T024 Endpoints de `contracts/ota-api.md` (admin) con alcance por cliente.
+  Los estados terminales permiten crear otra OTA; se bloquea solo en `pendiente`,
+  `descargando` o `sin_respuesta`, usando la función de estado derivado compartida.
 - [ ] T025 Endpoint de reclamación autenticado por `deviceId + deviceSecret`,
   ventanas deslizantes por IP y por el par IP + `deviceId`, backoff sin bloqueo
   duro y error genérico;
   endpoint de descarga con token de un solo
   uso y autorización por OTA pendiente (stream, `Content-Length`, sin secretos en logs)
-- [ ] T026 `scripts/register-firmware.js` (valida magic byte 0xE9 y tamaño ≤ 1966080)
-- [ ] T027 Auditoría de solicitud y resultado
-- [ ] T028 Baja y reasignación: cancelar OTA y limpiar retenido (reusar el flujo de 025)
+- [X] T026 `scripts/register-firmware.js`: validar magic byte 0xE9, tamaño ≤
+  1966080, SHA-256 y versión única; copiar a `FIRMWARE_DIR` fuera del repositorio
+  y registrar release activo.
+- [X] T027 Auditar solicitud, cancelación y resultados terminales sin incluir
+  secretos, tokens ni hashes.
+- [X] T028 Baja: cancelar OTA y limpiar retained antes de desactivar/liberar el
+  dispositivo. Reasignación queda excluida: no existe un flujo alcanzable de
+  reasignación entre clientes; reevaluar si se incorpora uno.
 - [ ] T029 Tests: ordenamiento, duplicados, versión vieja, dispositivo inactivo,
   aislamiento por cliente y códigos 202/400/401/403/404/409/422; estados de
-  cancelación y timeout; orden de validación claim/download.
+  cancelación y timeout; POST tras aplicada con otra versión; POST tras fallida
+  con la misma versión sin arrastrar reporte; POST bloqueado en pendiente,
+  descargando y sin_respuesta; POST tras aplicada de la misma versión; orden de
+  validación claim/download. Quedan pendientes las pruebas de claim/download
+  (T025), del fallo de publicación MQTT después de confirmar el POST y de
+  reasignación: no existe una vía pública alcanzable para reasignar un
+  dispositivo ya asignado.
 
 **CP2**: OTA completa disparada por API.
 

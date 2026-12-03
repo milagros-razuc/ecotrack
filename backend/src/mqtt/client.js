@@ -206,9 +206,21 @@ async function republicarOtaDesiredVigentes(mqttClient) {
   }
 }
 
-async function cancelarOta({ codigo, clienteId, actorId, reason }) {
-  const cancelled = await deviceOtaService.cancelarOta({ codigo, clienteId, actorId, reason });
-  if (!cancelled) return null;
+async function cancelarOta({
+  codigo,
+  clienteId,
+  actorId,
+  actorUsername,
+  actorType,
+  reason,
+  allowedStates,
+}) {
+  const cancellation = { codigo, clienteId, actorId, reason };
+  if (actorUsername !== undefined) cancellation.actorUsername = actorUsername;
+  if (actorType !== undefined) cancellation.actorType = actorType;
+  if (allowedStates !== undefined) cancellation.allowedStates = allowedStates;
+  const cancelled = await deviceOtaService.cancelarOta(cancellation);
+  if (!cancelled || cancelled.cancelled === false) return cancelled;
   await limpiarOtaDesired({ clienteId, dispositivoCodigo: codigo });
   return cancelled;
 }

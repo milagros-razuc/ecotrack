@@ -1,5 +1,6 @@
 const pool = require('../config/db');
 const { otaDesiredSchema, otaReportedSchema } = require('../schemas');
+const auditoriaService = require('./auditoria.service');
 
 const MIN_FIRMWARE_VERSION = process.env.OTA_MIN_FIRMWARE_VERSION || '1.2.0';
 const NO_RESPONSE_TIMEOUT = Number(process.env.OTA_NO_RESPONSE_TIMEOUT_SECONDS || 300);
@@ -23,7 +24,8 @@ function deriveOtaState({ ota, firmwareVersion, now = new Date() }) {
   if (!isFirmwareAtLeast(firmwareVersion, MIN_FIRMWARE_VERSION)) return 'no_soportado';
   if (!ota || ota.desired_release_id === null) return 'sin_ota';
 
-  if (ota.reported_version === ota.desired_version) {
+  const timeoutSeconds = Number(ota.no_response_timeout_seconds) || NO_RESPONSE_TIMEOUT;
+  if (Number(ota.reported_version) === Number(ota.desired_version)) {
     if (ota.reported_result === 'applied'
         && ota.reported_firmware === ota.desired_firmware) {
       return 'aplicada';
@@ -31,10 +33,16 @@ function deriveOtaState({ ota, firmwareVersion, now = new Date() }) {
     if (ota.reported_result === 'rejected' || ota.reported_result === 'failed') {
       return 'fallida';
     }
-    if (ota.reported_result === 'downloading') return 'descargando';
+    if (ota.reported_result === 'downloading') {
+      const reportedAt = ota.reported_at ? new Date(ota.reported_at) : null;
+      if (reportedAt && !Number.isNaN(reportedAt.getTime())
+          && now.getTime() - reportedAt.getTime() >= 2 * timeoutSeconds * 1000) {
+        return 'sin_respuesta';
+      }
+      return 'descargando';
+    }
   }
 
-  const timeoutSeconds = ota.no_response_timeout_seconds || NO_RESPONSE_TIMEOUT;
   const updatedAt = ota.desired_updated_at ? new Date(ota.desired_updated_at) : null;
   if (updatedAt && !Number.isNaN(updatedAt.getTime())) {
     const elapsedSeconds = (now.getTime() - updatedAt.getTime()) / 1000;
@@ -43,7 +51,14 @@ function deriveOtaState({ ota, firmwareVersion, now = new Date() }) {
   return 'pendiente';
 }
 
-async function solicitarOta({ codigo, firmware, actorId, clienteId }) {
+async function solicitarOta({
+  codigo,
+  firmware,
+  actorId,
+  actorUsername = null,
+  clienteId,
+  now = new Date(),
+}) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -86,14 +101,20 @@ async function solicitarOta({ codigo, firmware, actorId, clienteId }) {
     }
 
     const otaResult = await client.query(
-      `SELECT *
-       FROM device_ota
-       WHERE dispositivo_codigo = $1
-       FOR UPDATE`,
+      `SELECT o.*, fr.version AS desired_firmware
+       FROM device_ota o
+       LEFT JOIN firmware_release fr ON fr.id = o.desired_release_id
+       WHERE o.dispositivo_codigo = $1
+       FOR UPDATE OF o`,
       [codigo],
     );
     const ota = otaResult.rows[0] || null;
-    if (ota?.desired_release_id !== null && ota?.desired_release_id !== undefined) {
+    const state = deriveOtaState({
+      ota,
+      firmwareVersion: device.firmware_version,
+      now,
+    });
+    if (['pendiente', 'descargando', 'sin_respuesta'].includes(state)) {
       await client.query('ROLLBACK');
       return { ok: false, reason: 'ota_in_progress' };
     }
@@ -134,9 +155,30 @@ async function solicitarOta({ codigo, firmware, actorId, clienteId }) {
        VALUES ($1, $2, 'usuario', $3, $4, $5, 'requested')`,
       [codigo, clienteId, String(actorId), nextVersion, firmware],
     );
+    await auditoriaService.registrarEnTransaccion(client, {
+      clienteId,
+      usuarioId: actorId,
+      usuarioUsername: actorUsername,
+      actorTipo: 'tenant',
+      accion: 'ota.solicitada',
+      entidad: 'device_ota',
+      entidadId: codigo,
+      detalle: JSON.stringify({
+        dispositivo: codigo,
+        versionDeseada: nextVersion,
+        firmware,
+      }),
+    });
 
     await client.query('COMMIT');
-    return { ok: true, version: nextVersion, firmware, estado: 'pendiente' };
+    return {
+      ok: true,
+      version: nextVersion,
+      firmware,
+      sha256: releaseResult.rows[0].sha256,
+      size: Number(releaseResult.rows[0].size_bytes),
+      estado: 'pendiente',
+    };
   } catch (error) {
     await client.query('ROLLBACK');
     throw error;
@@ -205,6 +247,25 @@ async function procesarReporte({ codigo, clienteId, report }) {
       [codigo, clienteId, String(codigo), parsed.version,
         parsed.firmware, parsed.result, parsed.reason || null],
     );
+    if (['applied', 'rejected', 'failed'].includes(parsed.result)) {
+      await auditoriaService.registrarEnTransaccion(client, {
+        clienteId,
+        usuarioId: null,
+        usuarioUsername: null,
+        actorTipo: 'dispositivo',
+        accion: 'ota.resultado_terminal',
+        entidad: 'device_ota',
+        entidadId: codigo,
+        detalle: JSON.stringify({
+          dispositivo: codigo,
+          versionDeseada: parsed.version,
+          firmware: parsed.firmware,
+          firmwareCorriendo: parsed.running,
+          resultado: parsed.result,
+          motivo: parsed.reason || null,
+        }),
+      });
+    }
 
     await client.query('COMMIT');
     return { result: parsed.result, version: parsed.version, firmware: parsed.firmware };
@@ -261,6 +322,19 @@ async function obtenerPropietario(codigo) {
   return result.rowCount > 0 ? result.rows[0].cliente_id : null;
 }
 
+async function listarReleasesActivos() {
+  const result = await pool.query(
+    `SELECT version, sha256, size_bytes AS "sizeBytes",
+            notes, created_at AS "createdAt"
+     FROM firmware_release
+     WHERE active = true
+     ORDER BY split_part(version, '.', 1)::numeric,
+              split_part(version, '.', 2)::numeric,
+              split_part(version, '.', 3)::numeric`,
+  );
+  return result.rows;
+}
+
 async function listarDesiredVigentes(clienteId) {
   const values = [];
   let clienteFilter = '';
@@ -304,51 +378,94 @@ async function expirarTokens(now = new Date()) {
   return result.rowCount;
 }
 
-async function cancelarOta({ codigo, clienteId, actorId = null, reason = 'cancelled' }) {
+async function cancelarOtaEnTransaccion({
+  client,
+  codigo,
+  clienteId,
+  actorId = null,
+  actorUsername = null,
+  actorType = actorId === null ? 'sistema' : 'usuario',
+  reason = 'cancelled',
+  allowedStates,
+}) {
+  const result = await client.query(
+    `SELECT d.cliente_id, d.firmware_version, o.*,
+            fr.version AS desired_firmware
+     FROM dispositivos d
+     JOIN device_ota o ON o.dispositivo_codigo = d.codigo
+     LEFT JOIN firmware_release fr ON fr.id = o.desired_release_id
+     WHERE d.codigo = $1 AND d.cliente_id = $2
+     FOR UPDATE OF d, o`,
+    [codigo, clienteId],
+  );
+  if (result.rowCount === 0 || result.rows[0].desired_release_id === null) return null;
+
+  const ota = result.rows[0];
+  if (allowedStates) {
+    const state = deriveOtaState({
+      ota,
+      firmwareVersion: ota.firmware_version,
+    });
+    if (!allowedStates.includes(state)) {
+      return { cancelled: false, state };
+    }
+  }
+  await client.query(
+    `UPDATE device_ota
+     SET desired_release_id = NULL,
+         download_token_hash = NULL,
+         download_token_expires_at = NULL,
+         download_token_used_at = NULL
+     WHERE dispositivo_codigo = $1`,
+    [codigo],
+  );
+  await client.query(
+    `INSERT INTO device_ota_history
+       (dispositivo_codigo, cliente_id, actor_type, actor_id,
+        desired_version, firmware, result, reason)
+     VALUES ($1, $2, $3, $4, $5, $6, 'cancelled', $7)`,
+    [codigo, clienteId, actorType, actorId === null ? null : String(actorId),
+      ota.desired_version, ota.desired_firmware, reason],
+  );
+  await auditoriaService.registrarEnTransaccion(client, {
+    clienteId,
+    usuarioId: actorId,
+    usuarioUsername: actorUsername,
+    actorTipo: actorType === 'usuario' ? 'tenant' : actorType,
+    accion: 'ota.cancelada',
+    entidad: 'device_ota',
+    entidadId: codigo,
+    detalle: JSON.stringify({
+      dispositivo: codigo,
+      versionDeseada: Number(ota.desired_version),
+      firmware: ota.desired_firmware,
+      motivo: reason,
+    }),
+  });
+  return {
+    codigo,
+    clienteId: ota.cliente_id,
+    version: Number(ota.desired_version),
+    firmware: ota.desired_firmware,
+    cancelled: true,
+  };
+}
+
+async function cancelarOta(params) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const result = await client.query(
-      `SELECT d.cliente_id, o.desired_release_id, o.desired_version,
-              fr.version AS firmware
-       FROM dispositivos d
-       JOIN device_ota o ON o.dispositivo_codigo = d.codigo
-       LEFT JOIN firmware_release fr ON fr.id = o.desired_release_id
-       WHERE d.codigo = $1 AND d.cliente_id = $2
-       FOR UPDATE OF d, o`,
-      [codigo, clienteId],
-    );
-    if (result.rowCount === 0 || result.rows[0].desired_release_id === null) {
+    const cancelled = await cancelarOtaEnTransaccion({ ...params, client });
+    if (!cancelled) {
       await client.query('ROLLBACK');
       return null;
     }
-
-    const ota = result.rows[0];
-    await client.query(
-      `UPDATE device_ota
-       SET desired_release_id = NULL,
-           download_token_hash = NULL,
-           download_token_expires_at = NULL,
-           download_token_used_at = NULL
-       WHERE dispositivo_codigo = $1`,
-      [codigo],
-    );
-    await client.query(
-      `INSERT INTO device_ota_history
-         (dispositivo_codigo, cliente_id, actor_type, actor_id,
-          desired_version, firmware, result, reason)
-       VALUES ($1, $2, 'sistema', $3, $4, $5, 'cancelled', $6)`,
-      [codigo, clienteId, actorId === null ? null : String(actorId),
-        ota.desired_version, ota.firmware, reason],
-    );
+    if (cancelled.cancelled === false) {
+      await client.query('ROLLBACK');
+      return cancelled;
+    }
     await client.query('COMMIT');
-    return {
-      codigo,
-      clienteId: ota.cliente_id,
-      version: Number(ota.desired_version),
-      firmware: ota.firmware,
-      cancelled: true,
-    };
+    return cancelled;
   } catch (error) {
     await client.query('ROLLBACK');
     throw error;
@@ -366,7 +483,9 @@ module.exports = {
   procesarReporte,
   obtener,
   obtenerPropietario,
+  listarReleasesActivos,
   listarDesiredVigentes,
   expirarTokens,
+  cancelarOtaEnTransaccion,
   cancelarOta,
 };

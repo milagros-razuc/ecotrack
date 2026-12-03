@@ -14,6 +14,7 @@ const auditoriaRouter = require('./routes/auditoria');
 const apiKeysRouter = require('./routes/apiKeys.routes');
 const plataformaRouter = require('./routes/plataforma');
 const publicRouter = require('./routes/public.routes');
+const firmwareRouter = require('./routes/firmware');
 const errorHandler = require('./middleware/errorHandler');
 const verificarToken = require('./middleware/auth');
 const verificarRol = require('./middleware/rol');
@@ -49,6 +50,7 @@ app.use('/api/dispositivos/enrolar', createEnrollmentRouter());
 // Pública: no requiere token. /me y /change-password validan la sesión
 app.use('/api/auth', authRouter);
 app.use('/api/plataforma', verificarToken, requirePlatformAdmin, plataformaRouter);
+app.use('/api/firmware', verificarToken, extraerCliente, firmwareRouter);
 
 // Protegidas: requieren estar logueado Y tener clienteId en el token
 app.get('/api/dispositivos/:codigo/shadow', verificarToken, async (req, res, next) => {

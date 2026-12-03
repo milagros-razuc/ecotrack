@@ -4,8 +4,12 @@ const test = require('node:test');
 const path = require('node:path');
 
 const dbPath = path.resolve(__dirname, '../config/db.js');
+const mqttPath = path.resolve(__dirname, '../mqtt/client.js');
 const queries = [];
 const releasedClients = [];
+const eventSequence = [];
+const mqttCalls = [];
+let otaForDeviceA = false;
 const devices = new Map([
   ['DEV-A', {
     codigo: 'DEV-A',
@@ -21,6 +25,13 @@ const devices = new Map([
 
 function record(sql, params) {
   queries.push({ sql, params });
+  if (sql.includes('JOIN device_ota')) eventSequence.push('select-ota');
+  if (sql.includes('UPDATE device_ota')) eventSequence.push('cancel-ota');
+  if (sql.includes('INSERT INTO device_ota_history')) eventSequence.push('ota-history');
+  if (sql.includes('INSERT INTO auditoria')) eventSequence.push('audit');
+  if (sql.includes('UPDATE dispositivos') && sql.includes('SET cliente_id = NULL')) {
+    eventSequence.push('deactivate');
+  }
 }
 
 function makeClient() {
@@ -29,6 +40,33 @@ function makeClient() {
       record(sql, params);
       if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') {
         return { rows: [], rowCount: 0 };
+      }
+      if (sql.includes('SELECT cliente_id') && sql.includes('FROM dispositivos')
+          && sql.includes('FOR UPDATE')) {
+        const [codigo, clienteId] = params;
+        const device = devices.get(codigo);
+        if (!device || device.cliente_id !== clienteId) return { rows: [], rowCount: 0 };
+        return { rows: [{ cliente_id: device.cliente_id, firmware_version: '1.2.0' }], rowCount: 1 };
+      }
+      if (sql.includes('JOIN device_ota')) {
+        if (!otaForDeviceA || params[0] !== 'DEV-A' || params[1] !== 10) {
+          return { rows: [], rowCount: 0 };
+        }
+        return {
+          rows: [{
+            cliente_id: 10,
+            firmware_version: '1.2.0',
+            desired_release_id: 7,
+            desired_version: '3',
+            desired_firmware: '1.3.0',
+            no_response_timeout_seconds: 300,
+          }],
+          rowCount: 1,
+        };
+      }
+      if (sql.includes('UPDATE device_ota')) {
+        otaForDeviceA = false;
+        return { rows: [], rowCount: 1 };
       }
       if (sql.includes('INSERT INTO dispositivos') && sql.includes('ON CONFLICT (codigo) DO UPDATE')) {
         const [codigo, nombre, ubicacion, clienteId, tokenHash] = params;
@@ -112,6 +150,9 @@ const dispositivosService = require('../services/dispositivos.service');
 function reset() {
   queries.length = 0;
   releasedClients.length = 0;
+  eventSequence.length = 0;
+  mqttCalls.length = 0;
+  otaForDeviceA = false;
   devices.set('DEV-A', {
     codigo: 'DEV-A',
     cliente_id: null,
@@ -213,11 +254,59 @@ test('CP-RF12 baja lógica libera dueño, desactiva y elimina datos configurable
   assert.equal(releasedClients.length, 1);
 });
 
+test('CP-RF12 baja cancela OTA y limpia retained con el cliente anterior antes de desactivar', async () => {
+  reset();
+  devices.set('DEV-A', {
+    codigo: 'DEV-A',
+    cliente_id: 10,
+    activo: true,
+    nombre: 'Invernadero A',
+    ubicacion: 'Patio',
+    token_reclamo_hash: 'hash',
+  });
+  otaForDeviceA = true;
+  const originalMqttModule = require.cache[mqttPath];
+  require.cache[mqttPath] = {
+    id: mqttPath,
+    filename: mqttPath,
+    loaded: true,
+    exports: {
+      async limpiarOtaDesired(target) {
+        eventSequence.push('clear-ota');
+        mqttCalls.push(target);
+      },
+      async limpiarDesired() {
+        eventSequence.push('clear-shadow');
+      },
+    },
+  };
+
+  try {
+    const result = await dispositivosService.eliminar('DEV-A', 10, {
+      usuarioId: 55,
+      usuarioUsername: 'admin-a',
+      actorTipo: 'tenant',
+    });
+
+    assert.deepEqual(result, { codigo: 'DEV-A' });
+    assert.deepEqual(mqttCalls, [{ clienteId: 10, dispositivoCodigo: 'DEV-A' }]);
+    assert.ok(eventSequence.indexOf('cancel-ota') < eventSequence.indexOf('clear-ota'));
+    assert.ok(eventSequence.indexOf('clear-ota') < eventSequence.indexOf('deactivate'));
+    assert.equal(devices.get('DEV-A').cliente_id, null);
+    assert.equal(devices.get('DEV-A').activo, false);
+  } finally {
+    if (originalMqttModule) require.cache[mqttPath] = originalMqttModule;
+    else delete require.cache[mqttPath];
+  }
+});
+
 test('CP-RF12 baja lógica rechaza un dispositivo de otro cliente', async () => {
   reset();
   const result = await dispositivosService.eliminar('DEV-B', 10);
   assert.equal(result, null);
-  assert.match(queries.find(({ sql }) => sql.includes('UPDATE dispositivos')).sql, /cliente_id = \$2/);
+  const ownerQuery = queries.find(({ sql }) => sql.includes('FOR UPDATE'));
+  assert.ok(ownerQuery);
+  assert.match(ownerQuery.sql, /cliente_id = \$2/);
   assert.equal(queries.some(({ sql }) => sql === 'ROLLBACK'), true);
 });
 
