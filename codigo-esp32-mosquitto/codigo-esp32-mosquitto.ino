@@ -33,7 +33,7 @@ constexpr unsigned long kHeapLogIntervalMs = 30000;
 constexpr time_t kValidEpoch = 1700000000;
 constexpr size_t kReadingBufferCapacity = 360;
 constexpr size_t kForwardBatchSize = 1;
-constexpr char kFirmwareVersion[] = "1.1.0";
+constexpr char kFirmwareVersion[] = "1.2.0";
 
 enum class Mode { provisioning, connectingWifi, verifyingMqtt, readyDisplay, running };
 
