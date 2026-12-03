@@ -395,9 +395,9 @@ test('expirarTokens limpia solo tickets vencidos y conserva la OTA vigente', asy
       const now = new Date('2026-12-01T15:00:00.000Z');
       await pool.query(
         `UPDATE device_ota
-         SET download_token_hash = $2,
-             download_token_expires_at = $3,
-             download_token_used_at = $4
+         SET download_token_hash = $1,
+             download_token_expires_at = $2,
+             download_token_used_at = $3
          WHERE dispositivo_codigo = 'OTA-A'`,
         ['a'.repeat(64), new Date(now.getTime() - 1), new Date(now.getTime() - 2)],
       );
@@ -438,7 +438,7 @@ test('cancelarOta limpia desired y ticket y registra cancelación en una transac
       });
       await pool.query(
         `UPDATE device_ota
-         SET download_token_hash = $2,
+         SET download_token_hash = $1,
              download_token_expires_at = NOW() + INTERVAL '1 hour'
          WHERE dispositivo_codigo = 'OTA-A'`,
         ['b'.repeat(64)],

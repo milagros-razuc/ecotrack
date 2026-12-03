@@ -2,6 +2,24 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const test = require('node:test');
 
+const mqttEnvKeys = ['MQTT_CA_PATH', 'MQTT_HOST', 'MQTT_PORT', 'MQTT_USER', 'MQTT_PASS'];
+const originalMqttEnv = new Map(mqttEnvKeys.map((key) => [key, process.env[key]]));
+
+test.beforeEach(() => {
+  process.env.MQTT_CA_PATH = path.resolve(__dirname, '../../package.json');
+  process.env.MQTT_HOST = 'fake-host';
+  process.env.MQTT_PORT = '8883';
+  delete process.env.MQTT_USER;
+  delete process.env.MQTT_PASS;
+});
+
+test.afterEach(() => {
+  for (const [key, value] of originalMqttEnv) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+});
+
 const servicePaths = {
   dispositivos: path.resolve(__dirname, '../services/dispositivos.service.js'),
   lecturas: path.resolve(__dirname, '../services/lecturas.service.js'),
@@ -60,7 +78,7 @@ function installDouble(modulePath, exports) {
 
 installDouble(servicePaths.dispositivos, {
   async obtenerContextoLectura() {
-    return { activo, cliente_id: ownerId };
+    return { activo: active, cliente_id: ownerId };
   },
   async estaActivo() {
     return active;

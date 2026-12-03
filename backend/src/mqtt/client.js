@@ -191,7 +191,15 @@ async function republicarOtaDesiredVigentes(mqttClient) {
   }
   for (const ota of vigentes) {
     try {
-      await publicarOtaDesired(mqttClient, ota);
+      await publicarOtaDesired(mqttClient, {
+        clienteId: ota.clienteId,
+        dispositivoCodigo: ota.codigo,
+        version: ota.version,
+        firmware: ota.firmware,
+        sha256: ota.sha256,
+        size: ota.size,
+        updatedAt: ota.updatedAt,
+      });
     } catch (error) {
       console.error(`No se pudo republicar el desired OTA device=${ota.codigo} cliente=${ota.clienteId}: ${error.message}`);
     }
