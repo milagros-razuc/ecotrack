@@ -95,12 +95,12 @@ limpia el retenido, igual que el shadow del intervalo.
 1. OTA completa desde 1.2.0 hasta un release posterior en un equipo real, en local.
    Los equipos en 1.1.0 no tienen receptor OTA y deben recibir su primera actualización
    por USB.
-2. Las 5 pruebas de falla del quickstart pasan (F1 a F5).
+2. Las 6 pruebas de falla del quickstart pasan (F1 a F6).
 3. Misma prueba en el perfil de producción compilado antes del deploy.
 
 ## Decisiones cerradas
 
-- D-A: el backend genera al crear la OTA un token aleatorio de al menos 32 bytes
+- D-A: el backend genera, en cada reclamación válida, un token aleatorio de al menos 32 bytes
   con `crypto.randomBytes`, guarda solo `SHA-256(token)`, `expires_at` y `used_at`,
   y valida la descarga con comparación en tiempo constante. El token no viaja en el
   desired retenido.
@@ -119,7 +119,7 @@ limpia el retenido, igual que el shadow del intervalo.
      Contras: el backend todavía debe emitir la credencial, el firmware necesita
      guardar o renovar el JWT y la solución añade una dependencia/estado propio.
   Se recomienda (1): reutilizar el secreto de fábrica en cada reclamación OTA,
-  con límites deslizantes independientes por IP y por `deviceId`, backoff creciente
+  con límites deslizantes por IP y por el par IP + `deviceId`, backoff creciente
   sin bloqueo duro y error genérico ante cualquier fallo. Un tercero que conozca
   un `deviceId` no debe bloquear al equipo legítimo: el contador del dispositivo
   puede aplicarse solo al par IP + `deviceId`, mientras el contador de IP también

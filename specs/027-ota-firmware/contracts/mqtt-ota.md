@@ -62,8 +62,18 @@ Device publishes (QoS 1, not retained):
 `result`: `downloading` | `applied` | `rejected` | `failed`.
 `reason` (required unless `downloading`/`applied`):
 `version_invalida`, `firmware_invalido`, `hash_invalido`, `tamano_invalido`,
-`descarga_fallida`, `hash_no_coincide`, `escritura_fallida`,
-`espacio_insuficiente`, `no_arranco_sano` (reported after rollback).
+`claim_fallido`, `descarga_fallida`, `hash_no_coincide`, `escritura_fallida`,
+`memoria_insuficiente`, `espacio_insuficiente`, `no_arranco_sano` (reported
+after rollback).
+
+Use `rejected` for desired-message validation failures:
+`version_invalida`, `firmware_invalido`, `hash_invalido`, `tamano_invalido`.
+Use `failed` for all other reasons, including `claim_fallido` when the claim
+does not return HTTP 200 (network error, 401, or 403). `memoria_insuficiente`
+means free heap would fall below 40 KB during download; `espacio_insuficiente`
+is reserved for insufficient app partition space. The downloaded
+`Content-Length` must equal the desired `size`; otherwise report
+`tamano_invalido`.
 
 ACL: matching device may publish; backend may read. Backend never publishes here.
 

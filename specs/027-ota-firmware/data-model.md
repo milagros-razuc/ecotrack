@@ -44,12 +44,16 @@ Append-only. Mismos campos que `device_shadow_history`, con `firmware`
 ## Derivación de estado (no se persiste)
 
 - `no_soportado`: firmware corriendo menor a `OTA_MIN_FIRMWARE_VERSION`.
-- `sin_ota`: sin deseado pendiente.
+- `sin_ota`: `desired_release_id` nulo, sin deseado pendiente.
 - `pendiente`: deseado sin reporte, antes del timeout.
 - `descargando`: último reporte `downloading` de la versión vigente.
 - `aplicada`: `applied` de la versión vigente y `reported_firmware` = release deseado.
 - `fallida`: `failed` o `rejected` de la versión vigente.
 - `sin_respuesta`: pendiente, dispositivo online y timeout vencido.
+
+Al recibir un resultado terminal solo se limpia el mensaje retenido MQTT;
+`desired_release_id` se conserva para derivar el estado. La OTA deja de estar en
+curso por el resultado terminal.
 
 ## Migración
 

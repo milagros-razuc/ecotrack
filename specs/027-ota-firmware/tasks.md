@@ -8,18 +8,22 @@ Leyenda: `[P]` paralelizable · `US#` historia · cada tarea de código incluye 
 - [ ] T003 Pendiente de hardware/toolchain: verificar `verifyRollbackLater()` y `esp_ota_mark_app_valid_cancel_rollback()` con un build que crashea (F3 manual).
 - [ ] T004 D-A: implementar claim con `deviceId + deviceSecret`, hash SHA-256 y
   comparación en tiempo constante contra `dispositivos_fabrica.factory_secret_hash`;
-  aplicar ventanas deslizantes independientes por IP y `deviceId`, con backoff
+  aplicar ventanas deslizantes por IP y por el par IP + `deviceId`, con backoff
   creciente sin bloqueo duro y el mismo `401` genérico ante todos los fallos,
   sin loguear el secreto.
-- [ ] T005 Al crear la OTA generar `crypto.randomBytes(32)`, guardar solo su hash
-  SHA-256 junto con `expires_at` y `used_at`, entregar el token una sola vez por
-  claim y validar el uso con comparación en tiempo constante. El token no aparece
-  en logs, auditoría ni respuestas.
+- [ ] T005 En la reclamación (T025) generar `crypto.randomBytes(32)`, guardar
+  solo su hash SHA-256 en `download_token_hash` junto con
+  `download_token_expires_at` y limpiar `download_token_used_at`, y entregar el
+  token una sola vez en la respuesta de esa reclamación. Validar el uso con
+  comparación en tiempo constante. El token no aparece en logs, auditoría ni
+  respuestas posteriores. La solicitud de OTA (T022) no genera ni guarda ningún
+  token.
 - [ ] T006 TDD de autenticación y descarga: probar secreto incorrecto, dispositivo
   inexistente, no reclamado o inactivo, límite de intentos, token ya usado,
   token vencido y token inválido o ausente con el mismo error genérico.
-  Probar además que un tercero desde otra IP no bloquea al equipo legítimo:
-  contadores independientes por IP y por `deviceId`, backoff sin bloqueo duro,
+  Probar además que un tercero que conoce el `deviceId` desde otra IP no bloquea
+  al equipo legítimo: contadores por IP y por el par IP + `deviceId`, backoff
+  sin bloqueo duro,
   comparación contra hash fijo para IDs inexistentes y tiempos similares.
   Verificar además que el secreto y el token no aparecen en logs ni respuestas.
 - [X] T007 Job de expiración y cancelación: limpiar solo los campos del ticket
@@ -50,13 +54,16 @@ Leyenda: `[P]` paralelizable · `US#` historia · cada tarea de código incluye 
 - [X] T023 `mqtt/client.js`: publicar `ota/desired` solo con metadatos, suscribir `ota/reported`, limpiar retenido en resultado terminal y ejecutar T007
 - [ ] T024 Endpoints de `contracts/ota-api.md` (admin) con alcance por cliente
 - [ ] T025 Endpoint de reclamación autenticado por `deviceId + deviceSecret`,
-  ventanas deslizantes por IP y `deviceId`, backoff sin bloqueo duro y error genérico;
+  ventanas deslizantes por IP y por el par IP + `deviceId`, backoff sin bloqueo
+  duro y error genérico;
   endpoint de descarga con token de un solo
   uso y autorización por OTA pendiente (stream, `Content-Length`, sin secretos en logs)
 - [ ] T026 `scripts/register-firmware.js` (valida magic byte 0xE9 y tamaño ≤ 1966080)
 - [ ] T027 Auditoría de solicitud y resultado
 - [ ] T028 Baja y reasignación: cancelar OTA y limpiar retenido (reusar el flujo de 025)
-- [ ] T029 Tests: ordenamiento, duplicados, versión vieja, dispositivo inactivo, 401/403/404/409/422
+- [ ] T029 Tests: ordenamiento, duplicados, versión vieja, dispositivo inactivo,
+  aislamiento por cliente y códigos 202/400/401/403/404/409/422; estados de
+  cancelación y timeout; orden de validación claim/download.
 
 **CP2**: OTA completa disparada por API.
 
@@ -65,7 +72,8 @@ Leyenda: `[P]` paralelizable · `US#` historia · cada tarea de código incluye 
 - [ ] T031 `provision-mqtt-dynamic.js` y `verify-mqtt-dynamic-security.js`: ACL por dispositivo en `ota/*` y verificación de aislamiento
 - [ ] T032 Volumen `FIRMWARE_DIR` en compose local y producción; variables en `.env.example`
 - [ ] T033 `deploy-production-vm.sh`: migración 023 y volumen. **Backup de la base antes**
-- [ ] T034 Verificar que Caddy sirve la descarga completa sin cortar por timeout
+- [ ] T034 Verificar que Caddy sirve la descarga completa (1,2 MB) sin cortar por
+  timeout; actualmente no hay timeouts configurados.
 
 **CP3**
 

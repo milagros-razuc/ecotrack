@@ -125,9 +125,9 @@ pero nunca el token. Tras recibir el desired, el firmware llama a un endpoint
 autenticado con `deviceId + deviceSecret` para reclamar el ticket. El secreto se
 valida contra `dispositivos_fabrica.factory_secret_hash` con SHA-256 y
 `timingSafeEqual`, igual que el enrolamiento. El backend genera
-`crypto.randomBytes(32)` al crear la OTA, guarda solo su hash SHA-256, expiración
-y uso, y entrega el ticket cuando corresponde. El token usado en HTTPS se valida
-con comparación en tiempo constante.
+`crypto.randomBytes(32)` en cada reclamación válida, guarda solo su hash SHA-256,
+expiración y uso, y lo entrega en la respuesta de esa reclamación. El token usado
+en HTTPS se valida con comparación en tiempo constante.
 
 Alternativas evaluadas:
 - **(a) Incluir el token en el desired retenido.** Pros: el firmware puede
@@ -145,8 +145,17 @@ Alternativas evaluadas:
 Se recomienda (b). Un reinicio del equipo conserva el desired como trabajo
 pendiente, pero NVS evita repetir una versión ya procesada. Una reconexión del
 backend republica por T007 solo metadatos; el firmware reclama un ticket vigente
-solo si todavía no procesó el job. Expiración o cancelación limpia el desired
+solo si todavía no procesó el job. El vencimiento del ticket lo invalida sin
+cancelar la OTA: el equipo puede reclamar otro. La cancelación limpia el desired
 retenido e invalida el ticket.
+
+## Caddy: descarga y registro
+
+Los tres archivos (`caddy/Caddyfile`, `caddy/Caddyfile.local` y
+`caddy/Caddyfile.production`) no configuran actualmente directivas `log` ni
+timeouts. T034 debe verificar que la descarga completa de 1,2 MB no se corta.
+Si se agrega logging en el futuro, se deben redactar los encabezados
+`X-Device-Secret` y `X-OTA-Token`.
 
 ## Riesgos
 

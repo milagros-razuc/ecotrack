@@ -30,13 +30,14 @@ Admin (UI) ──POST /ota──▶ Backend ──MQTT retained──▶ ESP32
 - `scripts/register-firmware.js`: valida el `.bin`, calcula SHA-256 y tamaño, copia a `FIRMWARE_DIR`, inserta el release.
 - Variables: `FIRMWARE_DIR`, `OTA_MIN_FIRMWARE_VERSION`, `OTA_NO_RESPONSE_TIMEOUT_SECONDS`.
 - OTA_MIN_FIRMWARE_VERSION fija en `1.2.0`.
-- La descarga usa un token de 32 bytes aleatorios mínimo, guardado por hash SHA-256
-  con expiración y uso, y entregado por endpoint de reclamación.
+- La descarga usa un token de 32 bytes aleatorios mínimo, generado en cada
+  reclamación válida, guardado solo por su hash SHA-256 con expiración y uso, y
+  entregado en la respuesta de esa reclamación.
 - La reclamación autentica `deviceId + deviceSecret` contra
   `dispositivos_fabrica.factory_secret_hash` usando SHA-256 y comparación
   `timingSafeEqual`, igual que el patrón ya validado de enrolamiento. No cambia
-  `enrolled_at` ni se emite una credencial nueva. Se aplican contadores deslizantes
-  independientes por IP y por `deviceId`, con backoff creciente sin bloqueo duro.
+  `enrolled_at` ni se emite una credencial nueva. Se aplican ventanas deslizantes
+  por IP y por el par IP + `deviceId`, con backoff creciente sin bloqueo duro.
   Se compara siempre el hash, usando un hash fijo para dispositivos inexistentes,
   y se devuelve el mismo 401 genérico con tiempos similares ante secreto incorrecto,
   dispositivo inexistente, no reclamado, inactivo o cualquier otro fallo.

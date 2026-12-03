@@ -8,16 +8,23 @@ Lista releases activos: `[{ version, sha256, sizeBytes, notes, createdAt }]`.
 ## POST /api/dispositivos/:codigo/ota (admin)
 Body: `{ "firmware": "1.2.0" }`
 - 202 `{ version, firmware, estado: "pendiente" }`
+- 400 cuerpo inválido
 - 404 dispositivo o release inexistente / inactivo
 - 409 hay una OTA en curso, o el dispositivo ya corre esa versión
-- 422 firmware del dispositivo menor a `OTA_MIN_FIRMWARE_VERSION`
+- 422 firmware del dispositivo menor a `OTA_MIN_FIRMWARE_VERSION` o versión
+  corriendo desconocida (no se puede confirmar que cumpla el mínimo)
 Efecto: incrementa `desired_version`, guarda, audita, publica el retenido.
 
 ## GET /api/dispositivos/:codigo/ota (admin)
 `{ estado, firmwareCorriendo, deseado:{firmware,version}, reportado:{result,reason,at} }`
 
 ## DELETE /api/dispositivos/:codigo/ota (admin)
-Cancela una OTA `pendiente` (no si está `descargando`). Limpia el retenido, audita.
+Cancela una OTA `pendiente` o `sin_respuesta`. Una OTA en `descargando` cuyo
+último reporte tiene más de `2 × no_response_timeout_seconds` de antigüedad se
+trata como `sin_respuesta` y también se puede cancelar.
+- 404 si no hay OTA
+- 409 si está `descargando` (con reporte reciente), `aplicada` o `fallida`
+Al cancelar, limpia el retenido y audita.
 
 ## POST /api/firmware/:firmware/claim (dispositivo)
 Headers: `X-Device-Id`, `X-Device-Secret`.
@@ -28,8 +35,8 @@ Headers: `X-Device-Id`, `X-Device-Secret`.
   solo evita el re-enrolamiento y no invalida el secreto de fábrica.
 - Ante secreto incorrecto, dispositivo inexistente, no reclamado, inactivo o
   cualquier otro fallo de autenticación se devuelve el mismo `401` genérico.
-- Los intentos se cuentan con ventanas deslizantes independientes por IP y por
-  `deviceId`. Se aplica backoff creciente en el mismo par IP + `deviceId`, sin
+- Los intentos se cuentan con ventanas deslizantes por IP y por el par IP +
+  `deviceId`. Se aplica backoff creciente en el par IP + `deviceId`, sin
   bloqueo duro: el tercero que conoce el ID no puede bloquear al equipo legítimo
   desde otra IP y no se bloquea globalmente a todos los equipos por una IP.
 - Incluso si el `deviceId` no existe o el dispositivo no está reclamado/activo,
@@ -38,9 +45,16 @@ Headers: `X-Device-Id`, `X-Device-Secret`.
   conservan tiempos similares mediante una demora mínima común y no revelan si el
   dispositivo existe. El backoff acelera la reducción de intentos, no cambia el
   cuerpo del mismo `401` genérico.
-- Si la OTA sigue pendiente y no venció, se devuelve el token aleatorio una sola vez
-  para que el firmware lo use en la descarga.
-  - El secreto y el token no se incluyen en logs, auditoría ni respuestas.
+- La respuesta es `200 { "token": "<64 caracteres hexadecimales>", "expiresAt": "<ISO 8601>" }`.
+  El token solo aparece en esta respuesta y vence 10 minutos después de la reclamación.
+- Cada reclamación válida invalida el ticket anterior y emite uno nuevo mientras la
+  OTA esté pendiente o descargando y ninguna descarga haya llegado a su fin. Esto
+  permite reclamar de nuevo si el equipo se reinicia entre el claim y la descarga;
+  el límite de intentos evita abusar de la renovación.
+- Si el dispositivo se autenticó correctamente pero `:firmware` no coincide con la
+  OTA deseada vigente, o no tiene una OTA pendiente, se devuelve `403`, igual que
+  en la descarga. La autenticación fallida devuelve el `401` genérico.
+- El secreto y el token no se incluyen en logs, auditoría ni respuestas posteriores.
 
 ## GET /api/firmware/:firmware/download (dispositivo)
 Header: `X-OTA-Token`.
@@ -51,13 +65,16 @@ Header: `X-OTA-Token`.
 - 401 token ausente, inválido o vencido; se usa el mismo error genérico
 - 403 el dispositivo no tiene ese firmware como OTA pendiente/descargando
 - 404 release inexistente
+Orden de validación: comprobar primero el token (fallo `401`) y después que el
+firmware siga pendiente para ese dispositivo (fallo `403`).
 Sin soporte de `Range`. Los secretos no se registran en logs.
 
 ## Decisión D-A cerrada
 
-El token se genera al crear la OTA con `crypto.randomBytes`, se conserva solo
-como hash SHA-256 y se entrega fuera de MQTT mediante el claim. No se usa el
-secreto de fábrica para firmar, persistir ni transportar el token. Sí se usa
-una vez, en el claim, para validar la identidad del dispositivo contra
-`dispositivos_fabrica.factory_secret_hash`. El primer uso válido del token marca
-`used_at`; una repetición es rechazada aunque el contenido siga disponible en disco.
+El token se genera con `crypto.randomBytes` en cada reclamación válida, se
+conserva solo como hash SHA-256 y se entrega fuera de MQTT en la respuesta de esa
+reclamación. No se usa el secreto de fábrica para firmar, persistir ni transportar
+el token. Sí se usa una vez por reclamación, para validar la identidad del
+dispositivo contra `dispositivos_fabrica.factory_secret_hash`. El primer uso
+válido del token marca `used_at`; una repetición es rechazada aunque el contenido
+siga disponible en disco.
