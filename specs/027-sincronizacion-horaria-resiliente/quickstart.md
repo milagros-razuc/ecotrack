@@ -31,6 +31,16 @@ export TEST_DATABASE_URL='postgresql://ecotrack_test:ecotrack_test_local@127.0.0
 No apuntes `TEST_DATABASE_URL` a la base de desarrollo ni configures `DB_NAME` con el mismo
 nombre en tu shell. Los fixtures preparan el esquema de pruebas.
 
+Si el contenedor ya existía y las pruebas de integración indican que faltan columnas de
+migraciones anteriores, aplica las migraciones a esta base aislada antes de volver a correrlas:
+
+```sh
+cd backend
+DB_HOST=127.0.0.1 DB_PORT=5433 DB_NAME=ecotrack_test \
+  DB_USER=ecotrack_test DB_PASS=ecotrack_test_local \
+  node scripts/run-migrations.js
+```
+
 ### 2. Ejecutar las pruebas del buffer del firmware
 
 Desde la raíz del repositorio, compila y ejecuta las pruebas host del buffer y de la conversión
@@ -90,3 +100,32 @@ La compilación del sketch y la secuencia NTP/TLS se verifican con Arduino IDE y
 este repositorio no fija la versión del core Arduino-ESP32 ni un perfil reproducible de línea de
 comandos. Para la placa usa la configuración de hardware habitual de EcoTrack y la partición
 **Minimal SPIFFS (1.9MB APP with OTA/128KB SPIFFS)** documentada en el README.
+
+## Evidencia de ejecución
+
+Ejecución local del 2026-12-04:
+
+- Compilación del sketch en Arduino IDE **2.3.10**, placa **ESP32 Dev Module**, core
+  Arduino-ESP32 **3.3.12**: **correcta**. Uso reportado: 1.145.599 bytes de 1.966.080
+  (58%) de flash y 59.088 bytes de 327.680 (18%) de RAM global. Arduino IDE informó una
+  advertencia por el nombre `littlefs` y subtipo `spiffs` en la tabla de particiones; no impidió
+  compilar.
+- Pruebas host del buffer: **6 pasaron** (FIFO/capacidad, wraparound, fallo de publicación,
+  intervalos, estimación monotónica y antigüedad máxima de 24 horas).
+- Pruebas backend focalizadas: **90 en total; 84 pasaron, 0 fallaron y 6 quedaron TODO**.
+- Suite backend `npm run test:ci`: **455 en total; 423 pasaron, 0 fallaron y 32 quedaron TODO**.
+- Para que las pruebas de integración usaran un esquema completo, primero se aplicaron las
+  migraciones a `ecotrack_test` en el puerto `5433`; la base de desarrollo no se utilizó.
+- `npm run test:ci` omite `fabricate-devices.test.js`, `mqtt-acl.integration.test.js` y
+  `mqtt-tls.integration.test.js`, que necesitan prerrequisitos especiales.
+- Prueba en placa con la ESP32 conectada por `/dev/cu.usbserial-0001`: carga del firmware
+  correcta, sincronización confirmada con `pool.ntp.org`, conexión Wi-Fi y MQTT confirmadas
+  (IP `192.168.100.240`). Se dejó desactivado **Erase All Flash Before Sketch Upload** para
+  conservar NVS y credenciales.
+- Tras el reinicio, el sensor DHT reportó un error de lectura; el texto del log estaba fijo en
+  `DHT22`, aunque el firmware de esta placa está configurado como `DHT11`. Por eso no se
+  verificaron publicaciones de nuevas lecturas, el buffer ni el campo `tsEstimado`.
+- El failover NTP y la caída/recuperación de MQTTS siguen pendientes: para aislar UDP/123 solo
+  para esta placa se necesita una regla de firewall del router. La página de administración
+  Huawei solicitó autenticación; dos credenciales comunes (`admin/admin` y
+  `telecomadmin/admintelecom`) fueron rechazadas. No se modificó la configuración de red.

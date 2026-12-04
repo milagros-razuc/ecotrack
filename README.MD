@@ -240,6 +240,7 @@ automatizada. También está pendiente la automatización descrita en la spec
 
 - `DHT sensor library` — Adafruit
 - `Adafruit Unified Sensor` — Adafruit
+- `BH1750` — Christopher Laws
 - `PubSubClient` — Nick O'Leary
 
 ---

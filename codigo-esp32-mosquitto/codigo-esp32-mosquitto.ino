@@ -5,7 +5,7 @@
 #include <WiFiClientSecure.h>
 #include <Wire.h>
 #include <time.h>
-#include <lwip/apps/sntp.h>
+#include <esp_sntp.h>
 
 #include "DeviceConfig.h"
 #include "EnrollmentClient.h"
