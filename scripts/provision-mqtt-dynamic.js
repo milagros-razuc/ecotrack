@@ -5,6 +5,7 @@ const path = require('path');
 const mqtt = require('../backend/node_modules/mqtt');
 const {
   deviceShadowAclDefinitions,
+  deviceOtaAclDefinitions,
   findMissingAclDefinitions,
 } = require('../backend/src/services/dynamicSecurity.service');
 
@@ -179,7 +180,10 @@ async function ensureShadowRole(client, roleName, clientId, deviceId) {
     if (!error.message.includes('rejected')) throw error;
   }
 
-  for (const acl of deviceShadowAclDefinitions(deviceId)) {
+  for (const acl of [
+    ...deviceShadowAclDefinitions(deviceId),
+    ...deviceOtaAclDefinitions(deviceId),
+  ]) {
     await request(client, {
       command: 'addRoleACL',
       rolename: roleName,
@@ -261,32 +265,60 @@ function parseGetRoleAclsResponse(response) {
   throw new Error(`Unrecognized getRole response; command=getRole; keys=${keys || 'none'}`);
 }
 
-async function applyRealRoleShadowAcls(client, roleName, deviceId, options = {}) {
+async function applyRealRoleAclDefinitions(
+  client,
+  roleName,
+  deviceId,
+  requiredAcls,
+  options = {},
+) {
+  const log = options.log || console.log;
+  const requester = options.requester || request;
   let existing;
   try {
-    existing = await getRoleAcls(client, roleName, options.requester);
+    existing = await getRoleAcls(client, roleName, requester);
   } catch (error) {
     if (/Unrecognized getRole response/i.test(error.message)) throw error;
-    console.log(`${roleName}: rol no encontrado, no se crea ni se modifican credenciales`);
+    log(`${roleName}: rol no encontrado, no se crea ni se modifican credenciales`);
     return { roleName, missing: [] };
   }
-  const missing = findMissingAclDefinitions(existing, deviceShadowAclDefinitions(deviceId));
+  const missing = findMissingAclDefinitions(existing, requiredAcls(deviceId));
   if (options.dryRun) {
-    console.log(`${roleName}: ${missing.length === 0 ? 'sin cambios' : `agregaría ${missing.length} ACL`}`);
+    log(`${roleName}: ${missing.length === 0 ? 'sin cambios' : `agregaría ${missing.length} ACL`}`);
     for (const acl of missing) {
-      console.log(`  ${acl.acltype} ${acl.allow ? 'allow' : 'deny'} ${acl.topic} priority=${acl.priority}`);
+      log(`  ${acl.acltype} ${acl.allow ? 'allow' : 'deny'} ${acl.topic} priority=${acl.priority}`);
     }
     return { roleName, missing };
   }
   for (const acl of missing) {
-    await request(client, {
+    await requester(client, {
       command: 'addRoleACL',
       rolename: roleName,
       ...acl,
     });
   }
-  console.log(`${roleName}: ${missing.length === 0 ? 'ya estaba actualizado' : `agregadas ${missing.length} ACL`}`);
+  log(`${roleName}: ${missing.length === 0 ? 'ya estaba actualizado' : `agregadas ${missing.length} ACL`}`);
   return { roleName, missing };
+}
+
+function applyRealRoleShadowAcls(client, roleName, deviceId, options = {}) {
+  return applyRealRoleAclDefinitions(
+    client,
+    roleName,
+    deviceId,
+    deviceShadowAclDefinitions,
+    options,
+  );
+}
+
+function applyRealRoleOtaAcls(client, roleName, deviceId, options = {}) {
+  return applyRealRoleAclDefinitions(
+    client,
+    roleName,
+    deviceId,
+    deviceOtaAclDefinitions,
+    options,
+  );
 }
 
 // Rollback: quitar solo las tres ACL de shadow con removeRoleACL usando el
@@ -323,7 +355,7 @@ async function main() {
       }
       for (const deviceId of devices) {
         validateDeviceId(deviceId);
-        await applyRealRoleShadowAcls(admin, `role-${deviceId}`, deviceId, { dryRun });
+        await applyRealRoleOtaAcls(admin, `role-${deviceId}`, deviceId, { dryRun });
       }
       return;
     }
@@ -356,4 +388,5 @@ module.exports = {
   parseListRolesResponse,
   parseGetRoleAclsResponse,
   applyRealRoleShadowAcls,
+  applyRealRoleOtaAcls,
 };

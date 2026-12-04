@@ -162,7 +162,7 @@ test('fallo de persistencia compensa cliente MQTT y mantiene estado local pendie
   assert.deepEqual(dynamic.calls.map((call) => call.action), ['provision', 'remove']);
 });
 
-test('dynamic-security limita lecturas y shadow al dispositivo sin ACL amplia', async () => {
+test('dynamic-security limita lecturas, shadow y OTA al dispositivo sin ACL amplia', async () => {
   const commands = [];
   const fakeClient = {
     subscribe(_topic, _options, callback) { callback(); },
@@ -187,6 +187,8 @@ test('dynamic-security limita lecturas y shadow al dispositivo sin ACL amplia', 
       { topic: 'ecotrack/DEVICE-A/lecturas', allow: true, priority: undefined },
       { topic: 'ecotrack/+/DEVICE-A/shadow/reported', allow: true, priority: 10 },
       { topic: 'ecotrack/+/DEVICE-A/shadow/desired', allow: false, priority: 20 },
+      { topic: 'ecotrack/+/DEVICE-A/ota/reported', allow: true, priority: 10 },
+      { topic: 'ecotrack/+/DEVICE-A/ota/desired', allow: false, priority: 20 },
     ],
   );
 
@@ -196,9 +198,18 @@ test('dynamic-security limita lecturas y shadow al dispositivo sin ACL amplia', 
     [
       { topic: 'ecotrack/#', allow: false, priority: 0 },
       { topic: 'ecotrack/+/DEVICE-A/shadow/desired', allow: true, priority: 10 },
+      { topic: 'ecotrack/+/DEVICE-A/ota/desired', allow: true, priority: 10 },
     ],
   );
 
+  assert.deepEqual(
+    commands
+      .filter((command) => command.acltype === 'publishClientReceive')
+      .map(({ topic, allow, priority }) => ({ topic, allow, priority })),
+    [
+      { topic: 'ecotrack/+/DEVICE-A/ota/desired', allow: true, priority: 10 },
+    ],
+  );
   assert.equal(
     commands.some((command) => command.topic === 'ecotrack/DEVICE-A/#'),
     false,

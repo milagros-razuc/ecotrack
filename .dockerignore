@@ -5,3 +5,4 @@ Dockerfile*
 *.log
 .env*
 coverage/
+firmware/

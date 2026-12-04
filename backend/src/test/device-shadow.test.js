@@ -721,6 +721,8 @@ test('ACL backend declara read reported y write desired', () => {
   const acl = fs.readFileSync(aclPath, 'utf8');
   assert.match(acl, /topic read ecotrack\/\+\/\+\/shadow\/reported/);
   assert.match(acl, /topic write ecotrack\/\+\/\+\/shadow\/desired/);
+  assert.match(acl, /topic read ecotrack\/\+\/\+\/ota\/reported/);
+  assert.match(acl, /topic write ecotrack\/\+\/\+\/ota\/desired/);
 });
 
 test('backend observa granted denegado y razones del reporte', () => {
@@ -744,7 +746,8 @@ test('provisioning sintético usa cliente en desired/reportado y guarda credenci
   assert.match(scriptSource, /--acl-only/);
   assert.match(scriptSource, /--dry-run/);
   assert.match(scriptSource, /deviceShadowAclDefinitions/);
-  assert.doesNotMatch(scriptSource, /publishClientReceive/);
+  assert.match(scriptSource, /deviceOtaAclDefinitions/);
+  assert.match(scriptSource, /await applyRealRoleOtaAcls/);
   assert.match(scriptSource, /clientId: Number\(clientId\)/);
 });
 

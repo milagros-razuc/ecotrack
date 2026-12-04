@@ -45,3 +45,6 @@ pre-*.dump
 *.nvs.csv
 nvs.bin
 firmware/
+!firmware/
+firmware/*
+!firmware/.gitkeep

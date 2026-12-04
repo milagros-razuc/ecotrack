@@ -6,6 +6,7 @@ const {
   requestCommand,
   RESPONSE_TOPIC,
   deviceShadowAclDefinitions,
+  deviceOtaAclDefinitions,
   findMissingAclDefinitions,
 } = require('../services/dynamicSecurity.service');
 const {
@@ -14,6 +15,7 @@ const {
   parseListRolesResponse,
   parseGetRoleAclsResponse,
   applyRealRoleShadowAcls,
+  applyRealRoleOtaAcls,
 } = require('../../../scripts/provision-mqtt-dynamic');
 
 function createService(request) {
@@ -179,6 +181,60 @@ test('definición compartida asigna shadow propio con prioridad 10 y no cubre ot
   assert.equal(acls.some((acl) => acl.topic === 'ecotrack/#'), false);
 });
 
+test('ACL OTA define permisos exactos de reported, desired, recepción y deny', () => {
+  assert.deepEqual(deviceOtaAclDefinitions('DEVICE-A'), [
+    {
+      acltype: 'publishClientSend',
+      topic: 'ecotrack/+/DEVICE-A/ota/reported',
+      allow: true,
+      priority: 10,
+    },
+    {
+      acltype: 'subscribePattern',
+      topic: 'ecotrack/+/DEVICE-A/ota/desired',
+      allow: true,
+      priority: 10,
+    },
+    {
+      acltype: 'publishClientReceive',
+      topic: 'ecotrack/+/DEVICE-A/ota/desired',
+      allow: true,
+      priority: 10,
+    },
+    {
+      acltype: 'publishClientSend',
+      topic: 'ecotrack/+/DEVICE-A/ota/desired',
+      allow: false,
+      priority: 20,
+    },
+  ]);
+});
+
+test('ACL OTA rechaza deviceId con comodines o separadores', () => {
+  for (const deviceId of ['DEVICE/A', 'DEVICE+', 'DEVICE#', '../DEVICE']) {
+    assert.throws(() => deviceOtaAclDefinitions(deviceId), /invalid device id/);
+  }
+});
+
+test('provisionDevice agrega ACL OTA además de las ACL shadow', async () => {
+  const commands = [];
+  const dynamic = createService(async (_client, command) => {
+    commands.push(command);
+    return {};
+  });
+
+  await dynamic.provisionDevice({
+    deviceId: 'DEVICE-A',
+    password: 'synthetic-password',
+  });
+
+  const actualOtaAcls = commands
+    .filter((command) => command.command === 'addRoleACL'
+      && command.topic.includes('/ota/'))
+    .map(({ command: _command, rolename: _roleName, ...acl }) => acl);
+  assert.deepEqual(actualOtaAcls, deviceOtaAclDefinitions('DEVICE-A'));
+});
+
 test('findMissingAclDefinitions aplica dos veces sin duplicar', () => {
   const required = deviceShadowAclDefinitions('DEVICE-A');
   const first = findMissingAclDefinitions([], required);
@@ -286,6 +342,116 @@ test('applyRealRoleShadowAcls dry-run reporta sin cambios y rechaza respuesta de
     ),
     /Unrecognized getRole response; command=getRole/,
   );
+});
+
+test('--acl-only agrega ACL OTA faltantes, es idempotente y no modifica shadow', async () => {
+  const shadowAcls = deviceShadowAclDefinitions('ET-974XQNAHDYVX');
+  const otaAcls = deviceOtaAclDefinitions('ET-974XQNAHDYVX');
+  const existing = [shadowAcls[0], shadowAcls[2], otaAcls[0]];
+  const existingShadow = existing.filter((acl) => acl.topic.includes('/shadow/'));
+  const addedCommands = [];
+  const logs = [];
+  const previousLog = console.log;
+  console.log = (...values) => logs.push(values.join(' '));
+  const requester = async (_client, command) => {
+    if (command.command === 'getRole') {
+      return { data: { role: { acls: [...existing] } } };
+    }
+    addedCommands.push(command);
+    existing.push({
+      acltype: command.acltype,
+      topic: command.topic,
+      allow: command.allow,
+      priority: command.priority,
+    });
+    return {};
+  };
+  try {
+    const first = await applyRealRoleOtaAcls(
+      {},
+      'role-ET-974XQNAHDYVX',
+      'ET-974XQNAHDYVX',
+      { requester },
+    );
+    const second = await applyRealRoleOtaAcls(
+      {},
+      'role-ET-974XQNAHDYVX',
+      'ET-974XQNAHDYVX',
+      { requester },
+    );
+
+    assert.equal(first.missing.length, 3);
+    assert.equal(second.missing.length, 0);
+    assert.deepEqual(
+      addedCommands.map(({ command: _command, rolename: _roleName, ...acl }) => acl),
+      otaAcls.slice(1),
+    );
+    assert.deepEqual(
+      existing.filter((acl) => acl.topic.includes('/shadow/')),
+      existingShadow,
+    );
+    assert.equal(addedCommands.some((command) =>
+      ['createRole', 'createClient', 'setClientPassword', 'addClientRole']
+        .includes(command.command)), false);
+    assert.equal(logs.join('\n').includes('synthetic-password'), false);
+  } finally {
+    console.log = previousLog;
+  }
+});
+
+test('--acl-only omite roles inexistentes sin crear roles ni credenciales', async () => {
+  const commands = [];
+  const result = await applyRealRoleOtaAcls(
+    {},
+    'role-ET-974XQNAHDYVX',
+    'ET-974XQNAHDYVX',
+    {
+      requester: async (_client, command) => {
+        commands.push(command.command);
+        throw new Error('role does not exist');
+      },
+      log() {},
+    },
+  );
+
+  assert.deepEqual(commands, ['getRole']);
+  assert.deepEqual(result.missing, []);
+});
+
+test('--acl-only no incluye credenciales, secretos ni hashes en comandos o salida', async () => {
+  const output = [];
+  const previousLog = console.log;
+  console.log = (...values) => output.push(values.join(' '));
+  const commands = [];
+  try {
+    await applyRealRoleOtaAcls(
+      {},
+      'role-ET-974XQNAHDYVX',
+      'ET-974XQNAHDYVX',
+      {
+        requester: async (_client, command) => {
+          commands.push(command);
+          if (command.command === 'getRole') {
+            return { data: { role: { acls: [] } } };
+          }
+          return {};
+        },
+      },
+    );
+  } finally {
+    console.log = previousLog;
+  }
+
+  const rendered = JSON.stringify({ output, commands });
+  for (const sensitiveValue of [
+    'synthetic-password',
+    'synthetic-device-secret',
+    'synthetic-sha256-hash',
+  ]) {
+    assert.equal(rendered.includes(sensitiveValue), false);
+  }
+  assert.equal(commands.some((command) =>
+    Object.keys(command).some((key) => /password|secret|hash|token/i.test(key))), false);
 });
 
 test('removeDevice borra el rol si el cliente ya no existe', async () => {

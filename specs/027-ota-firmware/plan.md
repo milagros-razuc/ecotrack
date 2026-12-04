@@ -45,19 +45,23 @@ Admin (UI) ──POST /ota──▶ Backend ──MQTT retained──▶ ESP32
 **Infra**
 - `mosquitto/config/acl.conf`: `topic write ecotrack/+/+/ota/desired` y `topic read ecotrack/+/+/ota/reported` para el backend.
 - `scripts/provision-mqtt-dynamic.js` y `verify-mqtt-dynamic-security.js`: ACL por dispositivo en `ota/*`.
-  Deben extenderse los roles reales `role-ET-*` con el patrón ya usado por
-  `deviceShadowAclDefinitions` (`dynamicSecurity.service.js:109-132`):
+  Los roles reales `role-ET-*` usan las definiciones de
+  `deviceOtaAclDefinitions` en `dynamicSecurity.service.js`:
   publish allowed en `ecotrack/+/{deviceId}/ota/reported` prioridad 10;
   subscribe allowed en `ecotrack/+/{deviceId}/ota/desired` prioridad 10;
-  publish denied en `ecotrack/+/{deviceId}/ota/desired` prioridad 20.
-  `provisionDevice()` debe incorporar las tres ACL OTA junto a las de shadow
-  (`dynamicSecurity.service.js:172-198`). En `--acl-only`,
-  `provision-mqtt-dynamic.js:264-326` debe comparar y agregar las ACL OTA faltantes
-  a cada rol `role-ET-*` sin crear roles ni credenciales faltantes.
-- `docker-compose` / `compose.production.yml`: volumen para `FIRMWARE_DIR`.
+  receive allowed en `ecotrack/+/{deviceId}/ota/desired` prioridad 10 y
+  publish denied en `ecotrack/+/{deviceId}/ota/desired` prioridad 20. La ACL
+  legacy de shadow no incluye `publishClientReceive`; OTA la necesita para
+  que el broker entregue el desired al dispositivo.
+  `provisionDevice()` incorpora las cuatro ACL OTA junto a las de shadow.
+  `--acl-only` agrega únicamente las ACL OTA faltantes a cada rol `role-ET-*`,
+  sin crear roles/credenciales ni modificar ACL de shadow.
+- Compose local (override predeterminado): volumen read-only para `FIRMWARE_DIR`.
+  La configuración de producción y `compose.production.yml` quedan fuera de
+  esta etapa.
 - `deploy-production-vm.sh`: migración 023 y volumen.
-- `firmware/` debe añadirse a `.gitignore`, quedar fuera de la imagen y montarse
-  desde el backend. En Azure debe existir en disco/volumen persistente y entrar en
+- `firmware/` debe permanecer ignorado por Git, quedar fuera de la imagen y montarse
+  localmente desde el backend. En Azure debe existir en disco/volumen persistente y entrar en
   el backup junto a metadatos y releases. La migración posterior a otro almacén no
   cambia el endpoint usado por el firmware.
 

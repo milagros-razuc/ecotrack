@@ -95,9 +95,14 @@ Leyenda: `[P]` paralelizable · `US#` historia · cada tarea de código incluye 
 **CP2**: OTA completa disparada por API.
 
 ## Fase 3: Infra
-- [ ] T030 `acl.conf`: permisos del backend en `ota/*`
-- [ ] T031 `provision-mqtt-dynamic.js` y `verify-mqtt-dynamic-security.js`: ACL por dispositivo en `ota/*` y verificación de aislamiento
-- [ ] T032 Volumen `FIRMWARE_DIR` en compose local y producción; variables en `.env.example`
+- [X] T030 `acl.conf`: permisos del backend en `ota/*` (ya estaban presentes:
+  backend lee `ota/reported` y publica `ota/desired`).
+- [X] T031 ACL por dispositivo OTA en `dynamicSecurity.service.js`,
+  `provision-mqtt-dynamic.js` y `verify-mqtt-dynamic-security.js`; incluye
+  recepción de `ota/desired`. La ejecución de `--acl-only` sobre los roles
+  existentes y la verificación contra un broker real quedan a cargo del usuario.
+- [X] T032 Volumen local de `FIRMWARE_DIR` read-only en compose, variables OTA
+  en `.env.example` y directorio local ignorado. Producción queda fuera.
 - [ ] T033 `deploy-production-vm.sh`: migración 023 y volumen. **Backup de la base antes**
 - [ ] T034 Verificar que Caddy sirve la descarga completa (1,2 MB) sin cortar por
   timeout; actualmente no hay timeouts configurados.

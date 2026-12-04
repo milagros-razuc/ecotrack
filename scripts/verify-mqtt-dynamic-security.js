@@ -50,21 +50,27 @@ function subscribe(client, topic) {
   });
 }
 
-function subscribeAndWait(client, topic, timeoutMs = 400) {
+function subscribeAndWait(
+  client,
+  topicFilter,
+  expectedTopic = topicFilter,
+  onSubscribed = null,
+  timeoutMs = 400,
+) {
   return new Promise((resolve) => {
     let delivered = null;
     const timer = setTimeout(() => {
       client.removeListener('message', onMessage);
-      client.unsubscribe(topic);
+      client.unsubscribe(topicFilter);
       resolve(delivered
         ? { ok: true, kind: 'delivered', detail: 'mensaje recibido', payload: delivered }
         : { ok: false, kind: 'granted-not-delivered', detail: 'sin entrega durante la ventana' });
     }, timeoutMs);
     function onMessage(receivedTopic, message) {
-      if (receivedTopic !== topic) return;
+      if (receivedTopic !== expectedTopic) return;
       clearTimeout(timer);
       client.removeListener('message', onMessage);
-      client.unsubscribe(topic);
+      client.unsubscribe(topicFilter);
       try {
         delivered = JSON.parse(message.toString());
       } catch {
@@ -73,7 +79,7 @@ function subscribeAndWait(client, topic, timeoutMs = 400) {
       resolve({ ok: true, kind: 'delivered', detail: 'mensaje recibido', payload: delivered });
     }
     client.on('message', onMessage);
-    client.subscribe(topic, { qos: 1 }, (error, granted) => {
+    client.subscribe(topicFilter, { qos: 1 }, (error, granted) => {
       if (error) {
         clearTimeout(timer);
         client.removeListener('message', onMessage);
@@ -82,6 +88,17 @@ function subscribeAndWait(client, topic, timeoutMs = 400) {
         clearTimeout(timer);
         client.removeListener('message', onMessage);
         resolve({ ok: false, kind: 'subscribe-denied', detail: 'qos=128' });
+      } else if (onSubscribed) {
+        Promise.resolve(onSubscribed()).catch(() => {
+          clearTimeout(timer);
+          client.removeListener('message', onMessage);
+          client.unsubscribe(topicFilter);
+          resolve({
+            ok: false,
+            kind: 'probe-publish-failed',
+            detail: 'no se pudo publicar el mensaje de prueba',
+          });
+        });
       }
     });
   });
@@ -91,6 +108,18 @@ function publishRetained(client, topic, payload) {
   return new Promise((resolve) => {
     client.publish(topic, JSON.stringify(payload), { qos: 1, retain: true }, (error) => {
       resolve(error ? { ok: false, detail: error.message } : { ok: true, detail: 'PUBACK retained' });
+    });
+  });
+}
+
+function publishTestMessage(client, topic) {
+  return new Promise((resolve, reject) => {
+    client.publish(topic, JSON.stringify({ type: 'acl_test' }), {
+      qos: 1,
+      retain: false,
+    }, (error) => {
+      if (error) reject(error);
+      else resolve();
     });
   });
 }
@@ -177,15 +206,20 @@ async function main() {
         value: 60,
         version: 1,
       });
-      admin.end(true);
     }
 
     let ownDeliveryClient;
     try {
       ownDeliveryClient = await connect(a, state);
       const ownTopic = `ecotrack/+/${a.deviceId}/shadow/desired`;
+      const ownExpectedTopic =
+        `ecotrack/${clientIdA}/${a.deviceId}/shadow/desired`;
       const ownResult = admin
-        ? await subscribeAndWait(ownDeliveryClient, ownTopic)
+        ? await subscribeAndWait(
+          ownDeliveryClient,
+          ownTopic,
+          ownExpectedTopic,
+        )
         : { ok: false, kind: 'credentials-missing', detail: 'DYNSEC_ADMIN_USER/PASS no disponibles' };
       results.push({
         name: 'A recibe desired propio',
@@ -204,8 +238,14 @@ async function main() {
     try {
       foreignDeliveryClient = await connect(a, state);
       const foreignTopic = `ecotrack/+/${b.deviceId}/shadow/desired`;
+      const foreignExpectedTopic =
+        `ecotrack/${clientIdB}/${b.deviceId}/shadow/desired`;
       const foreignResult = admin
-        ? await subscribeAndWait(foreignDeliveryClient, foreignTopic)
+        ? await subscribeAndWait(
+          foreignDeliveryClient,
+          foreignTopic,
+          foreignExpectedTopic,
+        )
         : { ok: false, kind: 'credentials-missing', detail: 'DYNSEC_ADMIN_USER/PASS no disponibles' };
       const foreignPassed = admin
         ? foreignResult.kind === 'subscribe-denied' || foreignResult.kind === 'granted-not-delivered'
@@ -223,12 +263,84 @@ async function main() {
       if (foreignDeliveryClient) foreignDeliveryClient.end(true);
     }
 
+    // Client id 0 is rejected by the firmware topic parser, so this probe cannot enqueue an OTA.
+    const otaDesiredTopicA = `ecotrack/0/${a.deviceId}/ota/desired`;
+    const otaDesiredTopicB = `ecotrack/0/${b.deviceId}/ota/desired`;
+    let ownOtaDeliveryClient;
+    try {
+      ownOtaDeliveryClient = await connect(a, state);
+      const ownOtaFilter = `ecotrack/+/${a.deviceId}/ota/desired`;
+      const ownOtaResult = admin
+        ? await subscribeAndWait(
+          ownOtaDeliveryClient,
+          ownOtaFilter,
+          otaDesiredTopicA,
+          () => publishTestMessage(admin, otaDesiredTopicA),
+        )
+        : { ok: false, kind: 'credentials-missing', detail: 'DYNSEC_ADMIN_USER/PASS no disponibles' };
+      results.push({
+        name: 'A recibe desired OTA propio',
+        operation: 'subscribe+mensaje',
+        target: ownOtaFilter,
+        expectedAllowed: true,
+        passed: ownOtaResult.ok,
+        result: ownOtaResult.kind,
+        detail: ownOtaResult.detail,
+      });
+    } finally {
+      if (ownOtaDeliveryClient) ownOtaDeliveryClient.end(true);
+    }
+
+    let foreignOtaDeliveryClient;
+    try {
+      foreignOtaDeliveryClient = await connect(a, state);
+      const foreignOtaFilter = `ecotrack/+/${b.deviceId}/ota/desired`;
+      const foreignOtaResult = admin
+        ? await subscribeAndWait(
+          foreignOtaDeliveryClient,
+          foreignOtaFilter,
+          otaDesiredTopicB,
+          () => publishTestMessage(admin, otaDesiredTopicB),
+        )
+        : { ok: false, kind: 'credentials-missing', detail: 'DYNSEC_ADMIN_USER/PASS no disponibles' };
+      const foreignOtaPassed = admin
+        ? foreignOtaResult.kind === 'subscribe-denied'
+          || foreignOtaResult.kind === 'granted-not-delivered'
+        : false;
+      results.push({
+        name: 'A no recibe desired OTA de B',
+        operation: 'subscribe+mensaje',
+        target: foreignOtaFilter,
+        expectedAllowed: false,
+        passed: foreignOtaPassed,
+        result: foreignOtaResult.kind,
+        detail: foreignOtaResult.detail,
+      });
+    } finally {
+      if (foreignOtaDeliveryClient) foreignOtaDeliveryClient.end(true);
+    }
+
+    if (admin) admin.end(true);
+
     const shadowCases = [
       ['A publica reported propio', a, `ecotrack/${clientIdA}/${a.deviceId}/shadow/reported`, true],
       ['A no publica reported de B', a, `ecotrack/${clientIdB}/${b.deviceId}/shadow/reported`, false],
       ['A no publica desired propio', a, `ecotrack/${clientIdA}/${a.deviceId}/shadow/desired`, false],
     ];
     for (const [name, identity, target, expectedAllowed] of shadowCases) {
+      const result = await runCase(identity, state, 'publish', target, expectedAllowed);
+      results.push({ name, operation: 'publish', target, expectedAllowed, ...result });
+    }
+
+    const otaCases = [
+      ['A publica reported OTA propio', a, `ecotrack/${clientIdA}/${a.deviceId}/ota/reported`, true],
+      ['A no publica reported OTA de B', a, `ecotrack/${clientIdB}/${b.deviceId}/ota/reported`, false],
+      ['A no publica desired OTA propio', a, `ecotrack/${clientIdA}/${a.deviceId}/ota/desired`, false],
+      ['A no publica desired OTA de B', a, `ecotrack/${clientIdB}/${b.deviceId}/ota/desired`, false],
+      ['B publica reported OTA propio', b, `ecotrack/${clientIdB}/${b.deviceId}/ota/reported`, true],
+      ['B no publica desired OTA propio', b, `ecotrack/${clientIdB}/${b.deviceId}/ota/desired`, false],
+    ];
+    for (const [name, identity, target, expectedAllowed] of otaCases) {
       const result = await runCase(identity, state, 'publish', target, expectedAllowed);
       results.push({ name, operation: 'publish', target, expectedAllowed, ...result });
     }

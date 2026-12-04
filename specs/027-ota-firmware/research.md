@@ -29,10 +29,13 @@ verifica el tamaño con margen antes de registrar el release.
 - Las ACL dinámicas existentes tienen el patrón que debe reutilizarse:
   publish reported por el dispositivo en prioridad 10, subscribe desired en
   prioridad 10 y deny explícito de publish desired en prioridad 20
-  (`backend/src/services/dynamicSecurity.service.js:109-132,172-198`).
-- El script `--acl-only` ya descubre los roles `role-ET-*` y aplica
-  `deviceShadowAclDefinitions` sin crear roles ni credenciales faltantes
-  (`scripts/provision-mqtt-dynamic.js:264-326`). OTA debe integrarse ahí.
+  (`deviceShadowAclDefinitions` y `provisionDevice()` en
+  `backend/src/services/dynamicSecurity.service.js`).
+- La definición legacy de shadow no incluye `publishClientReceive`; OTA agrega
+  esa ACL para que Mosquitto entregue `ota/desired` al suscriptor autorizado,
+  sin cambiar las ACL de shadow.
+- El script `--acl-only` descubre roles `role-ET-*` y agrega solo definiciones
+  OTA faltantes; no crea roles ni credenciales ni modifica las ACL de shadow.
 - El equipo obtiene `serverHost` y `deviceId` de NVS
   (`codigo-esp32-mosquitto/DeviceConfig.cpp:45-52`), arma HTTPS con el puerto
   configurado por perfil (`EnrollmentClient.cpp:16-20,71-74`) y usa el
