@@ -101,6 +101,11 @@ Leyenda: `[P]` paralelizable · `US#` historia · cada tarea de código incluye 
   `provision-mqtt-dynamic.js` y `verify-mqtt-dynamic-security.js`; incluye
   recepción de `ota/desired`. La ejecución de `--acl-only` sobre los roles
   existentes y la verificación contra un broker real quedan a cargo del usuario.
+  El verificador usa una sonda temporal con publish limitado a topics sintéticos,
+  valida cada publish, considera PASS de aislamiento solo un SUBACK explícito
+  `Not authorized`, clasifica falta de entrega y otros errores como inconclusos,
+  y limpia los retained de prueba y la sonda al terminar. Default vivo
+  `publishClientReceive=allow` consultado el 2026-12-04; no se agrega ACL shadow.
 - [X] T032 Volumen local de `FIRMWARE_DIR` read-only en compose, variables OTA
   en `.env.example` y directorio local ignorado. Producción queda fuera.
 - [ ] T033 `deploy-production-vm.sh`: migración 023 y volumen. **Backup de la base antes**

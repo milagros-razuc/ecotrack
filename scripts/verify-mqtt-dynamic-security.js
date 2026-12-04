@@ -1,6 +1,14 @@
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const mqtt = require('../backend/node_modules/mqtt');
+const {
+  buildProbeAclDefinitions,
+  classifyReceiveResult,
+  mqttTopicMatchesFilter,
+  safeFailureDetail,
+  withTemporaryProbe,
+} = require('./dynamic-security-verifier.helpers');
 
 const repoRoot = path.resolve(__dirname, '..');
 const statePath = process.env.DYNSEC_STATE_FILE
@@ -25,7 +33,7 @@ function connect(client, state) {
     });
     mqttClient.once('error', (error) => {
       clearTimeout(timer);
-      reject(new Error(error.message));
+      reject(new Error(`MQTT connection failed: ${error.code || 'MQTT error'}`));
     });
   });
 }
@@ -33,7 +41,9 @@ function connect(client, state) {
 function publish(client, topic) {
   return new Promise((resolve) => {
     client.publish(topic, JSON.stringify({ test: true }), { qos: 1 }, (error) => {
-      resolve(error ? { ok: false, detail: error.message } : { ok: true, detail: 'PUBACK' });
+      resolve(error
+        ? { ok: false, detail: 'publish no confirmado' }
+        : { ok: true, detail: 'PUBACK' });
     });
   });
 }
@@ -41,7 +51,7 @@ function publish(client, topic) {
 function subscribe(client, topic) {
   return new Promise((resolve) => {
     client.subscribe(topic, { qos: 1 }, (error, granted) => {
-      if (error) resolve({ ok: false, detail: error.message });
+      if (error) resolve({ ok: false, detail: 'suscripción fallida' });
       else resolve({
         ok: granted?.some((item) => item.qos === 128) === false,
         detail: granted?.map((item) => `qos=${item.qos}`).join(', ') || 'no grant',
@@ -53,47 +63,78 @@ function subscribe(client, topic) {
 function subscribeAndWait(
   client,
   topicFilter,
-  expectedTopic = topicFilter,
   onSubscribed = null,
   timeoutMs = 400,
 ) {
   return new Promise((resolve) => {
     let delivered = null;
-    const timer = setTimeout(() => {
-      client.removeListener('message', onMessage);
-      client.unsubscribe(topicFilter);
-      resolve(delivered
-        ? { ok: true, kind: 'delivered', detail: 'mensaje recibido', payload: delivered }
-        : { ok: false, kind: 'granted-not-delivered', detail: 'sin entrega durante la ventana' });
-    }, timeoutMs);
-    function onMessage(receivedTopic, message) {
-      if (receivedTopic !== expectedTopic) return;
+    let subscribed = false;
+    let settled = false;
+    function finish(result) {
+      if (settled) return;
+      settled = true;
       clearTimeout(timer);
       client.removeListener('message', onMessage);
-      client.unsubscribe(topicFilter);
+      client.removeListener('error', onClientError);
+      client.removeListener('close', onClientClose);
+      if (subscribed) client.unsubscribe(topicFilter);
+      resolve(result);
+    }
+    const timer = setTimeout(() => {
+      if (delivered) {
+        finish({ ok: true, kind: 'delivered', detail: 'mensaje recibido', payload: delivered });
+      } else if (subscribed) {
+        finish({ ok: false, kind: 'granted-not-delivered', detail: 'sin entrega durante la ventana' });
+      } else {
+        finish({ ok: false, kind: 'subscribe-timeout', detail: 'el broker no respondió a SUBSCRIBE' });
+      }
+    }, timeoutMs);
+    function onMessage(receivedTopic, message) {
+      if (settled) return;
+      if (!mqttTopicMatchesFilter(topicFilter, receivedTopic)) return;
+      subscribed = true;
       try {
         delivered = JSON.parse(message.toString());
       } catch {
         delivered = { raw: message.toString() };
       }
-      resolve({ ok: true, kind: 'delivered', detail: 'mensaje recibido', payload: delivered });
+      finish({ ok: true, kind: 'delivered', detail: 'mensaje recibido', payload: delivered });
+    }
+    function onClientError() {
+      finish({ ok: false, kind: 'connection-failed', detail: 'error de conexión del suscriptor' });
+    }
+    function onClientClose() {
+      finish({ ok: false, kind: 'connection-failed', detail: 'conexión del suscriptor cerrada' });
     }
     client.on('message', onMessage);
+    client.once('error', onClientError);
+    client.once('close', onClientClose);
     client.subscribe(topicFilter, { qos: 1 }, (error, granted) => {
+      if (settled) return;
       if (error) {
-        clearTimeout(timer);
-        client.removeListener('message', onMessage);
-        resolve({ ok: false, kind: 'subscribe-rejected', detail: error.message });
+        const errorText = `${error.message || ''} ${error.code || ''} ${error.reasonCode || ''}`;
+        const authorizationRejected = error.reasonCode === 135
+          || /not authorized|not authorised|authorization denied|authorization failed/i
+            .test(errorText);
+        finish({
+          ok: false,
+          kind: 'subscribe-rejected',
+          authorizationRejected,
+          detail: authorizationRejected
+            ? 'rechazo de autorización'
+            : 'fallo de suscripción',
+        });
       } else if (granted?.some((item) => item.qos === 128)) {
-        clearTimeout(timer);
-        client.removeListener('message', onMessage);
-        resolve({ ok: false, kind: 'subscribe-denied', detail: 'qos=128' });
-      } else if (onSubscribed) {
+        finish({
+          ok: false,
+          kind: 'subscribe-denied',
+          detail: 'suscripción denegada por el broker',
+        });
+      } else {
+        subscribed = true;
+        if (!onSubscribed) return;
         Promise.resolve(onSubscribed()).catch(() => {
-          clearTimeout(timer);
-          client.removeListener('message', onMessage);
-          client.unsubscribe(topicFilter);
-          resolve({
+          finish({
             ok: false,
             kind: 'probe-publish-failed',
             detail: 'no se pudo publicar el mensaje de prueba',
@@ -104,22 +145,15 @@ function subscribeAndWait(
   });
 }
 
-function publishRetained(client, topic, payload) {
+function publishProbeMessage(client, topic, payload, retain) {
   return new Promise((resolve) => {
-    client.publish(topic, JSON.stringify(payload), { qos: 1, retain: true }, (error) => {
-      resolve(error ? { ok: false, detail: error.message } : { ok: true, detail: 'PUBACK retained' });
-    });
-  });
-}
-
-function publishTestMessage(client, topic) {
-  return new Promise((resolve, reject) => {
-    client.publish(topic, JSON.stringify({ type: 'acl_test' }), {
+    client.publish(topic, JSON.stringify(payload), {
       qos: 1,
-      retain: false,
+      retain,
     }, (error) => {
-      if (error) reject(error);
-      else resolve();
+      resolve(error
+        ? { ok: false, detail: 'el broker no confirmó el publish' }
+        : { ok: true, detail: 'PUBACK' });
     });
   });
 }
@@ -136,16 +170,268 @@ async function connectAdmin(state) {
     protocolVersion: 5,
   });
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('backend admin connection timeout')), 10000);
+    const timer = setTimeout(() => reject(new Error('Dynamic Security admin connection timeout')), 10000);
     mqttClient.once('connect', () => {
       clearTimeout(timer);
       resolve(mqttClient);
     });
     mqttClient.once('error', (error) => {
       clearTimeout(timer);
-      reject(new Error(error.message));
+      reject(new Error(`Dynamic Security admin connection failed: ${error.code || 'MQTT error'}`));
     });
   });
+}
+
+function requestDynamicSecurity(client, command) {
+  const correlationData = crypto.randomUUID();
+  const payload = JSON.stringify({ commands: [command], correlationData });
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      client.removeListener('message', onMessage);
+      reject(new Error(`Dynamic Security command timed out: ${command.command}`));
+    }, 10000);
+
+    function finish(error, response) {
+      clearTimeout(timer);
+      client.removeListener('message', onMessage);
+      if (error) reject(error);
+      else resolve(response);
+    }
+
+    function onMessage(topic, message, packet) {
+      if (topic !== '$CONTROL/dynamic-security/v1/response') return;
+      let response;
+      try {
+        response = JSON.parse(message.toString());
+      } catch {
+        finish(new Error('Dynamic Security response was malformed'));
+        return;
+      }
+      const commandResponse = response.responses?.find(
+        (item) => item.command === command.command,
+      );
+      const responseCorrelation = packet.properties?.correlationData?.toString()
+        || response.correlationData;
+      if (responseCorrelation && responseCorrelation !== correlationData) return;
+      if (!commandResponse) return;
+      if (commandResponse.error) {
+        const errorText = typeof commandResponse.error === 'string'
+          ? commandResponse.error
+          : JSON.stringify(commandResponse.error);
+        const error = new Error(`Dynamic Security rejected command: ${command.command}`);
+        error.notFound = /does not exist|not found|unknown (?:client|role)/i.test(errorText);
+        finish(error);
+        return;
+      }
+      finish(null, commandResponse);
+    }
+
+    client.on('message', onMessage);
+    client.publish(
+      '$CONTROL/dynamic-security/v1',
+      payload,
+      { qos: 1, properties: { correlationData: Buffer.from(correlationData) } },
+      (error) => {
+        if (error) finish(new Error(`Dynamic Security publish failed: ${command.command}`));
+      },
+    );
+  });
+}
+
+function subscribeToDynamicSecurityResponses(client) {
+  return new Promise((resolve, reject) => {
+    client.subscribe('$CONTROL/dynamic-security/v1/response', { qos: 1 }, (error) => {
+      if (error) reject(new Error('Dynamic Security response subscription failed'));
+      else resolve();
+    });
+  });
+}
+
+function createProbeIdentity() {
+  const suffix = crypto.randomBytes(10).toString('hex');
+  return {
+    deviceId: `probe-${suffix}`,
+    username: `dynsec-probe-${suffix}`,
+    roleName: `role-dynsec-probe-${suffix}`,
+    password: crypto.randomBytes(32).toString('base64url'),
+  };
+}
+
+function makeReceiveResult(name, topicFilter, expectedAllowed, result) {
+  const status = classifyReceiveResult(result, expectedAllowed);
+  return {
+    name,
+    operation: 'subscribe+mensaje',
+    target: topicFilter,
+    expectedAllowed,
+    status,
+    passed: status === 'PASS',
+    result: result?.kind || 'probe-error',
+    detail: result?.detail || 'resultado inconcluso',
+  };
+}
+
+async function runDesiredDeliveryCases(state, a, b, clientIdA, clientIdB) {
+  const cases = [
+    {
+      name: 'A recibe desired propio',
+      identity: a,
+      filter: `ecotrack/+/${a.deviceId}/shadow/desired`,
+      topic: `ecotrack/${clientIdA}/${a.deviceId}/shadow/desired`,
+      payload: { key: 'measurement_interval', value: 30, version: 1 },
+      expectedAllowed: true,
+    },
+    {
+      name: 'A no recibe desired de B',
+      identity: a,
+      filter: `ecotrack/+/${b.deviceId}/shadow/desired`,
+      topic: `ecotrack/${clientIdB}/${b.deviceId}/shadow/desired`,
+      payload: { key: 'measurement_interval', value: 60, version: 1 },
+      expectedAllowed: false,
+    },
+    {
+      name: 'A recibe desired OTA propio',
+      identity: a,
+      filter: `ecotrack/+/${a.deviceId}/ota/desired`,
+      topic: `ecotrack/0/${a.deviceId}/ota/desired`,
+      payload: { test: true },
+      expectedAllowed: true,
+    },
+    {
+      name: 'A no recibe desired OTA de B',
+      identity: a,
+      filter: `ecotrack/+/${b.deviceId}/ota/desired`,
+      topic: `ecotrack/0/${b.deviceId}/ota/desired`,
+      payload: { test: true },
+      expectedAllowed: false,
+    },
+  ];
+  const results = [];
+  if (!Number.isSafeInteger(clientIdA) || clientIdA < 1
+      || !Number.isSafeInteger(clientIdB) || clientIdB < 1) {
+    return cases.map((testCase) => makeReceiveResult(
+      testCase.name,
+      testCase.filter,
+      testCase.expectedAllowed,
+      { kind: 'probe-publish-failed', detail: 'client ids de prueba inválidos' },
+    ));
+  }
+
+  let admin;
+  let setupError = null;
+  let cleanupFailed = false;
+  const probe = createProbeIdentity();
+
+  try {
+    admin = await connectAdmin(state);
+    if (!admin) throw new Error('Dynamic Security admin credentials are unavailable');
+    await subscribeToDynamicSecurityResponses(admin);
+    const aclDefinitions = buildProbeAclDefinitions({
+      clientIdA,
+      deviceIdA: a.deviceId,
+      clientIdB,
+      deviceIdB: b.deviceId,
+    });
+
+    await withTemporaryProbe({
+      request: (command) => requestDynamicSecurity(admin, command),
+      identity: probe,
+      aclDefinitions,
+      run: async (probeIdentity) => {
+        const publisher = await connect(probeIdentity, state);
+        const topicsToClear = new Set();
+        const cleanupErrors = [];
+        try {
+          for (const testCase of cases) {
+            topicsToClear.add(testCase.topic);
+            const publishResult = await publishProbeMessage(
+              publisher,
+              testCase.topic,
+              testCase.payload,
+              true,
+            );
+            if (!publishResult.ok) {
+              results.push(makeReceiveResult(
+                testCase.name,
+                testCase.filter,
+                testCase.expectedAllowed,
+                { kind: 'probe-publish-failed', detail: publishResult.detail },
+              ));
+              continue;
+            }
+
+            let subscriber;
+            let receiveResult;
+            try {
+              subscriber = await connect(testCase.identity, state);
+              receiveResult = await subscribeAndWait(subscriber, testCase.filter);
+            } catch {
+              receiveResult = {
+                kind: 'connection-failed',
+                detail: 'no se pudo establecer o mantener la conexión del suscriptor',
+              };
+            } finally {
+              if (subscriber) subscriber.end(true);
+            }
+            results.push(makeReceiveResult(
+              testCase.name,
+              testCase.filter,
+              testCase.expectedAllowed,
+              receiveResult,
+            ));
+          }
+        } finally {
+          for (const topic of topicsToClear) {
+            try {
+              const clearResult = await publishProbeMessage(publisher, topic, '', true);
+              if (!clearResult.ok) cleanupErrors.push(topic);
+            } catch {
+              cleanupErrors.push(topic);
+            }
+          }
+          try {
+            publisher.end(true);
+          } catch {
+            cleanupErrors.push('publisher-close');
+          }
+        }
+        if (cleanupErrors.length > 0) {
+          const error = new Error('Retained probe messages could not all be cleared');
+          error.cleanupFailed = true;
+          throw error;
+        }
+      },
+    });
+  } catch (error) {
+    setupError = safeFailureDetail(error);
+    cleanupFailed = error.cleanupFailed === true;
+  } finally {
+    if (admin) admin.end(true);
+  }
+
+  const completedNames = new Set(results.map((result) => result.name));
+  for (const testCase of cases) {
+    if (completedNames.has(testCase.name)) continue;
+    results.push(makeReceiveResult(
+      testCase.name,
+      testCase.filter,
+      testCase.expectedAllowed,
+      { kind: 'probe-publish-failed', detail: setupError || 'sonda no ejecutada' },
+    ));
+  }
+  if (setupError) {
+    results.push({
+      name: cleanupFailed ? 'Limpieza de sonda temporal' : 'Ejecución de sonda temporal',
+      operation: 'Dynamic Security',
+      target: 'topics sintéticos DYNSEC-A/B',
+      expectedAllowed: true,
+      status: 'INCONCLUSIVE',
+      passed: false,
+      result: 'probe-setup-failed',
+      detail: setupError,
+    });
+  }
+  return results;
 }
 
 async function runCase(identity, state, operation, target, expectedAllowed) {
@@ -159,7 +445,7 @@ async function runCase(identity, state, operation, target, expectedAllowed) {
     return { passed, result: result.ok ? 'allowed' : 'rejected', detail: result.detail };
   } catch (error) {
     const passed = expectedAllowed === false;
-    return { passed, result: 'rejected', detail: error.message };
+    return { passed, result: 'rejected', detail: safeFailureDetail(error) };
   } finally {
     if (client) client.end(true);
   }
@@ -186,142 +472,15 @@ async function main() {
 
   const clientIdA = Number(a.clientId);
   const clientIdB = Number(b.clientId);
+  results.push(...await runDesiredDeliveryCases(
+    state,
+    a,
+    b,
+    clientIdA,
+    clientIdB,
+  ));
   if (Number.isInteger(clientIdA) && clientIdA > 0
       && Number.isInteger(clientIdB) && clientIdB > 0) {
-    let admin;
-    try {
-      admin = await connectAdmin(state);
-    } catch (error) {
-      admin = null;
-    }
-
-    if (admin) {
-      await publishRetained(admin, `ecotrack/${clientIdA}/${a.deviceId}/shadow/desired`, {
-        key: 'measurement_interval',
-        value: 30,
-        version: 1,
-      });
-      await publishRetained(admin, `ecotrack/${clientIdB}/${b.deviceId}/shadow/desired`, {
-        key: 'measurement_interval',
-        value: 60,
-        version: 1,
-      });
-    }
-
-    let ownDeliveryClient;
-    try {
-      ownDeliveryClient = await connect(a, state);
-      const ownTopic = `ecotrack/+/${a.deviceId}/shadow/desired`;
-      const ownExpectedTopic =
-        `ecotrack/${clientIdA}/${a.deviceId}/shadow/desired`;
-      const ownResult = admin
-        ? await subscribeAndWait(
-          ownDeliveryClient,
-          ownTopic,
-          ownExpectedTopic,
-        )
-        : { ok: false, kind: 'credentials-missing', detail: 'DYNSEC_ADMIN_USER/PASS no disponibles' };
-      results.push({
-        name: 'A recibe desired propio',
-        operation: 'subscribe+mensaje',
-        target: ownTopic,
-        expectedAllowed: true,
-        passed: ownResult.ok,
-        result: ownResult.kind,
-        detail: ownResult.detail,
-      });
-    } finally {
-      if (ownDeliveryClient) ownDeliveryClient.end(true);
-    }
-
-    let foreignDeliveryClient;
-    try {
-      foreignDeliveryClient = await connect(a, state);
-      const foreignTopic = `ecotrack/+/${b.deviceId}/shadow/desired`;
-      const foreignExpectedTopic =
-        `ecotrack/${clientIdB}/${b.deviceId}/shadow/desired`;
-      const foreignResult = admin
-        ? await subscribeAndWait(
-          foreignDeliveryClient,
-          foreignTopic,
-          foreignExpectedTopic,
-        )
-        : { ok: false, kind: 'credentials-missing', detail: 'DYNSEC_ADMIN_USER/PASS no disponibles' };
-      const foreignPassed = admin
-        ? foreignResult.kind === 'subscribe-denied' || foreignResult.kind === 'granted-not-delivered'
-        : false;
-      results.push({
-        name: 'A no recibe desired de B',
-        operation: 'subscribe+mensaje',
-        target: foreignTopic,
-        expectedAllowed: false,
-        passed: foreignPassed,
-        result: foreignResult.kind,
-        detail: foreignResult.detail,
-      });
-    } finally {
-      if (foreignDeliveryClient) foreignDeliveryClient.end(true);
-    }
-
-    // Client id 0 is rejected by the firmware topic parser, so this probe cannot enqueue an OTA.
-    const otaDesiredTopicA = `ecotrack/0/${a.deviceId}/ota/desired`;
-    const otaDesiredTopicB = `ecotrack/0/${b.deviceId}/ota/desired`;
-    let ownOtaDeliveryClient;
-    try {
-      ownOtaDeliveryClient = await connect(a, state);
-      const ownOtaFilter = `ecotrack/+/${a.deviceId}/ota/desired`;
-      const ownOtaResult = admin
-        ? await subscribeAndWait(
-          ownOtaDeliveryClient,
-          ownOtaFilter,
-          otaDesiredTopicA,
-          () => publishTestMessage(admin, otaDesiredTopicA),
-        )
-        : { ok: false, kind: 'credentials-missing', detail: 'DYNSEC_ADMIN_USER/PASS no disponibles' };
-      results.push({
-        name: 'A recibe desired OTA propio',
-        operation: 'subscribe+mensaje',
-        target: ownOtaFilter,
-        expectedAllowed: true,
-        passed: ownOtaResult.ok,
-        result: ownOtaResult.kind,
-        detail: ownOtaResult.detail,
-      });
-    } finally {
-      if (ownOtaDeliveryClient) ownOtaDeliveryClient.end(true);
-    }
-
-    let foreignOtaDeliveryClient;
-    try {
-      foreignOtaDeliveryClient = await connect(a, state);
-      const foreignOtaFilter = `ecotrack/+/${b.deviceId}/ota/desired`;
-      const foreignOtaResult = admin
-        ? await subscribeAndWait(
-          foreignOtaDeliveryClient,
-          foreignOtaFilter,
-          otaDesiredTopicB,
-          () => publishTestMessage(admin, otaDesiredTopicB),
-        )
-        : { ok: false, kind: 'credentials-missing', detail: 'DYNSEC_ADMIN_USER/PASS no disponibles' };
-      const foreignOtaPassed = admin
-        ? foreignOtaResult.kind === 'subscribe-denied'
-          || foreignOtaResult.kind === 'granted-not-delivered'
-        : false;
-      results.push({
-        name: 'A no recibe desired OTA de B',
-        operation: 'subscribe+mensaje',
-        target: foreignOtaFilter,
-        expectedAllowed: false,
-        passed: foreignOtaPassed,
-        result: foreignOtaResult.kind,
-        detail: foreignOtaResult.detail,
-      });
-    } finally {
-      if (foreignOtaDeliveryClient) foreignOtaDeliveryClient.end(true);
-    }
-
-    if (admin) admin.end(true);
-
     const shadowCases = [
       ['A publica reported propio', a, `ecotrack/${clientIdA}/${a.deviceId}/shadow/reported`, true],
       ['A no publica reported de B', a, `ecotrack/${clientIdB}/${b.deviceId}/shadow/reported`, false],
@@ -345,17 +504,19 @@ async function main() {
       results.push({ name, operation: 'publish', target, expectedAllowed, ...result });
     }
   }
-  const approved = results.every((result) => result.passed);
+  const statusOf = (result) => result.status || (result.passed ? 'PASS' : 'FAIL');
+  const failed = results.some((result) => statusOf(result) === 'FAIL');
+  const inconclusive = results.some((result) => statusOf(result) === 'INCONCLUSIVE');
   const report = [
     '# Dynamic Security Spike Report',
     '',
-    `- Resultado: **${approved ? 'Aprobado' : 'Fallido'}**`,
+    `- Resultado: **${failed ? 'Fallido' : inconclusive ? 'Inconcluso' : 'Aprobado'}**`,
     `- Fecha: ${new Date().toISOString()}`,
     '- ACL estático: activo durante la prueba',
     '',
     '| Caso | Operación | Topic | Esperado | Salida real | Estado |',
     '|---|---|---|---|---|---|',
-    ...results.map((result) => `| ${result.name} | ${result.operation} | \`${result.target}\` | ${result.expectedAllowed ? 'permitido' : 'rechazado'} | ${result.result} (${result.detail}) | ${result.passed ? 'PASS' : 'FAIL'} |`),
+    ...results.map((result) => `| ${result.name} | ${result.operation} | \`${result.target}\` | ${result.expectedAllowed ? 'permitido' : 'rechazado'} | ${result.result} (${result.detail}) | ${statusOf(result)} |`),
     '',
     'Las contraseñas de A/B se generaron aleatoriamente y se conservaron únicamente en un archivo temporal fuera del repositorio.',
     '',
@@ -366,10 +527,11 @@ async function main() {
   fs.mkdirSync(path.dirname(reportPath), { recursive: true });
   fs.writeFileSync(reportPath, report + '\n');
   console.log(report);
-  if (!approved) process.exitCode = 1;
+  if (failed) process.exitCode = 1;
+  else if (inconclusive) process.exitCode = 2;
 }
 
 main().catch((error) => {
-  console.error(error.message);
+  console.error(safeFailureDetail(error));
   process.exitCode = 1;
 });

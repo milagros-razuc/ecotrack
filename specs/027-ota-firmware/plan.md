@@ -56,6 +56,16 @@ Admin (UI) ──POST /ota──▶ Backend ──MQTT retained──▶ ESP32
   `provisionDevice()` incorpora las cuatro ACL OTA junto a las de shadow.
   `--acl-only` agrega únicamente las ACL OTA faltantes a cada rol `role-ET-*`,
   sin crear roles/credenciales ni modificar ACL de shadow.
+  El verificador usa una sonda temporal con `publishClientSend` limitado a los
+  topics sintéticos `shadow/desired` y `ota/desired` de A/B; confirma el publish
+  antes de evaluar recepción y elimina cliente/rol al terminar. Errores de
+  publish o de transporte se reportan como inconclusos. Para los casos de
+  aislamiento, solo un SUBACK explícito `Not authorized` cuenta como PASS; una
+  suscripción concedida sin entrega y cualquier timeout/protocolo quedan
+  inconclusos. No ampliar permisos del admin ni cambiar `acl.conf`. En la
+  consulta de solo lectura al broker del
+  2026-12-04, `publishClientReceive` por defecto es `allow`; por eso shadow no
+  requiere una ACL de recepción propia mientras ese default se mantenga.
 - Compose local (override predeterminado): volumen read-only para `FIRMWARE_DIR`.
   La configuración de producción y `compose.production.yml` quedan fuera de
   esta etapa.
