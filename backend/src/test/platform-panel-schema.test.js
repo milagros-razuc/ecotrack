@@ -99,6 +99,8 @@ test('las migraciones nuevas declaran operaciones repetibles', () => {
   assert.match(passwordResetMigration, /password_temporal_expira\s+TIMESTAMPTZ\s+NULL/i);
   assert.doesNotMatch(passwordResetMigration, /debe_cambiar_password/i);
   assert.doesNotMatch(passwordResetMigration, /token_version/i);
+  const estimatedTimestampMigration = fs.readFileSync(path.join(migrationsDir, '023_lecturas_timestamp_estimado.sql'), 'utf8');
+  assert.match(estimatedTimestampMigration, /ADD COLUMN IF NOT EXISTS timestamp_estimado BOOLEAN NOT NULL DEFAULT false/i);
 });
 
 test('la migración 019 es idempotente y reutiliza el índice existente', async () => {
@@ -124,10 +126,10 @@ test('la migración 019 es idempotente y reutiliza el índice existente', async 
   }
 });
 
-test('las migraciones 016 a 022 siguen a la lista real y no editan 014 o 015', () => {
+test('las migraciones 016 a 023 siguen a la lista real y no editan 014 o 015', () => {
   const names = migrationNames();
   assert.equal(names.indexOf('016_platform_admin_role.sql'), names.indexOf('015_firmware_version.sql') + 1);
-  assert.deepEqual(names.slice(-7), [
+  assert.deepEqual(names.slice(-8), [
     '016_platform_admin_role.sql',
     '017_platform_client.sql',
     '018_audit_actor.sql',
@@ -135,6 +137,7 @@ test('las migraciones 016 a 022 siguen a la lista real y no editan 014 o 015', (
     '020_client_admin.sql',
     '021_password_reset.sql',
     '022_device_shadow.sql',
+    '023_lecturas_timestamp_estimado.sql',
   ]);
   for (const migration of ['014_factory_devices.sql', '015_firmware_version.sql']) {
     const committed = execFileSync('git', ['show', `HEAD:backend/migrations/${migration}`], {
@@ -146,7 +149,7 @@ test('las migraciones 016 a 022 siguen a la lista real y no editan 014 o 015', (
   }
 });
 
-test('el helper aplica 016 a 022 sobre una base nueva inicializada por migrate.js y es repetible', async () => {
+test('el helper aplica 016 a 023 sobre una base nueva inicializada por migrate.js y es repetible', async () => {
   await withTemporaryMigrationDatabase(async ({ connectionString, runMigrations }) => {
     const pool = new Pool({ connectionString });
     try {
@@ -181,7 +184,7 @@ test('el helper aplica 016 a 022 sobre una base nueva inicializada por migrate.j
 
       const { rows: applied } = await migratedPool.query(
         'SELECT version FROM schema_migrations WHERE version = ANY($1::text[]) ORDER BY version',
-        [['016_platform_admin_role', '017_platform_client', '018_audit_actor', '019_platform_reading_index', '020_client_admin', '021_password_reset', '022_device_shadow']],
+        [['016_platform_admin_role', '017_platform_client', '018_audit_actor', '019_platform_reading_index', '020_client_admin', '021_password_reset', '022_device_shadow', '023_lecturas_timestamp_estimado']],
       );
       assert.deepEqual(applied.map((row) => row.version), [
         '016_platform_admin_role',
@@ -191,6 +194,7 @@ test('el helper aplica 016 a 022 sobre una base nueva inicializada por migrate.j
         '020_client_admin',
         '021_password_reset',
         '022_device_shadow',
+        '023_lecturas_timestamp_estimado',
       ]);
       const { rows: passwordColumns } = await migratedPool.query(`
         SELECT column_name, is_nullable, column_default

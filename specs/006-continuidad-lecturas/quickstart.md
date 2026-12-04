@@ -30,7 +30,7 @@ Debe cubrir:
 3. Reciente frente a diferida, sin alertas ni eventos para la segunda.
 4. `ultima_conexion` con recepción y última lectura por captura.
 5. Orden, agregado y partición mensual de una lectura del mes anterior.
-6. Compatibilidad con el payload sin `ts`.
+6. Compatibilidad con el payload legacy sin `ts` y persistencia de `tsEstimado`.
 
 Las pruebas usan `TEST_DATABASE_URL`, fixtures aislados y el broker TLS de la spec 005 cuando
 validan el flujo MQTT completo. No deben omitir pruebas; si Docker no está disponible, solo se
@@ -49,6 +49,14 @@ pueden marcar como omitidas las pruebas de infraestructura que ya sigan esa conv
    minutos.
 7. Reiniciar la placa durante un corte y confirmar que las lecturas previas al reinicio no
    reaparecen.
+8. Bloquear ambos servidores NTP al iniciar: comprobar intentos de 10 segundos en orden,
+   reintento cada 60 segundos y capturas que siguen guardándose. Habilitar solo
+   `time.cloudflare.com` y confirmar que recupera la hora, abre MQTT/TLS con CA validado y envía
+   FIFO las muestras con `tsEstimado: true`.
+9. Verificar en PostgreSQL que las lecturas estimadas quedan marcadas y las capturas directas
+   quedan con `timestamp_estimado = false`.
+10. Reiniciar con NTP bloqueado y comprobar que una fecha retenida por el reloj de sistema de un
+    arranque anterior no habilita MQTT/TLS hasta recibir una sincronización NTP nueva.
 
 La prueba de hardware no es automatizable en esta fase y debe quedar registrada como evidencia
 manual de aceptación.

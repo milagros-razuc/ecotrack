@@ -301,7 +301,10 @@ async function listarDispositivos(query = {}, windowDays = 30) {
        p.enrolled_at, ${onlineExpression('p')} AS online
      FROM pagina p
      LEFT JOIN LATERAL (
-       SELECT json_build_object('timestamp', l.timestamp) AS ultima_lectura
+       SELECT json_build_object(
+         'timestamp', l.timestamp,
+         'timestamp_estimado', l.timestamp_estimado
+       ) AS ultima_lectura
        FROM lecturas l
        WHERE l.dispositivo_codigo = p.codigo
          AND l.timestamp >= NOW() - ($1 * INTERVAL '1 day')

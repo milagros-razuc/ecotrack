@@ -149,7 +149,14 @@ define `ECOTRACK_DEV_PORTAL`; esa macro queda apagada por defecto.
 
 > **Estado TLS del firmware**: el firmware valida la hora por NTP, usa `WiFiClientSecure`
 > con la CA de EcoTrack y conecta al listener MQTTS autenticado en `8883`. El tópico y el
-> formato JSON de lecturas se mantienen compatibles con Mosquitto y el backend.
+> formato JSON de lecturas se mantienen compatibles con Mosquitto y el backend. En el primer
+> arranque intenta `pool.ntp.org` durante 10 segundos y después `time.cloudflare.com` durante
+> 10 segundos; si ambos fallan, registra el resultado y reintenta cada 60 segundos. Mientras
+> espera, sigue capturando hasta 360 muestras en RAM (máximo 24 horas), sin iniciar MQTT/TLS.
+> Tras NTP, estima la fecha desde el tiempo monotónico de cada captura y la marca con
+> `tsEstimado: true`; el backend guarda esa marca en `lecturas.timestamp_estimado`. Después de
+> reiniciar exige una sincronización NTP nueva antes de habilitar TLS, aunque el reloj del
+> sistema conserve una fecha anterior.
 
 ### Esquema de particiones y reflasheo
 
@@ -327,7 +334,7 @@ El resto de los endpoints protegidos esperan `Authorization: Bearer <JWT>`.
 }
 ```
 
-Topic MQTT: `ecotrack/ESP32-001/lecturas`. `ts` es un timestamp Unix opcional: el firmware lo incluye cuando la hora NTP es válida y lo omite si todavía no pudo sincronizarla. El backend valida el payload contra un esquema Zod antes de guardarlo, rechaza timestamps fuera de una ventana de 24 horas hacia atrás/1 minuto hacia adelante y conserva la fecha de captura. Las lecturas con más de 5 minutos de atraso se guardan, pero no generan eventos de tiempo real ni alertas retroactivas.
+Topic MQTT: `ecotrack/ESP32-001/lecturas`. `ts` es un timestamp Unix en segundos. Cuando la hora aún no se sincronizó, el firmware nuevo conserva las capturas en RAM con `millis()`; después reconstruye el timestamp y agrega `tsEstimado: true`. Las lecturas con hora directa no llevan esa marca. El backend también sigue aceptando payloads legacy sin `ts` y los fecha con la hora de recepción. Valida los timestamps dentro de una ventana de 24 horas hacia atrás/1 minuto hacia adelante y conserva la fecha de captura; las lecturas con más de 5 minutos de atraso se guardan, pero no generan eventos de tiempo real ni alertas retroactivas.
 
 ### Tiempo real y límites
 
@@ -403,7 +410,8 @@ dispositivos
   ultima_conexion, token_reclamo_hash, reclamado_en
 
 lecturas
-  id, dispositivo_codigo (FK), cliente_id (FK), temperatura, humedad, luminosidad, timestamp
+  id, dispositivo_codigo (FK), cliente_id (FK), temperatura, humedad, luminosidad, timestamp,
+  timestamp_estimado BOOLEAN NOT NULL DEFAULT false
   -- particionada mensualmente por timestamp
 
 alertas

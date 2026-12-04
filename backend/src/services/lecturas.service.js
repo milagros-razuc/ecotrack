@@ -10,14 +10,15 @@ async function guardar({
   humedad,
   luminosidad,
   timestamp = new Date(),
+  timestampEstimado = false,
 }) {
   await pool.query(
     `INSERT INTO lecturas
-      (dispositivo_codigo, temperatura, humedad, luminosidad, timestamp, cliente_id)
-     SELECT d.codigo, $2::numeric, $3::numeric, $4::integer, $5::timestamptz, d.cliente_id
+      (dispositivo_codigo, temperatura, humedad, luminosidad, timestamp, cliente_id, timestamp_estimado)
+     SELECT d.codigo, $2::numeric, $3::numeric, $4::integer, $5::timestamptz, d.cliente_id, $6::boolean
      FROM dispositivos d
      WHERE d.codigo = $1 AND d.cliente_id IS NOT NULL`,
-    [dispositivoCodigo, temperatura, humedad, luminosidad, timestamp]
+    [dispositivoCodigo, temperatura, humedad, luminosidad, timestamp, timestampEstimado]
   );
 }
 

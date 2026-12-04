@@ -5,6 +5,10 @@
 **Decision**: `ts` será opcional en `lecturaMqttSchema`. Un payload sin `ts` usará la hora de
 recepción como fecha de captura y no se tratará como lectura diferida del buffer.
 
+**Actualización feature 027**: esta compatibilidad aplica a firmware legacy. El firmware actual
+retiene capturas previas a NTP en RAM con tiempo monotónico; no publica sin hora ni inicia MQTT/TLS
+hasta obtener una hora válida. Tras sincronizar, publica `ts` estimado y `tsEstimado: true`.
+
 **Rationale**: El tópico y los dispositivos existentes deben seguir funcionando mientras el
 firmware se actualiza. Un valor presente debe ser un entero Unix en segundos; valores de otro
 tipo o fuera de rango se rechazan antes de tocar la base.
@@ -64,9 +68,13 @@ complicaría el histórico mensual; DDL por cada mensaje introduciría contenci�
 
 ## Decisión 6: Buffer circular con confirmación de publicación
 
-**Decision**: El firmware usará 360 entradas en RAM, conservará la lectura más antigua primero,
+**Decision**: El firmware usa 360 entradas en RAM, conserva la lectura más antigua primero,
 llamará `mqtt.loop()` durante el vaciado y solo retirará una entrada después de que
-`mqtt.publish` confirme éxito. El tamaño máximo de PubSubClient se ajustará para incluir `ts`.
+`mqtt.publish` confirme éxito. El tamaño máximo de PubSubClient se ajusta para incluir `ts`.
+
+**Actualización feature 027**: una entrada puede contener timestamp Unix o `millis()` monotónico.
+Las entradas monotónicas se limitan a 24 horas y se convierten a Unix al recuperar NTP, antes de
+vaciar el buffer.
 
 **Rationale**: El buffer es deliberadamente volátil y debe seguir capturando sin bloquear el
 watchdog. No eliminar antes de publicar evita perder la entrada si la conexión vuelve a fallar.

@@ -15,7 +15,8 @@ El tópico y la autenticación TLS/ACL son los definidos por la spec 005 y no ca
   "temperatura": 23.4,
   "humedad": 47.0,
   "luminosidad": 65,
-  "ts": 1767225600
+  "ts": 1767225600,
+  "tsEstimado": true
 }
 ```
 
@@ -36,6 +37,10 @@ de recepción.
 
 ## Firmware
 
-Con NTP listo, el firmware añade `ts = time(nullptr)`. Sin NTP listo, publica sin `ts` y no
-almacena esa lectura en el buffer diferido. El buffer no cambia el topic ni el formato de los
-campos existentes.
+Con NTP listo, el firmware añade `ts = time(nullptr)` a la captura actual. Antes de la primera
+sincronización, conserva las capturas en RAM con `millis()` y no inicia MQTT/TLS; después estima
+su `ts` usando la diferencia monotónica y agrega `tsEstimado: true`. Las capturas con hora directa
+no llevan la marca. El buffer no cambia el topic ni los campos existentes de medición.
+
+El campo `tsEstimado` es opcional por compatibilidad. `true` requiere `ts`; el backend persiste
+la marca en `lecturas.timestamp_estimado` y guarda `false` cuando el campo falta o vale `false`.
