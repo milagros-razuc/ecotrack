@@ -15,5 +15,8 @@ RUN g++ -std=c++17 -Wall -Wextra -pedantic \
 RUN g++ -std=c++17 -Wall -Wextra -pedantic \
     tests/ota_state_test.cpp OtaState.cpp \
     -o ota_state_test && ./ota_state_test
+RUN g++ -std=c++17 -Wall -Wextra -pedantic \
+    tests/ota_updater_test.cpp OtaState.cpp \
+    -o ota_updater_test && ./ota_updater_test
 
 CMD ["sh", "-c", "./firmware_recovery_policy_test && ./preferences_key_length_test"]

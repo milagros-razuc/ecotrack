@@ -165,3 +165,21 @@ Si se agrega logging en el futuro, se deben redactar los encabezados
 | Bucle de reinicio por deseado retenido | RF-09 + D6 |
 | Subir `.merged.bin` en vez de `.ino.bin` | Script de registro valida el magic byte 0xE9 y el tamaño ≤ 1.966.080 |
 | Firmware de producción apunta a CA local (o al revés) | Compilar y probar ambos perfiles; F5 |
+
+## Etapa B: decisiones de implementación
+
+- Los timeouts OTA son `OTA_HTTP_CONNECT_TIMEOUT_MS=15000`,
+  `OTA_HTTP_READ_TIMEOUT_MS=15000` sin progreso y
+  `OTA_DOWNLOAD_TOTAL_TIMEOUT_MS=240000`. La sonda y las peticiones HTTP usan
+  el mismo CA y puerto de `EnrollmentClient`; con credenciales ya guardadas,
+  la verificación de este arranque usa `GET /health` (200), nunca repite el
+  enrolamiento de un dispositivo ya enrolado.
+- Los reportes usan QoS 0, desvío aprobado respecto del QoS 1 escrito en
+  `contracts/mqtt-ota.md`; no son retained.
+- `firmware_invalido` no publica reporte ni marca `lastHandledVersion`: el
+  esquema Zod de `otaReportedSchema` exige SemVer en `firmware`, por lo que el
+  backend rechazaría ese reporte. Los rechazos por hash o tamaño sí incluyen el
+  firmware SemVer validado del desired.
+- Los tests de PC verifican el flujo puro. Sin hardware no se consideran
+  verificados el comportamiento real de Preferences/Update, los errores de
+  escritura/abort ni el rollback del bootloader.

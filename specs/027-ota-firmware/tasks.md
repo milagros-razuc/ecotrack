@@ -3,10 +3,10 @@
 Leyenda: `[P]` paralelizable · `US#` historia · cada tarea de código incluye su test.
 
 ## Fase 0: Spike (de menor a mayor riesgo)
-- [ ] T001 Agregar `kFirmwareVersion` única (reemplaza el `fw` hardcodeado) y
+- [X] T001 Agregar `kFirmwareVersion` única (reemplaza el `fw` hardcodeado) y
   compilar la línea base 1.2.0, primera versión con receptor OTA. Equipos 1.1.0
-  quedan fuera y requieren USB. La constante ya apunta a 1.2.0; falta compilar
-  con el toolchain ESP32.
+  quedan fuera y requieren USB. Compilación de etapa A confirmada por el usuario
+  en Arduino IDE con core 3.3.10: 1.164.187 bytes (59 %).
 - [ ] T002 Pendiente de hardware/toolchain: OTA con URL fija en local (`Update` + `HTTPClient` + `setCACert`); verificar en el core ESP32 3.3.10 la API real de `Update` y si `abort()` evita activar la partición.
 - [ ] T003 Pendiente de hardware/toolchain: verificar `verifyRollbackLater()` y `esp_ota_mark_app_valid_cancel_rollback()` con un build que crashea (F3 manual).
 - [X] T004 D-A: implementar claim con `deviceId + deviceSecret`, hash SHA-256 y
@@ -40,19 +40,21 @@ Leyenda: `[P]` paralelizable · `US#` historia · cada tarea de código incluye 
 **CP0**
 
 ## Fase 1: Firmware (US1, US2, US3)
-- [ ] T010 [P] `OtaDecision.h`: parseo y validación del desired + tabla de
-  decisión (`tests/ota_decision_test.cpp`). Los tests de PC pasan; falta
-  verificar compilación con el toolchain ESP32.
+- [X] T010 [P] `OtaDecision.h`: parseo y validación del desired + tabla de
+  decisión (`tests/ota_decision_test.cpp`). Compilación de etapa A confirmada
+  por el usuario en Arduino IDE con core 3.3.10.
 - [ ] T011 [P] `OtaState`: persistencia `otastate` (`lastVersion`, `lastResult`,
   `pendingFirmware`, `pendingVersion`, `clientId`) con interfaz inyectable para
   test. Recuperación de metadatos huérfanos, orden de escritura y fallos
-  verificados en PC; falta verificar el adaptador Preferences con el toolchain
-  ESP32.
+  verificados en PC; falta verificar en hardware Preferences, reinicio y corte
+  de energía.
 - [ ] T012 `OtaUpdater`: descarga, SHA-256 en streaming, `abort()` ante hash o tamaño inválido, heap mínimo 40 KB, pausa de lecturas y cierre de MQTT durante la descarga
-- [ ] T013 Hook de rollback: `verifyRollbackLater()`, criterio de sano (WiFi + enrolamiento 200 + MQTT + reporte), temporizador de 5 min
-- [ ] T014 Integración en `.ino`: suscribir `ota/desired` QoS 1, publicar `ota/reported`, reporte posterior al reinicio (`applied` / `no_arranco_sano`)
-- [ ] T015 Flags `ECOTRACK_TEST_CRASH_ON_BOOT` y `ECOTRACK_TEST_NEVER_HEALTHY` (solo pruebas)
-- [ ] T016 Compilar perfil local y producción (F5)
+  Los tests de PC pasan; falta descargar en ESP32 y comprobar límites, abort y
+  comportamiento real de Update/HTTP.
+- [ ] T013 Hook de rollback: `verifyRollbackLater()`, criterio de sano (WiFi + enrolamiento 200 + MQTT + reporte), temporizador de 5 min. Falta provocar y observar rollback real en ESP32.
+- [ ] T014 Integración en `.ino`: suscribir `ota/desired` QoS 1, publicar `ota/reported`, reporte posterior al reinicio (`applied` / `no_arranco_sano`). Falta validar MQTT y reportes en el dispositivo.
+- [ ] T015 Flags `ECOTRACK_TEST_CRASH_ON_BOOT` y `ECOTRACK_TEST_NEVER_HEALTHY` (solo pruebas). Implementados; falta ejecutarlos en hardware y confirmar rollback.
+- [ ] T016 Compilar perfil local y producción (F5). Compilados con arduino-cli/core 3.3.10; falta comparar con F5 en Arduino IDE y ejecutar smoke test en ESP32.
 
 **CP1**: tests de PC verdes y F1 a F4, F6 sobre equipo con el deseado publicado a mano por MQTT.
 
