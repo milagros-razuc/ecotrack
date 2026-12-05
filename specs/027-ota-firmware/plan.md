@@ -94,7 +94,7 @@ Admin (UI) ──POST /ota──▶ Backend ──MQTT retained──▶ ESP32
 
 **Panel de plataforma** (`frontend/plataforma.html`)
 - `platform_admin` publica binarios con confirmación reforzada y consulta o
-  desactiva releases sin mostrar SHA-256 completo. La UI valida de forma
+  desactiva/reactiva releases sin mostrar SHA-256 completo. La UI valida de forma
   preventiva extensión, tamaño y magic byte; el backend vuelve a validar todo.
 
 ## Fases y puntos de control

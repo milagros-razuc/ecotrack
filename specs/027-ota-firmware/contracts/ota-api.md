@@ -56,24 +56,28 @@ username del autor.
 
 ### PATCH /api/plataforma/firmware/releases/:version
 
-Body: `{ "active": false }`. Es una desactivación lógica; no se permite reactivar
-por esta ruta.
-- 200 `{ "version": "X.Y.Z", "active": false }`; repetir una desactivación es
+Body: `{ "active": false }` para desactivar o `{ "active": true }` para reactivar.
+- 200 `{ "version": "X.Y.Z", "active": false }` o
+  `{ "version": "X.Y.Z", "active": true }`; repetir el estado actual es
   idempotente.
-- 400 cuerpo distinto de `{ "active": false }`.
+- 400 si el body no contiene exactamente un booleano `active`.
 - 401 sin sesión válida.
 - 403 rol no autorizado.
 - 404 versión inexistente.
 - 409 si uno o más dispositivos asociados tienen estado derivado `pendiente`,
   `descargando` o `sin_respuesta`. El body es
   `{ "error": "No se puede desactivar mientras haya OTAs en curso", "dispositivosAfectados": n }`,
-  donde `n` cuenta dispositivos distintos. No se desactiva el release ni se
-  modifican claim, descarga o retained.
+  donde `n` cuenta dispositivos distintos. Este conflicto aplica al solicitar
+  `active: false`; no se desactiva el release ni se modifican claim, descarga o
+  retained.
 
 La desactivación solo se completa cuando no hay dispositivos afectados; conserva
 el registro y el archivo. La ruta existente de solicitud de cliente ya rechaza
 releases inactivos y `GET /api/firmware/releases` para admins de cliente los
-omite. El GET de plataforma sigue mostrando releases inactivos con `active=false`.
+omite. El GET de plataforma sigue mostrando releases inactivos con `active=false`;
+al reactivar, el release vuelve a aparecer en el catálogo de clientes. Se auditan
+publicación, desactivación y reactivación, sin registrar el binario ni el SHA-256
+completo.
 
 ## GET /api/firmware/releases (admin)
 Lista releases activos: `[{ version, sha256, sizeBytes, notes, createdAt }]`.

@@ -114,23 +114,26 @@ asignada.
   versión, tamaño, los primeros 12 caracteres del SHA-256, notas, estado,
   fecha y autor. El endpoint de clientes existente continúa devolviendo solo
   releases activos.
-- RF-18 Desactivar cambia `active` a `false` solo si ningún dispositivo tiene
-  ese release en estado derivado `pendiente`, `descargando` o `sin_respuesta`.
-  Si hay alguno, devuelve 409 y la cantidad de dispositivos afectados, sin
-  desactivar el release ni modificar claim, descarga o retained. Devuelve 404 si
-  la versión no existe y conserva el registro y el archivo. Desactivado, deja de
-  aparecer en la lista de releases disponibles para admins de cliente; el panel
-  de plataforma sigue mostrando el registro con `active=false`.
-- RF-19 La publicación y desactivación se auditan con versión, tamaño y autor,
-  sin guardar el binario ni el SHA-256 completo.
+- RF-18 `PATCH` acepta `active: false` para desactivar y `active: true` para
+  reactivar un release existente. Desactivar cambia `active` a `false` solo si
+  ningún dispositivo tiene ese release en estado derivado `pendiente`,
+  `descargando` o `sin_respuesta`. Si hay alguno, devuelve 409 y la cantidad de
+  dispositivos afectados, sin desactivar el release ni modificar claim, descarga
+  o retained. Devuelve 404 si la versión no existe y conserva el registro y el
+  archivo. Desactivado, deja de aparecer en la lista de releases disponibles para
+  admins de cliente; el panel de plataforma sigue mostrando la fila inactiva.
+  Reactivar vuelve a incluirlo en el catálogo de clientes. Repetir el estado
+  actual es idempotente.
+- RF-19 La publicación, desactivación y reactivación se auditan con acción,
+  versión, tamaño y autor, sin guardar el binario ni el SHA-256 completo.
 - RF-20 La publicación aplica un límite de intentos por usuario de plataforma,
   siguiendo la política de alta de clientes: máximo 5 intentos por 15 minutos,
   incluyendo solicitudes que terminan en validación 400 o conflicto 409.
-- RF-21 El panel de plataforma permite publicar un `.bin` y desactivar releases.
-  La publicación requiere confirmación reforzada mostrando versión, tamaño y
-  advertencia de alcance a todos los clientes; el operador debe escribir la
-  versión para confirmar. La validación local de extensión, tamaño y magic byte
-  es informativa y no sustituye la validación del backend.
+- RF-21 El panel de plataforma permite publicar un `.bin`, desactivar y reactivar
+  releases. La publicación requiere confirmación reforzada mostrando versión,
+  tamaño y advertencia de alcance a todos los clientes; el operador debe escribir
+  la versión para confirmar. La validación local de extensión, tamaño y magic
+  byte es informativa y no sustituye la validación del backend.
 - RF-22 El SHA-256 calculado en el servidor permite detectar corrupción, pero no
   autentica una publicación maliciosa. El único control sobre quién publica es
   la cuenta `platform_admin`; la firma de imágenes queda fuera de alcance. La
@@ -209,7 +212,9 @@ rotarla o revocarla sin cambiar el secreto de fábrica y usarla solo para el cla
   Cuando no hay dispositivos en esos estados, la desactivación conserva el
   registro y archivo y no publica ni limpia mensajes MQTT. El catálogo del admin
   de cliente solo muestra releases activos; el panel de plataforma conserva la
-  fila inactiva para consulta.
+  fila inactiva para consulta. `PATCH active=true` permite reactivar un release
+  desactivado; la operación es idempotente y vuelve a mostrarlo a los admins de
+  cliente.
 - D-E: las notas de publicación admiten hasta 500 caracteres. El límite de
   publicación es de 5 intentos por usuario cada 15 minutos, siguiendo los valores
   predeterminados del limitador de alta de clientes.

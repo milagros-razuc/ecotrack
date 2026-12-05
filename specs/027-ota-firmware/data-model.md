@@ -78,4 +78,6 @@ mientras algún dispositivo asociado tenga estado derivado `pendiente`,
 `descargando` o `sin_respuesta`; la respuesta incluye la cantidad de dispositivos
 distintos y no cambia el release, claim, descarga ni retained. Cuando no hay
 dispositivos afectados, se conserva el registro y el archivo, y el release deja
-de aparecer en el catálogo de clientes.
+de aparecer en el catálogo de clientes. Un `platform_admin` puede reactivarlo
+con `active = true`, devolviéndolo al catálogo de clientes; ambos cambios de
+estado se auditan.

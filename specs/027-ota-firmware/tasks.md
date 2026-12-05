@@ -145,18 +145,20 @@ Leyenda: `[P]` paralelizable · `US#` historia · cada tarea de código incluye 
   `comun`), 201, 400, 409, 413, 429, hash del servidor, nombre, traversal y
   limpieza ante fallos; enviar más de 1.966.080 bytes y verificar 413 sin que
   `Content-Length` permita evitar el límite.
-- [ ] T062 Endpoints globales GET y PATCH de desactivación lógica. Tests para
+- [ ] T062 Endpoints globales GET y PATCH de activación/desactivación. Tests para
   lista activa/inactiva, 404, desaparición del catálogo de admins de cliente y
   409 con conteo de dispositivos distintos en estados derivados pendiente,
   descargando o sin_respuesta. Confirmar que el conflicto no desactiva el release
   ni modifica claim, descarga o retained; el panel de plataforma sigue listando
-  el release desactivado.
+  el release desactivado. Tests de `active: true` para reactivar, incluirlo de
+  nuevo en el catálogo de clientes e idempotencia de ambos estados.
 - [ ] T063 Auditoría de publicación y desactivación con versión, tamaño y actor;
-  tests que comprueben que no se registra el binario ni el SHA-256 completo.
+  incluir reactivación; tests que comprueben que no se registra el binario ni el
+  SHA-256 completo.
 - [ ] T064 Sección de releases en `plataforma.html`, visible solo para
   `platform_admin`: validación preventiva, confirmación reforzada, publicación,
-  listado y desactivación. Tests nombrados para rol, archivo, confirmación,
-  409/413/403 y escape de datos.
+  listado, desactivación y reactivación. Tests nombrados para rol, archivo,
+  confirmación, 409/413/403, cambios de estado e idempotencia, y escape de datos.
 - [ ] T065 Volumen local `FIRMWARE_DIR` lectura/escritura y documentación del
   riesgo; validar configuración Compose. Producción queda fuera (T033 pendiente).
 - [ ] T066 CI completo y regresión de `scripts/register-firmware.js`; anotación
@@ -167,7 +169,9 @@ Decisión de desactivación: responder 409 con `dispositivosAfectados` mientras
 haya un dispositivo asociado en `pendiente`, `descargando` o `sin_respuesta`;
 no cambiar el release, claim, descarga ni retained. Tras una desactivación válida,
 el release se conserva y solo desaparece del catálogo de admins de cliente.
+`PATCH active: true` permite reactivarlo y volver a incluirlo en ese catálogo.
 
-**CP6**: publicación de binario, listado y desactivación funcionan en local;
+**CP6**: publicación de binario, listado, desactivación y reactivación funcionan
+en local;
 la desactivación devuelve 409 con conteo cuando hay OTAs en curso y solo se
 completa cuando no existen dispositivos en esos estados. No se requiere migración.
