@@ -1,4 +1,4 @@
-# Plan: OTA del firmware (027)
+# Plan: OTA del firmware (028)
 
 ## Arquitectura
 
@@ -21,7 +21,7 @@ Admin (UI) ──POST /ota──▶ Backend ──MQTT retained──▶ ESP32
 **Backend** (`backend/`)
 - Migración `023_device_ota.sql`: confirmada libre al listar las migraciones existentes
   (`014` a `022`; la última es `022_device_shadow.sql`). Existe
-  `specs/026-seccion-clientes-platform/`, pero 027 no depende de él ni de una
+  `specs/026-seccion-clientes-platform/`, pero 028 no depende de él ni de una
   migración 026.
 - `services/deviceOta.service.js`: solicitud, estado derivado, reportes, ciclo de vida.
 - `mqtt/client.js`: suscribir `ota/reported`, publicar `ota/desired`.

@@ -64,7 +64,7 @@ curso por el resultado terminal.
 `023_device_ota.sql`, con `IF NOT EXISTS`, sin tocar `dispositivos` ni
 `device_shadow`. Está libre: el máximo actual es `022_device_shadow.sql` y no
 existe una migración 023 previa. Existe `specs/026-seccion-clientes-platform/`,
-pero 027 no depende de ella ni necesita una migración 026. Rollback: detener
+pero 028 no depende de ella ni necesita una migración 026. Rollback: detener
 publicaciones OTA, quitar ACL de `ota/*`, borrar tablas solo después de backup.
 
 ## Ciclo de vida

@@ -1,4 +1,4 @@
-# Tasks: OTA del firmware (027)
+# Tasks: OTA del firmware (028)
 
 Leyenda: `[P]` paralelizable · `US#` historia · cada tarea de código incluye su test.
 

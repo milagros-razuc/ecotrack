@@ -1,11 +1,11 @@
-# Spec 027: Actualización OTA del firmware
+# Spec 028: Actualización OTA del firmware
 
 Estado: Draft · Fecha: 2026-11-21 · Compromiso: diciembre 2026 (proyecto final)
 Depende de: 025 (device shadow del intervalo), 014 (enrolamiento).
 
 Base técnica verificada en el repositorio:
 - La última migración existente es `022_device_shadow.sql`; por lo tanto `023_device_ota.sql` está libre.
-- Existe el paquete `specs/026-seccion-clientes-platform/`, confirmado, pero 027 no depende
+- Existe el paquete `specs/026-seccion-clientes-platform/`, confirmado, pero 028 no depende
   de él ni modifica su spec. Corrige el dato anterior: no hay ausencia de 026.
 - El dispositivo obtiene `serverHost` y `deviceId` de la identidad de fábrica guardada en NVS
   (`DeviceConfig.cpp:45-52`) y usa el puerto HTTPS 443 del perfil para llamadas HTTPS
