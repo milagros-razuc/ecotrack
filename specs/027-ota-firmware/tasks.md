@@ -151,7 +151,11 @@ Leyenda: `[P]` paralelizable · `US#` historia · cada tarea de código incluye 
   descargando o sin_respuesta. Confirmar que el conflicto no desactiva el release
   ni modifica claim, descarga o retained; el panel de plataforma sigue listando
   el release desactivado. Tests de `active: true` para reactivar, incluirlo de
-  nuevo en el catálogo de clientes e idempotencia de ambos estados.
+  nuevo en el catálogo de clientes e idempotencia de ambos estados. Verificar en
+  una prueba que el `SELECT ... FOR UPDATE`, el conteo y la actualización se
+  ejecutan en una única transacción y que el conflicto revierte sin cambiar
+  `active`. Documentar y no intentar cerrar la ventana concurrente con
+  `POST /api/dispositivos/:codigo/ota`, que no toma ese bloqueo; no cambiar T024.
 - [ ] T063 Auditoría de publicación y desactivación con versión, tamaño y actor;
   incluir reactivación; tests que comprueben que no se registra el binario ni el
   SHA-256 completo.
@@ -172,6 +176,7 @@ el release se conserva y solo desaparece del catálogo de admins de cliente.
 `PATCH active: true` permite reactivarlo y volver a incluirlo en ese catálogo.
 
 **CP6**: publicación de binario, listado, desactivación y reactivación funcionan
-en local;
-la desactivación devuelve 409 con conteo cuando hay OTAs en curso y solo se
-completa cuando no existen dispositivos en esos estados. No se requiere migración.
+en local; la desactivación devuelve 409 con conteo cuando hay OTAs en curso y
+solo se completa cuando no existen dispositivos en esos estados. La comprobación,
+el conteo y el cambio quedan en la transacción con bloqueo documentada; se acepta
+la carrera con `POST /ota` por no compartir el bloqueo. No se requiere migración.

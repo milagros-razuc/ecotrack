@@ -81,3 +81,9 @@ dispositivos afectados, se conserva el registro y el archivo, y el release deja
 de aparecer en el catálogo de clientes. Un `platform_admin` puede reactivarlo
 con `active = true`, devolviéndolo al catálogo de clientes; ambos cambios de
 estado se auditan.
+
+La comprobación/conteo y la desactivación se realizan en una transacción que
+bloquea la fila de `firmware_release` mediante `SELECT ... FOR UPDATE`. Este
+bloqueo no es compartido por `POST /api/dispositivos/:codigo/ota`; queda una
+ventana residual aceptada para una solicitud concurrente que valide antes del
+cambio de `active` y asigne la OTA después del conteo. T024 no se modifica.

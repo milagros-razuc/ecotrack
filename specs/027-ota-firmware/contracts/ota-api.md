@@ -71,13 +71,20 @@ Body: `{ "active": false }` para desactivar o `{ "active": true }` para reactiva
   `active: false`; no se desactiva el release ni se modifican claim, descarga o
   retained.
 
-La desactivación solo se completa cuando no hay dispositivos afectados; conserva
-el registro y el archivo. La ruta existente de solicitud de cliente ya rechaza
-releases inactivos y `GET /api/firmware/releases` para admins de cliente los
-omite. El GET de plataforma sigue mostrando releases inactivos con `active=false`;
-al reactivar, el release vuelve a aparecer en el catálogo de clientes. Se auditan
-publicación, desactivación y reactivación, sin registrar el binario ni el SHA-256
-completo.
+Para `active: false`, la fila del release se bloquea con `SELECT ... FOR UPDATE`;
+el conteo de dispositivos distintos y la actualización de `active=false` ocurren
+en la misma transacción. Si el conteo es cero, se desactiva y conserva el registro
+y el archivo. La ruta existente de solicitud de cliente rechaza releases
+inactivos y `GET /api/firmware/releases` para admins de cliente los omite; el GET
+de plataforma sigue mostrando inactivos con `active=false`. `active: true`
+reactiva el release, que vuelve a aparecer en el catálogo de clientes.
+
+El bloqueo serializa las operaciones de desactivación sobre esa fila, pero no
+coordina con `POST /api/dispositivos/:codigo/ota`, que no toma el mismo bloqueo.
+Queda aceptada la ventana en la que un POST concurrente puede validar el release
+como activo antes de la desactivación y asignar una OTA después del conteo; no se
+cambia T024 en este tramo. Publicación, desactivación y reactivación se auditan,
+sin registrar el binario ni el SHA-256 completo.
 
 ## GET /api/firmware/releases (admin)
 Lista releases activos: `[{ version, sha256, sizeBytes, notes, createdAt }]`.

@@ -70,9 +70,9 @@ Como `platform_admin`, quiero publicar, consultar y desactivar releases para
 administrar de forma centralizada qué versiones pueden elegir los clientes.
 La publicación requiere confirmar la versión, el tamaño del binario y que el
 firmware se ejecutará en los dispositivos de todos los clientes. Criterio: un
-release publicado aparece en el catálogo global; al desactivarlo deja de estar
-disponible para nuevas solicitudes de clientes sin interrumpir una OTA ya
-asignada.
+release publicado aparece en el catálogo global. La desactivación devuelve 409
+con la cantidad de dispositivos afectados mientras haya alguna OTA en curso;
+cuando no quedan dispositivos afectados, deja de ofrecerse a los clientes.
 
 ## Requisitos funcionales
 
@@ -114,16 +114,16 @@ asignada.
   versión, tamaño, los primeros 12 caracteres del SHA-256, notas, estado,
   fecha y autor. El endpoint de clientes existente continúa devolviendo solo
   releases activos.
-- RF-18 `PATCH` acepta `active: false` para desactivar y `active: true` para
-  reactivar un release existente. Desactivar cambia `active` a `false` solo si
-  ningún dispositivo tiene ese release en estado derivado `pendiente`,
-  `descargando` o `sin_respuesta`. Si hay alguno, devuelve 409 y la cantidad de
-  dispositivos afectados, sin desactivar el release ni modificar claim, descarga
-  o retained. Devuelve 404 si la versión no existe y conserva el registro y el
-  archivo. Desactivado, deja de aparecer en la lista de releases disponibles para
-  admins de cliente; el panel de plataforma sigue mostrando la fila inactiva.
-  Reactivar vuelve a incluirlo en el catálogo de clientes. Repetir el estado
-  actual es idempotente.
+- RF-18 `PATCH active:false` desactiva un release solo si ningún dispositivo
+  tiene ese release en estado derivado `pendiente`, `descargando` o
+  `sin_respuesta`. La comprobación y el conteo de dispositivos distintos y la
+  actualización de `active=false` se realizan en una misma transacción, con
+  bloqueo `SELECT ... FOR UPDATE` de la fila del release. Si hay dispositivos
+  afectados, devuelve 409 con el conteo y deja el release sin cambios, sin
+  modificar claim, descarga o retained. Devuelve 404 si la versión no existe y
+  conserva el registro y el archivo. Si no hay dispositivos afectados, desactiva
+  el release; este deja de aparecer en el catálogo de admins de cliente y sigue
+  visible como inactivo en el panel de plataforma.
 - RF-19 La publicación, desactivación y reactivación se auditan con acción,
   versión, tamaño y autor, sin guardar el binario ni el SHA-256 completo.
 - RF-20 La publicación aplica un límite de intentos por usuario de plataforma,
@@ -205,19 +205,23 @@ rotarla o revocarla sin cambiar el secreto de fábrica y usarla solo para el cla
 - D-C: `OTA_MIN_FIRMWARE_VERSION = "1.2.0"`. Es la primera versión que incluye el
   receptor OTA. Un equipo en 1.1.0 queda fuera de OTA y recibe por USB antes de
   poder ser actualizado remotamente.
-- D-D: desactivar un release bloquea nuevas solicitudes de clientes, pero no
-  se permite mientras un dispositivo asociado tenga estado derivado
-  `pendiente`, `descargando` o `sin_respuesta`: se responde 409 con el número de
-  dispositivos afectados y no se cambia el release, claim, descarga ni retained.
-  Cuando no hay dispositivos en esos estados, la desactivación conserva el
-  registro y archivo y no publica ni limpia mensajes MQTT. El catálogo del admin
-  de cliente solo muestra releases activos; el panel de plataforma conserva la
-  fila inactiva para consulta. `PATCH active=true` permite reactivar un release
-  desactivado; la operación es idempotente y vuelve a mostrarlo a los admins de
-  cliente.
+- D-D: la desactivación se rechaza con 409 y la cantidad de dispositivos
+  afectados mientras exista al menos un dispositivo asociado en estado derivado
+  `pendiente`, `descargando` o `sin_respuesta`. Si no hay dispositivos en esos
+  estados, el release se desactiva y deja de ofrecerse a los admins de cliente;
+  el panel de plataforma conserva la fila inactiva. El registro y el archivo se
+  conservan; no se modifican claim, descarga ni retained.
 - D-E: las notas de publicación admiten hasta 500 caracteres. El límite de
   publicación es de 5 intentos por usuario cada 15 minutos, siguiendo los valores
   predeterminados del limitador de alta de clientes.
+- D-F: `PATCH active=true` permite reactivar un release desactivado. La operación
+  es idempotente y vuelve a ofrecer el release a los admins de cliente.
+- D-G: el conteo de dispositivos afectados y el cambio de `active` ocurren en
+  una misma transacción con bloqueo `SELECT ... FOR UPDATE` de la fila del
+  release. `POST /api/dispositivos/:codigo/ota` no toma ese bloqueo, por lo que
+  queda aceptada la ventana en la que un POST puede validar el release activo
+  antes de la desactivación y asignar la OTA después del conteo. No se modifica
+  T024 para cerrar esta ventana en este tramo.
 
 ## Publicación desde el panel de plataforma
 

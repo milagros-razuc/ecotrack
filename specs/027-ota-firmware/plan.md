@@ -32,8 +32,13 @@ Admin (UI) ──POST /ota──▶ Backend ──MQTT retained──▶ ESP32
   y las rutas de plataforma. El upload HTTP se transmite con límite estricto,
   sin multer ni dependencias nuevas; el hash se calcula en servidor.
 - Rutas `/api/plataforma/firmware/releases`: solo `platform_admin`, incluyendo
-  publicación, listado global y desactivación lógica. Las rutas tenant existentes
-  permanecen sin cambios y listan solo releases activos.
+  publicación, listado global, desactivación y reactivación. La desactivación
+  cuenta los dispositivos afectados y actualiza `active` dentro de una transacción
+  que bloquea la fila del release (`SELECT ... FOR UPDATE`); no cambia claim,
+  descarga ni retained. `POST /api/dispositivos/:codigo/ota` no toma ese bloqueo,
+  por lo que queda aceptada una ventana de carrera entre solicitud y desactivación
+  (ver D-G); T024 no se modifica. Las rutas tenant existentes permanecen sin
+  cambios y listan solo releases activos.
 - Variables: `FIRMWARE_DIR`, `OTA_MIN_FIRMWARE_VERSION`, `OTA_NO_RESPONSE_TIMEOUT_SECONDS`.
 - OTA_MIN_FIRMWARE_VERSION fija en `1.2.0`.
 - La descarga usa un token de 32 bytes aleatorios mínimo, generado en cada
