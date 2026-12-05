@@ -318,12 +318,13 @@ test('el filtro reclamado_sin_enrolar usa el mapa explícito de estados', async 
   assert.ok(body.items.some((device) => device.codigo === platform.devices[1]));
 });
 
-test('ultima_lectura solo contiene timestamp', async () => {
+test('ultima_lectura expone timestamp y si fue estimado', async () => {
   const response = await request('/api/plataforma/dispositivos');
   assert.equal(response.status, 200);
   const body = await json(response);
   const enrolled = body.items.find((device) => device.codigo === platform.devices[2]);
-  assert.deepEqual(Object.keys(enrolled.ultima_lectura), ['timestamp']);
+  assert.deepEqual(Object.keys(enrolled.ultima_lectura), ['timestamp', 'timestamp_estimado']);
+  assert.equal(enrolled.ultima_lectura.timestamp_estimado, false);
 });
 
 test('la última lectura usa ventana de 30 días y se separa de última conexión', async () => {

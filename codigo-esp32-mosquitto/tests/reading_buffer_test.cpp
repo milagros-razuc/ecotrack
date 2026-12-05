@@ -4,7 +4,8 @@
 #include "../ReadingBuffer.h"
 
 ReadingBufferEntry entry(uint32_t ts) {
-  return {ts, static_cast<float>(ts), 47.0f, 65};
+  return {ts, static_cast<float>(ts), 47.0f, 65,
+          ReadingTimeBasis::unixEpoch};
 }
 
 int main() {
@@ -17,18 +18,18 @@ int main() {
 
   ReadingBufferEntry front{};
   assert(buffer.peek(front));
-  assert(front.ts == 1);
+  assert(front.timeValue == 1);
   assert(buffer.push(entry(4)));
   assert(buffer.size() == 3);
   assert(buffer.peek(front));
-  assert(front.ts == 2);
+  assert(front.timeValue == 2);
 
   assert(buffer.discardFront());
   assert(buffer.peek(front));
-  assert(front.ts == 3);
+  assert(front.timeValue == 3);
   assert(buffer.discardFront());
   assert(buffer.peek(front));
-  assert(front.ts == 4);
+  assert(front.timeValue == 4);
   assert(buffer.discardFront());
   assert(buffer.empty());
   assert(!buffer.discardFront());
@@ -43,7 +44,7 @@ int main() {
   }
   assert(largeBuffer.size() == 360);
   assert(largeBuffer.peek(front));
-  assert(front.ts == 2);
+  assert(front.timeValue == 2);
   std::cout << "OK: capacidad 360 descarta la mas antigua" << std::endl;
 
   ReadingBuffer<3> wrappedBuffer;
@@ -52,7 +53,7 @@ int main() {
   }
   for (uint32_t expectedTs = 8; expectedTs <= 10; ++expectedTs) {
     assert(wrappedBuffer.peek(front));
-    assert(front.ts == expectedTs);
+    assert(front.timeValue == expectedTs);
     assert(wrappedBuffer.discardFront());
   }
   assert(wrappedBuffer.empty());
@@ -63,22 +64,22 @@ int main() {
   assert(forwardingBuffer.push(entry(2)));
   const size_t published = flushReadingBuffer(
       forwardingBuffer, 3, [](const ReadingBufferEntry& publishedEntry) {
-        return publishedEntry.ts != 1;
+        return publishedEntry.timeValue != 1;
       });
   assert(published == 0);
   assert(forwardingBuffer.size() == 2);
   assert(forwardingBuffer.peek(front));
-  assert(front.ts == 1);
+  assert(front.timeValue == 1);
   assert(forwardingBuffer.push(entry(4)));
   assert(forwardingBuffer.size() == 3);
   assert(forwardingBuffer.peek(front));
-  assert(front.ts == 1);
+  assert(front.timeValue == 1);
   assert(forwardingBuffer.discardFront());
   assert(forwardingBuffer.peek(front));
-  assert(front.ts == 2);
+  assert(front.timeValue == 2);
   assert(forwardingBuffer.discardFront());
   assert(forwardingBuffer.peek(front));
-  assert(front.ts == 4);
+  assert(front.timeValue == 4);
   std::cout << "OK: fallo de publish conserva la cabeza" << std::endl;
 
   ReadingBuffer<360> shadowIntervalBuffer;
@@ -108,8 +109,26 @@ int main() {
 
   for (uint32_t expectedTs = 1; expectedTs <= 5; ++expectedTs) {
     assert(shadowIntervalBuffer.peek(front));
-    assert(front.ts == expectedTs);
+    assert(front.timeValue == expectedTs);
     assert(shadowIntervalBuffer.discardFront());
   }
   std::cout << "OK: intervalos 30/10/3600 no alteran FIFO del buffer" << std::endl;
+
+  ReadingBufferEntry monotonic = {
+      15000, 20.0f, 50.0f, 40, ReadingTimeBasis::monotonicMillis};
+  uint32_t estimated = 0;
+  assert(estimateUnixTimestamp(monotonic, 60000, 1796400000, estimated));
+  assert(estimated == 1796399955);
+  ReadingBufferEntry secondMonotonic = {
+      42000, 21.0f, 51.0f, 41, ReadingTimeBasis::monotonicMillis};
+  assert(estimateUnixTimestamp(secondMonotonic, 60000, 1796400000, estimated));
+  assert(estimated == 1796399982);
+  assert(!isExpiredMonotonicReading(monotonic, 24UL * 60UL * 60UL * 1000UL + 14999));
+  assert(!isExpiredMonotonicReading(monotonic, 24UL * 60UL * 60UL * 1000UL + 15000));
+  assert(isExpiredMonotonicReading(monotonic, 24UL * 60UL * 60UL * 1000UL + 15001));
+  ReadingBufferEntry wrappedMonotonic = {
+      0xFFFFFF00U, 20.0f, 50.0f, 40, ReadingTimeBasis::monotonicMillis};
+  assert(estimateUnixTimestamp(wrappedMonotonic, 500U, 1796400000, estimated));
+  assert(estimated == 1796400000);
+  std::cout << "OK: timestamp monotónico reconstruido y edad máxima de 24 h" << std::endl;
 }

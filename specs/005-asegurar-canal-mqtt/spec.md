@@ -118,7 +118,10 @@ diagramas con la configuración efectiva del broker, backend y firmware.
 - **FR-005**: El backend MUST validar la cadena de confianza del certificado del broker mediante
   el CA configurado y MUST rechazar conexiones que no puedan validarse.
 - **FR-006**: El firmware del ESP32 MUST sincronizar la hora por NTP antes de validar el
-  certificado y MUST validar el CA del broker antes de aceptar la conexión MQTT.
+  certificado y MUST validar el CA del broker antes de aceptar la conexión MQTT. La sincronización
+  inicial intenta `pool.ntp.org` durante 10 segundos y luego `time.cloudflare.com` durante 10
+  segundos; si ambos fallan, reintenta el ciclo cada 60 segundos. La espera no debe desactivar TLS
+  ni su validación del CA.
 - **FR-007**: El sistema MUST conservar el tópico `ecotrack/<deviceId>/lecturas` y el payload
   JSON vigente, sin cambios incompatibles con el firmware desplegado.
 - **FR-008**: La documentación MUST describir el puerto TLS, certificados, SAN, CA, configuración
@@ -170,6 +173,9 @@ diagramas con la configuración efectiva del broker, backend y firmware.
   fuera del control de versiones.
 - La sincronización NTP depende de que el dispositivo ya tenga conectividad WiFi; si falla, no
   se habilita una conexión MQTT presentada como validada.
+- La falta de hora inicial no impide que el firmware capture y conserve muestras en RAM; el
+  detalle de sus timestamps monotónicos y su envío posterior se define en la spec 006 y la
+  feature 027.
 - El contrato de ingesta existente, la validación del payload y la asociación backend-dispositivo
   permanecen sin cambios funcionales.
 - Requisitos relacionados: RF03, RF04, RF05, RF12, RF18, RI16, RI21, RI22, RI24, RE03, RE05,

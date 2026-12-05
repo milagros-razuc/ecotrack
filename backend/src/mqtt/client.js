@@ -428,6 +428,7 @@ async function procesarMensaje(io, topic, message, recibidaEn = new Date()) {
         humedad: data.humedad,
         luminosidad: data.luminosidad,
         timestamp: captureAt,
+        timestampEstimado: data.tsEstimado === true,
       });
 
       console.log(`Lectura guardada de ${dispositivoCodigo}:`, data);

@@ -124,6 +124,14 @@ test('ts válido se almacena como fecha de captura', async () => {
   assert.strictEqual(new Date(rows[0].timestamp).getTime(), captureAt.getTime());
 });
 
+test('ts estimado se conserva en la lectura y payload legacy mantiene false', async () => {
+  const captureAt = new Date(receivedAt.getTime() - 10 * MINUTE);
+  await send(payload({ ts: unix(captureAt), tsEstimado: true }));
+  await send(payload({ ts: unix(captureAt), tsEstimado: false }));
+  const rows = await readings();
+  assert.deepEqual(rows.map((row) => row.timestamp_estimado).sort(), [false, true]);
+});
+
 test('ts futuro mayor de un minuto, anterior a 24 horas y tipos inválidos se rechazan', async () => {
   for (const ts of [
     unix(new Date(receivedAt.getTime() + 61 * 1000)),

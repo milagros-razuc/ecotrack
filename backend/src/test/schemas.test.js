@@ -128,6 +128,24 @@ test('CP-RF04 acepta fw opcional como campo de lectura', () => {
   assert.equal(result.data.fw, '01.002.0003');
 });
 
+test('CP-RF23 acepta tsEstimado cuando hay timestamp y mantiene payload legacy', () => {
+  assert.equal(lecturaMqttSchema.safeParse(validPayload).success, true);
+  assert.equal(lecturaMqttSchema.safeParse({
+    ...validPayload,
+    ts: 1796400000,
+    tsEstimado: true,
+  }).success, true);
+  assert.equal(lecturaMqttSchema.safeParse({
+    ...validPayload,
+    ts: 1796400000,
+    tsEstimado: false,
+  }).success, true);
+});
+
+test('CP-RF23 rechaza tsEstimado true sin ts', () => {
+  assertSchemaRejects({ ...validPayload, tsEstimado: true }, ['ts']);
+});
+
 test('CP-RF04 conserva una lectura aunque fw sea inválido', () => {
   const result = lecturaMqttSchema.safeParse({
     ...validPayload,

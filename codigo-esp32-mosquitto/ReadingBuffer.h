@@ -4,12 +4,43 @@
 #include <stddef.h>
 #include <stdint.h>
 
+enum class ReadingTimeBasis : uint8_t {
+  unixEpoch,
+  monotonicMillis,
+};
+
 struct ReadingBufferEntry {
-  uint32_t ts;
+  uint32_t timeValue;
   float temperatura;
   float humedad;
   int luminosidad;
+  ReadingTimeBasis timeBasis;
 };
+
+constexpr uint32_t kMaxBufferedReadingAgeMs = 24UL * 60UL * 60UL * 1000UL;
+
+inline bool estimateUnixTimestamp(const ReadingBufferEntry& entry,
+                                  uint32_t syncMillis,
+                                  uint32_t syncEpoch,
+                                  uint32_t& estimatedEpoch) {
+  if (entry.timeBasis == ReadingTimeBasis::unixEpoch) {
+    estimatedEpoch = entry.timeValue;
+    return true;
+  }
+
+  const uint32_t elapsedMs = syncMillis - entry.timeValue;
+  if (elapsedMs > kMaxBufferedReadingAgeMs) return false;
+  const uint32_t elapsedSeconds = elapsedMs / 1000UL;
+  if (elapsedSeconds > syncEpoch) return false;
+  estimatedEpoch = syncEpoch - elapsedSeconds;
+  return true;
+}
+
+inline bool isExpiredMonotonicReading(const ReadingBufferEntry& entry,
+                                      uint32_t nowMillis) {
+  return entry.timeBasis == ReadingTimeBasis::monotonicMillis &&
+         nowMillis - entry.timeValue > kMaxBufferedReadingAgeMs;
+}
 
 template <size_t Capacity>
 class ReadingBuffer {

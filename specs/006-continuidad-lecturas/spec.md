@@ -39,10 +39,11 @@ Como usuario del sistema, necesito que cada lectura refleje el momento en que fu
 **Acceptance Scenarios**:
 
 1. **Given** un nodo con el reloj sincronizado, **When** publica una lectura con `ts` en segundos Unix UTC, **Then** el backend la almacena usando ese valor como fecha de captura.
-2. **Given** un nodo cuyo reloj todavía no fue sincronizado, **When** publica una lectura sin `ts`, **Then** el backend la almacena con la hora de recepción y el nodo no la incorpora al buffer de lecturas diferidas.
-3. **Given** existe una lectura recibida recientemente y otra con fecha de captura anterior, **When** se consulta la última lectura del dispositivo, **Then** se devuelve la más reciente por fecha de captura y la lectura diferida no la reemplaza.
-4. **Given** una lectura diferida pertenece al mes calendario anterior, **When** se almacena y consulta el histórico, **Then** queda en la partición mensual y agregado correspondiente a su fecha de captura.
-5. **Given** se consulta la última conexión del dispositivo, **When** llegan lecturas con o sin atraso, **Then** se actualiza con la hora de recepción y no con el `ts` de la lectura.
+2. **Given** un nodo cuyo reloj todavía no fue sincronizado, **When** llega el intervalo de captura, **Then** el nodo conserva la muestra en RAM con su tiempo monotónico y no inicia MQTT/TLS; tras sincronizar, reconstruye `ts` y publica la muestra con `tsEstimado: true`.
+3. **Given** un payload legacy llega sin `ts`, **When** el backend lo recibe, **Then** mantiene la compatibilidad existente y usa la hora de recepción.
+4. **Given** existe una lectura recibida recientemente y otra con fecha de captura anterior, **When** se consulta la última lectura del dispositivo, **Then** se devuelve la más reciente por fecha de captura y la lectura diferida no la reemplaza.
+5. **Given** una lectura diferida pertenece al mes calendario anterior, **When** se almacena y consulta el histórico, **Then** queda en la partición mensual y agregado correspondiente a su fecha de captura.
+6. **Given** se consulta la última conexión del dispositivo, **When** llegan lecturas con o sin atraso, **Then** se actualiza con la hora de recepción y no con el `ts` de la lectura.
 
 ---
 
@@ -82,7 +83,7 @@ Como responsable de operación, necesito que una lectura que llega con más de c
 - **FR-005**: El buffer MUST ser volátil y MUST NOT recuperar lecturas que existían antes de un reinicio del dispositivo.
 - **FR-006**: Cada lectura capturada con el reloj sincronizado MUST publicarse con `ts`, expresado como fecha y hora UTC en segundos Unix.
 - **FR-007**: El backend MUST almacenar una lectura con `ts` usando la fecha de captura indicada, en vez de sustituirla por la hora de recepción.
-- **FR-008**: Si el reloj del dispositivo todavía no está sincronizado, el dispositivo MUST publicar la lectura sin `ts` y MUST no incorporarla al buffer de lecturas diferidas; el backend MUST almacenarla con la hora de recepción.
+- **FR-008**: Antes de la primera sincronización NTP, el dispositivo MUST conservar las muestras en el buffer volátil con `millis()` como tiempo monotónico y MUST NOT iniciar MQTT/TLS. Al sincronizar, MUST reconstruir `ts` desde el ancla UTC/monotónica y MUST incluir `tsEstimado: true`. El backend MUST persistir esa marca. Los payloads legacy sin `ts` siguen usando hora de recepción.
 - **FR-009**: El backend MUST rechazar una lectura cuyo `ts` sea más de un minuto futuro respecto de la hora de recepción o anterior a 24 horas respecto de ella, sin almacenarla ni generar alertas o eventos.
 - **FR-010**: El backend MUST descartar sin almacenar, alertar ni emitir eventos una lectura cuyo `ts` sea anterior a `reclamado_en` del dispositivo.
 - **FR-011**: El backend MUST mantener el descarte de lecturas provenientes de dispositivos sin propietario, sin generar efectos derivados.
@@ -94,11 +95,13 @@ Como responsable de operación, necesito que una lectura que llega con más de c
 - **FR-017**: El histórico agregado y la API pública MUST consultar y agregar por fecha de captura, no por fecha de recepción.
 - **FR-018**: Una lectura diferida cuyo `ts` pertenezca a un mes anterior MUST almacenarse en la partición mensual correspondiente a su fecha de captura.
 - **FR-019**: El tópico MQTT y el formato existente de lecturas sin `ts` MUST seguir siendo compatibles con dispositivos que todavía no envíen fecha de captura.
+- **FR-021**: La marca opcional `tsEstimado` MUST requerir `ts` cuando valga `true`; el backend MUST persistir su valor en `lecturas.timestamp_estimado`, con `false` para payloads legacy.
+- **FR-022**: El buffer monotónico previo a NTP MUST conservar hasta 360 muestras y un máximo de 24 horas; MUST descartar con log las muestras que excedan cualquiera de esos límites.
 - **FR-020**: Las validaciones y descartes de `ts` MUST ser observables mediante los mecanismos de error y registro existentes, sin convertir un rechazo en una lectura almacenada exitosamente.
 
 ### Key Entities
 
-- **Lectura**: Medición de un dispositivo, con sus valores, fecha de captura (`ts` cuando está disponible), fecha de recepción y estado de procesamiento diferido.
+- **Lectura**: Medición de un dispositivo, con sus valores, fecha de captura (`ts` cuando está disponible), marca de timestamp estimado, fecha de recepción y estado de procesamiento diferido.
 - **Buffer de lecturas**: Conjunto temporal en memoria del dispositivo, ordenado de la captura más antigua a la más nueva y limitado a 360 elementos.
 - **Dispositivo**: Nodo identificado y reclamado por un propietario, con `reclamado_en` y `ultima_conexion`.
 - **Lectura diferida**: Lectura válida recibida con más de cinco minutos de atraso, conservada para histórico pero excluida de efectos sobre el estado actual.
@@ -118,10 +121,10 @@ Como responsable de operación, necesito que una lectura que llega con más de c
 ## Assumptions
 
 - El intervalo de captura por defecto es de 10 segundos y el buffer de 360 lecturas no cambia mediante configuración remota en esta entrega.
-- La sincronización NTP del firmware y el canal MQTT con TLS de la spec 005 ya están disponibles; esta spec solo consume su estado de reloj sincronizado y no rediseña esos mecanismos.
+- El canal MQTT con TLS conserva las reglas de la spec 005. La sincronización NTP y la captura antes de la primera sincronización se amplían según la feature 027.
 - `reclamado_en` se registra al reclamar el dispositivo según la spec 004 y se utiliza como límite de aislamiento entre propietarios.
 - La hora de recepción del backend es la referencia para validar el rango de `ts`, calcular el atraso y actualizar `ultima_conexion`.
-- Las lecturas sin `ts` representan compatibilidad con dispositivos cuyo reloj aún no está sincronizado; no se consideran lecturas diferidas del buffer.
+- Las lecturas legacy sin `ts` representan compatibilidad con firmware anterior y usan hora de recepción. El firmware de esta feature no publica lecturas sin hora: las guarda con tiempo monotónico hasta sincronizar o descartarlas por límite.
 - El buffer no se persiste en flash, no sobrevive al reinicio y no se modifica la topología de tópicos, ACL, credenciales o TLS.
 - La carrera entre transferencia de dispositivo y llegada de una lectura MQTT queda fuera de alcance, al igual que cualquier rediseño del frontend.
 - Los límites de un minuto futuro, 24 horas de antigüedad y cinco minutos de atraso son inclusivos.

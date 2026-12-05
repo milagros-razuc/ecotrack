@@ -74,7 +74,7 @@ conservando `ts` cuando NTP está disponible.
 reglas ya cubiertas en la fase anterior.
 
 - [X] T023 [US1] Añadir en `codigo-esp32-mosquitto/codigo-esp32-mosquitto.ino` la estructura de entrada y buffer circular en RAM con capacidad fija de 360 lecturas (`ts`, `temperatura`, `humedad`, `luminosidad`), descartando la más antigua al llenarse y perdiéndolo al reiniciar.
-- [X] T024 [US1] Actualizar `codigo-esp32-mosquitto/codigo-esp32-mosquitto.ino` para capturar continuamente aunque MQTT no esté conectado, publicar `ts = time(nullptr)` solo cuando `ntpReady` sea verdadero y omitir `ts` cuando NTP no esté sincronizado sin guardar esa lectura en el buffer diferido.
+- [X] T024 [US1] Actualizar `codigo-esp32-mosquitto/codigo-esp32-mosquitto.ino` para capturar continuamente aunque MQTT no esté conectado. **Ampliado por feature 027**: antes de la primera sincronización, las capturas se guardan en el buffer con `millis()`; no se publica sin hora.
 - [X] T025 [US1] Implementar en `codigo-esp32-mosquitto/codigo-esp32-mosquitto.ino` el vaciado FIFO al reconectar, retirando cada entrada solo tras `mqtt.publish` exitoso, llamando `mqtt.loop()` entre mensajes, usando una pausa breve y retomando luego la publicación normal.
 - [X] T026 [US1] Ajustar en `codigo-esp32-mosquitto/codigo-esp32-mosquitto.ino` el tamaño máximo de `PubSubClient` para el payload con `ts`, sin cambiar tópico, TLS, ACL, credenciales ni `esp32Secret.h`.
 

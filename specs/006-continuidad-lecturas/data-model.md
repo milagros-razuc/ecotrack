@@ -12,6 +12,7 @@ Representa una medición aceptada para un dispositivo y un propietario concreto.
 | `humedad` | Decimal | Rango físico del esquema MQTT |
 | `luminosidad` | Entero | Rango físico del esquema MQTT |
 | `timestamp` | `TIMESTAMPTZ` | Fecha de captura: `ts` convertido a UTC o recepción si falta |
+| `timestamp_estimado` | `BOOLEAN NOT NULL DEFAULT false` | Indica que `ts` fue reconstruido desde tiempo monotónico antes de la primera sincronización NTP |
 | `cliente_id` | Referencia al cliente | Dueño al momento de inserción; no se recalcula al transferir |
 
 La tabla continúa particionada por rango mensual sobre `timestamp`. La partición se elige con
@@ -21,12 +22,15 @@ la fecha de captura. La migración asegura mes anterior, actual y siguiente de f
 
 Campos obligatorios: `temperatura`, `humedad`, `luminosidad`.
 
-Campo opcional:
+Campos opcionales:
 
 - `ts`: entero Unix en segundos UTC. Si está presente, debe estar entre recepción menos 24 horas
   y recepción más un minuto, inclusive.
+- `tsEstimado`: booleano. Si vale `true`, requiere un `ts`; el backend lo conserva como
+  `timestamp_estimado = true`. Ausente o `false` se persiste como `false`.
 
-La ausencia de `ts` indica reloj no sincronizado o firmware antiguo y usa recepción. Un `ts`
+Un payload legacy sin `ts` usa recepción. El firmware nuevo no publica capturas sin hora: las
+retiene con `millis()` en RAM y, al sincronizar, estima `ts` y envía `tsEstimado: true`. Un `ts`
 presente con tipo inválido se rechaza; no se transforma silenciosamente en ausencia.
 
 ## Estado de procesamiento
@@ -44,16 +48,18 @@ Entrada volátil en RAM:
 
 ```text
 {
-  ts: Unix seconds (only when NTP is ready),
+  timeValue: Unix seconds or monotonic milliseconds,
+  timeBasis: unixEpoch | monotonicMillis,
   temperatura: float,
   humedad: float,
   luminosidad: integer
 }
 ```
 
-Capacidad máxima: 360 entradas. Al llenarse, se elimina la entrada más antigua. Al reconectar,
-se publica FIFO con pausa breve y servicio de `mqtt.loop()` entre publicaciones. La entrada se
-retira solo después de una publicación exitosa; un reinicio elimina todo el buffer.
+Capacidad máxima: 360 entradas; la retención de muestras monotónicas no supera 24 horas. Al
+llenarse, se elimina la entrada más antigua. Al sincronizar NTP y conectar MQTT/TLS, se publica
+FIFO con pausa breve y servicio de `mqtt.loop()` entre publicaciones. La entrada se retira solo
+después de una publicación exitosa; un reinicio elimina todo el buffer.
 
 ## Relaciones y estados
 

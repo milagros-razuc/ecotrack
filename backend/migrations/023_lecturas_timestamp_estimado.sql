@@ -1,0 +1,6 @@
+BEGIN;
+
+ALTER TABLE lecturas
+  ADD COLUMN IF NOT EXISTS timestamp_estimado BOOLEAN NOT NULL DEFAULT false;
+
+COMMIT;

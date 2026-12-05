@@ -99,6 +99,8 @@ test('las migraciones nuevas declaran operaciones repetibles', () => {
   assert.match(passwordResetMigration, /password_temporal_expira\s+TIMESTAMPTZ\s+NULL/i);
   assert.doesNotMatch(passwordResetMigration, /debe_cambiar_password/i);
   assert.doesNotMatch(passwordResetMigration, /token_version/i);
+  const estimatedTimestampMigration = fs.readFileSync(path.join(migrationsDir, '023_lecturas_timestamp_estimado.sql'), 'utf8');
+  assert.match(estimatedTimestampMigration, /ADD COLUMN IF NOT EXISTS timestamp_estimado BOOLEAN NOT NULL DEFAULT false/i);
 });
 
 test('la migración 019 es idempotente y reutiliza el índice existente', async () => {
@@ -135,6 +137,7 @@ test('las migraciones desde 016 reflejan los nombres existentes sin inferir cont
     '020_client_admin.sql',
     '021_password_reset.sql',
     '022_device_shadow.sql',
+    '023_lecturas_timestamp_estimado.sql',
     '024_device_ota.sql',
   ]);
   for (const migration of ['014_factory_devices.sql', '015_firmware_version.sql']) {
@@ -182,7 +185,7 @@ test('el helper aplica la lista esperada sobre una base nueva inicializada por m
 
       const { rows: applied } = await migratedPool.query(
         'SELECT version FROM schema_migrations WHERE version = ANY($1::text[]) ORDER BY version',
-        [['016_platform_admin_role', '017_platform_client', '018_audit_actor', '019_platform_reading_index', '020_client_admin', '021_password_reset', '022_device_shadow', '024_device_ota']],
+         [['016_platform_admin_role', '017_platform_client', '018_audit_actor', '019_platform_reading_index', '020_client_admin', '021_password_reset', '022_device_shadow', '023_lecturas_timestamp_estimado', '024_device_ota']],
       );
       assert.deepEqual(applied.map((row) => row.version), [
         '016_platform_admin_role',
@@ -192,6 +195,7 @@ test('el helper aplica la lista esperada sobre una base nueva inicializada por m
         '020_client_admin',
         '021_password_reset',
         '022_device_shadow',
+        '023_lecturas_timestamp_estimado',
         '024_device_ota',
       ]);
       const { rows: passwordColumns } = await migratedPool.query(`

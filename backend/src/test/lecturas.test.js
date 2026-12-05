@@ -61,7 +61,23 @@ test('CP-RF05 guarda una lectura asociada al dispositivo y conserva el cliente d
     55,
     700,
     new Date('2026-10-31T15:00:00.000Z'),
+    false,
   ]);
+  assert.match(query.sql, /timestamp_estimado/);
+});
+
+test('CP-RF23 persiste la marca de timestamp estimado', async () => {
+  reset();
+  await lecturasService.guardar({
+    dispositivoCodigo: 'DEV-A',
+    temperatura: 22.5,
+    humedad: 55,
+    luminosidad: 700,
+    timestamp: new Date('2026-10-31T15:00:00.000Z'),
+    timestampEstimado: true,
+  });
+
+  assert.equal(lastQuery().params[5], true);
 });
 
 test('CP-RF05 descarta una lectura de dispositivo sin dueño sin guardar', async () => {

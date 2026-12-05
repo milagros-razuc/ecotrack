@@ -94,7 +94,11 @@ const lecturaMqttSchema = z.object({
   humedad: z.number().min(0).max(100),
   luminosidad: z.number().min(0).max(100),
   ts: z.number().int().nonnegative().optional(),
+  tsEstimado: z.boolean().optional(),
   fw: z.unknown().optional(),
+}).refine((lectura) => lectura.tsEstimado !== true || lectura.ts !== undefined, {
+  path: ['ts'],
+  message: 'ts es obligatorio cuando tsEstimado es true',
 });
 
 const firmwareVersionMqttSchema = z.object({

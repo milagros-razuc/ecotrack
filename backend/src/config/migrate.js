@@ -28,6 +28,24 @@ async function asegurarMigracionDeviceShadow() {
   console.log('Migración 022_device_shadow aplicada');
 }
 
+async function asegurarMigracionTimestampEstimado() {
+  const version = '023_lecturas_timestamp_estimado';
+  const { rows } = await pool.query(
+    'SELECT 1 FROM schema_migrations WHERE version = $1',
+    [version],
+  );
+  if (rows.length > 0) return;
+
+  const migrationPath = path.resolve(__dirname, '../../migrations/023_lecturas_timestamp_estimado.sql');
+  const sql = fs.readFileSync(migrationPath, 'utf8');
+  await pool.query(sql);
+  await pool.query(
+    'INSERT INTO schema_migrations (version) VALUES ($1) ON CONFLICT (version) DO NOTHING',
+    [version],
+  );
+  console.log('Migración 023_lecturas_timestamp_estimado aplicada');
+}
+
 async function inicializarDB() {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS dispositivos (
@@ -439,6 +457,7 @@ async function inicializarDB() {
   }
 
   await asegurarMigracionDeviceShadow();
+  await asegurarMigracionTimestampEstimado();
   console.log('Base de datos lista');
 }
 
