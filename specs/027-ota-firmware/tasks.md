@@ -67,7 +67,8 @@ Leyenda: `[P]` paralelizable · `US#` historia · cada tarea de código incluye 
   Los estados terminales permiten crear otra OTA; se bloquea solo en `pendiente`,
   `descargando` o `sin_respuesta`, usando la función de estado derivado compartida.
 - [X] T025 Endpoint de reclamación autenticado por `deviceId + deviceSecret`,
-  ventanas deslizantes independientes por IP y por el par IP + `deviceId`,
+  ventanas deslizantes por IP y por el par IP + `deviceId` (sin contador solo
+  por `deviceId`),
   backoff y 429 genérico; descarga con token de un solo uso, estado vigente,
   path seguro dentro de `FIRMWARE_DIR` y stream.
 - [X] T026 `scripts/register-firmware.js`: validar magic byte 0xE9, tamaño ≤
@@ -115,8 +116,12 @@ Leyenda: `[P]` paralelizable · `US#` historia · cada tarea de código incluye 
 **CP3**
 
 ## Fase 4: Frontend (US4)
-- [ ] T040 Sección "Firmware" en `configuracion.html`: versión corriendo, selector de release, Actualizar, estado y motivo
-- [ ] T041 Eventos realtime del estado OTA (reusar `socketRegistry`)
+- [X] T040 Sección "Firmware" en `configuracion.html`: versión corriendo,
+  selector de release, Actualizar, estado y motivo. Verificada por 25 casos
+  frontend y CI (528 pasan, 0 fallos/cancelados); la verificación visual en
+  navegador queda a cargo del usuario.
+- [ ] T041 Eventos realtime del estado OTA (reusar `socketRegistry`) (fuera de
+  este tramo: requiere backend)
 
 **CP4**
 
