@@ -145,7 +145,7 @@ Leyenda: `[P]` paralelizable · `US#` historia · cada tarea de código incluye 
   `comun`), 201, 400, 409, 413, 429, hash del servidor, nombre, traversal y
   limpieza ante fallos; enviar más de 1.966.080 bytes y verificar 413 sin que
   `Content-Length` permita evitar el límite.
-- [ ] T062 Endpoints globales GET y PATCH de activación/desactivación. Tests para
+- [X] T062 Endpoints globales GET y PATCH de activación/desactivación. Tests para
   lista activa/inactiva, 404, desaparición del catálogo de admins de cliente y
   409 con conteo de dispositivos distintos en estados derivados pendiente,
   descargando o sin_respuesta. Confirmar que el conflicto no desactiva el release
@@ -169,13 +169,12 @@ Leyenda: `[P]` paralelizable · `US#` historia · cada tarea de código incluye 
   de evidencias. La verificación visual y el compose local real quedan a cargo
   del usuario.
 
-Verificación de T060/T066: CI completo, las 26 pruebas de
+Verificación de T060/T062/T066: CI completo, las 26 pruebas de
 `platform-firmware.test.js`, las 18 pruebas de
 `frontend/platform-firmware.test.js` y la prueba independiente de
-`register-firmware.js` pasan. T062 sigue parcialmente pendiente: queda agregar
-pruebas explícitas de que reactivar vuelve a ofrecer el release en el catálogo
-de clientes y de idempotencia al repetir `active: true`; la implementación ya
-filtra el catálogo por `active` y evita actualizar/auditar estados sin cambio.
+`register-firmware.js` pasan. También pasan las dos pruebas de integración
+`platform-firmware-reactivation.integration.test.js`: reactivación visible en
+el catálogo de clientes e idempotencia al repetir ambos valores de `active`.
 La verificación visual y la prueba real de escritura dentro del compose quedan
 a cargo del usuario.
 
