@@ -68,7 +68,7 @@ bool parseEnrollmentResponse(const String& body, EnrollmentResponse& response) {
 EnrollmentResult enrollDevice(const DeviceConfig& config,
                               EnrollmentResponse& response) {
   WiFiClientSecure client;
-  client.setCACert(kEnrollCa);
+  configureEnrollmentTls(client);
   HTTPClient http;
   const String url = "https://" + config.serverHost + ":" +
                      String(kEnrollmentPort) + "/api/dispositivos/enrolar";
@@ -110,6 +110,14 @@ EnrollmentResult enrollDevice(const DeviceConfig& config,
 String buildEnrollmentRequest(const DeviceConfig& config) {
   return "{\"device_id\":\"" + jsonEscape(config.deviceId) +
          "\",\"device_secret\":\"" + jsonEscape(config.deviceSecret) + "\"}";
+}
+
+void configureEnrollmentTls(WiFiClientSecure& client) {
+  client.setCACert(kEnrollCa);
+}
+
+uint16_t enrollmentPort() {
+  return kEnrollmentPort;
 }
 
 unsigned long enrollmentBackoffMs(uint8_t attempt, uint16_t jitterMs) {

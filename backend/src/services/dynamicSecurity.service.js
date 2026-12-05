@@ -133,6 +133,37 @@ function deviceShadowAclDefinitions(deviceId) {
   ];
 }
 
+function deviceOtaAclDefinitions(deviceId) {
+  validateDeviceId(deviceId);
+  const desiredTopic = `ecotrack/+/${deviceId}/ota/desired`;
+  return [
+    {
+      acltype: 'publishClientSend',
+      topic: `ecotrack/+/${deviceId}/ota/reported`,
+      allow: true,
+      priority: 10,
+    },
+    {
+      acltype: 'subscribePattern',
+      topic: desiredTopic,
+      allow: true,
+      priority: 10,
+    },
+    {
+      acltype: 'publishClientReceive',
+      topic: desiredTopic,
+      allow: true,
+      priority: 10,
+    },
+    {
+      acltype: 'publishClientSend',
+      topic: desiredTopic,
+      allow: false,
+      priority: 20,
+    },
+  ];
+}
+
 function findMissingAclDefinitions(existingAcls, requiredAcls) {
   return requiredAcls.filter((required) => !existingAcls.some((existing) =>
     existing.acltype === required.acltype
@@ -172,6 +203,7 @@ function createDynamicSecurityService({ connect = createMqttClient, request = re
   async function provisionDevice({ deviceId, password }) {
     const identity = identityFor(deviceId, password);
     const shadowAcls = deviceShadowAclDefinitions(deviceId);
+    const otaAcls = deviceOtaAclDefinitions(deviceId);
     const commands = [
       { command: 'createRole', rolename: identity.roleName },
       {
@@ -190,6 +222,11 @@ function createDynamicSecurityService({ connect = createMqttClient, request = re
         priority: 0,
       },
       ...shadowAcls.map((acl) => ({
+        command: 'addRoleACL',
+        rolename: identity.roleName,
+        ...acl,
+      })),
+      ...otaAcls.map((acl) => ({
         command: 'addRoleACL',
         rolename: identity.roleName,
         ...acl,
@@ -238,6 +275,7 @@ module.exports = {
   createDynamicSecurityService,
   identityFor,
   deviceShadowAclDefinitions,
+  deviceOtaAclDefinitions,
   findMissingAclDefinitions,
   requestCommand,
   CONTROL_TOPIC,

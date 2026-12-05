@@ -7,6 +7,8 @@ const servicePaths = {
   lecturas: path.resolve(__dirname, '../services/lecturas.service.js'),
   umbrales: path.resolve(__dirname, '../services/umbrales.service.js'),
   alertas: path.resolve(__dirname, '../services/alertas.service.js'),
+  shadow: path.resolve(__dirname, '../services/deviceShadow.service.js'),
+  ota: path.resolve(__dirname, '../services/deviceOta.service.js'),
   mqttClient: path.resolve(__dirname, '../mqtt/client.js'),
 };
 
@@ -17,6 +19,9 @@ let mqttHandlers;
 let subscriptions;
 let published = [];
 let desiredVigentes = [];
+let otaDesiredVigentes = [];
+let shadowQueryError = null;
+let otaQueryError = null;
 
 const fakeMqtt = {
   connect() {
@@ -37,8 +42,9 @@ const fakeMqtt = {
       },
       publish(topic, payload, options, callback) {
         published.push({ topic, payload: JSON.parse(payload.toString()), options });
-        const shadow = desiredVigentes.find((item) => item.codigo === topic.split('/')[2]);
-        if (shadow && shadow.fail) {
+        const vigentes = topic.includes('/ota/desired') ? otaDesiredVigentes : desiredVigentes;
+        const desired = vigentes.find((item) => item.codigo === topic.split('/')[2]);
+        if (desired && desired.fail) {
           callback(new Error('publish fallido'));
           return;
         }
@@ -98,6 +104,28 @@ function installDoubles() {
       },
     },
   };
+  require.cache[servicePaths.shadow] = {
+    id: servicePaths.shadow,
+    filename: servicePaths.shadow,
+    loaded: true,
+    exports: {
+      async listarDesiredVigentes() {
+        if (shadowQueryError) throw shadowQueryError;
+        return desiredVigentes;
+      },
+    },
+  };
+  require.cache[servicePaths.ota] = {
+    id: servicePaths.ota,
+    filename: servicePaths.ota,
+    loaded: true,
+    exports: {
+      async listarDesiredVigentes() {
+        if (otaQueryError) throw otaQueryError;
+        return otaDesiredVigentes;
+      },
+    },
+  };
   require.cache[require.resolve('mqtt')] = {
     id: require.resolve('mqtt'),
     filename: require.resolve('mqtt'),
@@ -124,6 +152,9 @@ function reset({ deviceContext = { activo: true, cliente_id: 10, reclamado_en: n
   umbral = threshold;
   published = [];
   desiredVigentes = [];
+  otaDesiredVigentes = [];
+  shadowQueryError = null;
+  otaQueryError = null;
 }
 
 function fakeIo() {
@@ -140,7 +171,7 @@ function fakeIo() {
   };
 }
 
-test('CP-RF04 iniciarMQTT se suscribe a lecturas y reportes shadow con cliente falso', () => {
+test('CP-RF04 iniciarMQTT se suscribe a lecturas y reportes shadow/OTA con cliente falso', () => {
   process.env.MQTT_CA_PATH = path.resolve(__dirname, '../../package.json');
   process.env.MQTT_HOST = 'fake-host';
   process.env.MQTT_PORT = '8883';
@@ -151,11 +182,70 @@ test('CP-RF04 iniciarMQTT se suscribe a lecturas y reportes shadow con cliente f
   assert.deepEqual(subscriptions, [
     'ecotrack/+/lecturas',
     'ecotrack/+/+/shadow/reported',
+    'ecotrack/+/+/ota/reported',
   ]);
   assert.equal(subscriptions.some((topic) => topic.includes('/firmware')), false);
   assert.equal(subscriptions.some((topic) => topic === 'ecotrack/#'), false);
   assert.equal(typeof mqttHandlers.message, 'function');
   assert.equal(typeof mqttHandlers.connect, 'function');
+});
+
+test('al fallar la consulta OTA se republica shadow y se registra su propio error', async () => {
+  reset();
+  desiredVigentes = [
+    { codigo: 'DEV-A', clienteId: 10, value: 30, version: 4 },
+  ];
+  otaQueryError = new Error('consulta OTA fallida');
+  const errors = [];
+  const originalError = console.error;
+  console.error = (...args) => errors.push(args.join(' '));
+  try {
+    process.env.MQTT_CA_PATH = path.resolve(__dirname, '../../package.json');
+    process.env.MQTT_HOST = 'fake-host';
+    process.env.MQTT_PORT = '8883';
+    iniciarMQTT(fakeIo());
+    mqttHandlers.connect();
+    await new Promise((resolve) => setImmediate(resolve));
+  } finally {
+    console.error = originalError;
+  }
+
+  assert.deepEqual(published.map(({ topic }) => topic), [
+    'ecotrack/10/DEV-A/shadow/desired',
+  ]);
+  assert.ok(errors.some((line) => line.includes('No se pudieron leer los desired OTA vigentes')));
+});
+
+test('al fallar la consulta shadow se republica OTA y se registra su propio error', async () => {
+  reset();
+  otaDesiredVigentes = [{
+    codigo: 'DEV-A',
+    clienteId: 10,
+    version: 3,
+    firmware: '1.3.0',
+    sha256: 'a'.repeat(64),
+    size: 1200000,
+    updatedAt: new Date('2026-12-01T15:00:00.000Z'),
+  }];
+  shadowQueryError = new Error('consulta shadow fallida');
+  const errors = [];
+  const originalError = console.error;
+  console.error = (...args) => errors.push(args.join(' '));
+  try {
+    process.env.MQTT_CA_PATH = path.resolve(__dirname, '../../package.json');
+    process.env.MQTT_HOST = 'fake-host';
+    process.env.MQTT_PORT = '8883';
+    iniciarMQTT(fakeIo());
+    mqttHandlers.connect();
+    await new Promise((resolve) => setImmediate(resolve));
+  } finally {
+    console.error = originalError;
+  }
+
+  assert.deepEqual(published.map(({ topic }) => topic), [
+    'ecotrack/10/DEV-A/ota/desired',
+  ]);
+  assert.ok(errors.some((line) => line.includes('No se pudieron leer los desired vigentes al conectar MQTT')));
 });
 
 test('al reconectar republica todos los desired vigentes y continúa ante un publish fallido', async () => {

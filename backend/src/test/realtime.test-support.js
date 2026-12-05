@@ -167,9 +167,16 @@ async function createRealtimeFixture() {
   const auditoriaPath = path.resolve(__dirname, '../services/auditoria.service.js');
   const dispositivosPath = path.resolve(__dirname, '../services/dispositivos.service.js');
   const shadowPath = path.resolve(__dirname, '../services/deviceShadow.service.js');
+  const deviceOtaPath = path.resolve(__dirname, '../services/deviceOta.service.js');
   const mqttPath = path.resolve(__dirname, '../mqtt/client.js');
   const authPath = path.resolve(__dirname, '../middleware/auth.js');
   const dispositivosRoutePath = path.resolve(__dirname, '../routes/dispositivos.js');
+  const firmwareRoutePath = path.resolve(__dirname, '../routes/firmware.js');
+  const firmwareDeviceRoutePath = path.resolve(__dirname, '../routes/firmware-device.js');
+  const deviceOtaClaimLimiterPath = path.resolve(
+    __dirname,
+    '../middleware/deviceOtaClaimLimiter.js',
+  );
   for (const modulePath of [
     appPath,
     indexPath,
@@ -177,9 +184,13 @@ async function createRealtimeFixture() {
     auditoriaPath,
     dispositivosPath,
     shadowPath,
+    deviceOtaPath,
     mqttPath,
     authPath,
     dispositivosRoutePath,
+    firmwareRoutePath,
+    firmwareDeviceRoutePath,
+    deviceOtaClaimLimiterPath,
   ]) {
     delete require.cache[modulePath];
   }
@@ -194,6 +205,10 @@ async function createRealtimeFixture() {
   ));
   await pool.query(fs.readFileSync(
     path.resolve(__dirname, '../../migrations/020_client_admin.sql'),
+    'utf8',
+  ));
+  await pool.query(fs.readFileSync(
+    path.resolve(__dirname, '../../migrations/024_device_ota.sql'),
     'utf8',
   ));
   const seed = await seedDatabase(pool);

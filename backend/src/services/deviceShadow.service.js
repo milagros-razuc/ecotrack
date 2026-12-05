@@ -287,6 +287,19 @@ async function obtenerPropietario(codigo) {
   return result.rowCount > 0 ? result.rows[0].cliente_id : null;
 }
 
+async function listarDesiredVigentes() {
+  const result = await pool.query(
+    `SELECT d.codigo, d.cliente_id AS "clienteId",
+            s.desired_value AS value, s.desired_version AS version
+     FROM dispositivos d
+     JOIN device_shadow s ON s.dispositivo_codigo = d.codigo
+     WHERE d.activo = true
+       AND d.cliente_id IS NOT NULL
+     ORDER BY d.cliente_id, d.codigo`,
+  );
+  return result.rows;
+}
+
 module.exports = {
   FACTORY_INTERVAL,
   NO_RESPONSE_TIMEOUT,
@@ -296,4 +309,5 @@ module.exports = {
   procesarReporte,
   obtener,
   obtenerPropietario,
+  listarDesiredVigentes,
 };

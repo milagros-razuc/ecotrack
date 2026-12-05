@@ -344,13 +344,44 @@ async function eliminar(codigo, clienteId, actor = null) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    const owner = await client.query(
+      `SELECT cliente_id
+       FROM dispositivos
+       WHERE codigo = $1 AND cliente_id = $2
+       FOR UPDATE`,
+      [codigo, clienteId],
+    );
+    if (owner.rowCount === 0) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+
+    const oldClientId = owner.rows[0].cliente_id;
+    const deviceOtaService = require('./deviceOta.service');
+    const cancelledOta = await deviceOtaService.cancelarOtaEnTransaccion({
+      client,
+      codigo,
+      clienteId: oldClientId,
+      actorId: actor?.usuarioId ?? null,
+      actorUsername: actor?.usuarioUsername ?? null,
+      actorType: actor?.usuarioId ? 'usuario' : 'sistema',
+      reason: 'baja_dispositivo',
+    });
+    if (cancelledOta) {
+      const mqttClientModule = require('../mqtt/client');
+      await mqttClientModule.limpiarOtaDesired({
+        clienteId: oldClientId,
+        dispositivoCodigo: codigo,
+      });
+    }
+
     const result = await client.query(
       `UPDATE dispositivos
        SET cliente_id = NULL, activo = false, nombre = NULL, ubicacion = NULL,
            token_reclamo_hash = NULL
        WHERE codigo = $1 AND cliente_id = $2
        RETURNING codigo`,
-      [codigo, clienteId]
+      [codigo, oldClientId]
     );
     if (result.rowCount === 0) {
       await client.query('ROLLBACK');

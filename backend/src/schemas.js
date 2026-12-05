@@ -131,6 +131,40 @@ const shadowReportedIntervalSchema = z.object({
   }
 });
 
+const otaDesiredSchema = z.object({
+  type: z.literal('firmware_update'),
+  version: z.number().int().min(1).max(2147483647),
+  firmware: z.string()
+    .regex(/^\d+\.\d+\.\d+$/, 'versión debe usar SemVer MAJOR.MINOR.PATCH'),
+  sha256: z.string().regex(/^[0-9a-f]{64}$/, 'SHA-256 debe usar 64 caracteres hexadecimales minúsculos'),
+  size: z.number().int().min(1).max(1966080),
+  updatedAt: z.string().datetime().optional(),
+}).strict();
+
+const otaRequestSchema = z.object({
+  firmware: z.string()
+    .regex(/^\d+\.\d+\.\d+$/, 'versión debe usar SemVer MAJOR.MINOR.PATCH'),
+}).strict();
+
+const otaReportedSchema = z.object({
+  version: z.number().int().min(1).max(2147483647),
+  firmware: z.string()
+    .regex(/^\d+\.\d+\.\d+$/, 'versión debe usar SemVer MAJOR.MINOR.PATCH'),
+  running: z.string()
+    .regex(/^\d+\.\d+\.\d+$/, 'versión debe usar SemVer MAJOR.MINOR.PATCH'),
+  result: z.enum(['downloading', 'applied', 'rejected', 'failed']),
+  reason: z.string().max(200).optional(),
+  reportedAt: z.string().datetime().optional(),
+}).strict().superRefine((data, context) => {
+  if (data.result !== 'downloading' && data.result !== 'applied' && data.reason === undefined) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['reason'],
+      message: 'reason es requerido para rejected y failed',
+    });
+  }
+});
+
 // Para POST /api/usuarios (alta de usuario, CU09 — RF16)
 const crearUsuarioSchema = z.object({
   username: z.string().min(3, 'El username debe tener al menos 3 caracteres'),
@@ -198,6 +232,9 @@ module.exports = {
   firmwareVersionMqttSchema,
   shadowDesiredIntervalSchema,
   shadowReportedIntervalSchema,
+  otaDesiredSchema,
+  otaRequestSchema,
+  otaReportedSchema,
   actualizarPerfilSchema,
   crearApiKeySchema,
   provisionarDispositivosSchema,

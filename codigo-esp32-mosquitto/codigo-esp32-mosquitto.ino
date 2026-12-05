@@ -1,15 +1,20 @@
 #include <BH1750.h>
 #include <DHT.h>
+#include <cstdlib>
 #include <PubSubClient.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <Wire.h>
+#include <esp_ota_ops.h>
 #include <time.h>
 #include <esp_sntp.h>
 
 #include "DeviceConfig.h"
 #include "EnrollmentClient.h"
 #include "FirmwareRecoveryPolicy.h"
+#include "OtaUpdater.h"
+#include "OtaUpdaterEsp32.h"
+#include "OtaState.h"
 #include "ReadingBuffer.h"
 #include "SetupPortal.h"
 #include "FirmwareProfile.h"
@@ -35,7 +40,7 @@ constexpr unsigned long kHeapLogIntervalMs = 30000;
 constexpr time_t kValidEpoch = 1700000000;
 constexpr size_t kReadingBufferCapacity = 360;
 constexpr size_t kForwardBatchSize = 1;
-constexpr char kFirmwareVersion[] = "1.1.0";
+constexpr char kFirmwareVersion[] = "1.2.0";
 
 enum class Mode { provisioning, connectingWifi, verifyingMqtt, readyDisplay, running };
 enum class NtpState { idle, primary, secondary, retryWait, synced };
@@ -80,14 +85,54 @@ String shadowClientId;
 String pendingShadowTopic;
 String pendingShadowPayload;
 bool pendingShadowReport = false;
+PreferencesOtaStateStorage otaStateStorage;
+OtaState otaState(otaStateStorage);
+bool otaStateLoaded = false;
+bool backendVerificadoEsteArranque = false;
+bool otaImagePendingVerification = false;
+uint32_t otaVerificationStartedAt = 0;
+OtaBootDecision otaBootDecision = OtaBootDecision::NoAction;
+
+struct OtaWorkState {
+  bool active = false;
+  bool download = false;
+  bool hasReason = false;
+  bool cleanupPending = false;
+  OtaDesiredDecision desired;
+  int clientId = 0;
+  OtaResult result = OtaResult::None;
+  OtaReason reason = OtaReason::VersionInvalid;
+  std::string reportPayload;
+};
+
+OtaWorkState otaWork;
 
 void beginWifi();
 bool pollNtpSync();
 void captureReading();
+void processOtaWork();
+void processOtaBootRecovery();
+bool publishOtaReport(int clientId,
+                      uint64_t version,
+                      const std::string& firmware,
+                      OtaResult result,
+                      const OtaReason* reason);
 
 void onNtpTimeSync(struct timeval* synchronizedAt) {
   (void)synchronizedAt;
   ntpSyncObservedThisBoot = true;
+}
+
+bool otaHealthConditionsSatisfied(bool reportPublished) {
+#ifdef ECOTRACK_TEST_NEVER_HEALTHY
+  (void)reportPublished;
+  return false;
+#else
+  return isOtaHealthy(WiFi.status() == WL_CONNECTED,
+                      backendVerificadoEsteArranque,
+                      mqtt.connected(),
+                      reportPublished);
+#endif
 }
 
 bool hasMqttCredentials() {
@@ -149,6 +194,11 @@ void handleMqttAuthenticationReject() {
 String shadowDesiredSubscriptionTopic() {
   if (config.deviceId.isEmpty()) return "";
   return "ecotrack/+/" + config.deviceId + "/shadow/desired";
+}
+
+String otaDesiredSubscriptionTopic() {
+  if (config.deviceId.isEmpty()) return "";
+  return "ecotrack/+/" + config.deviceId + "/ota/desired";
 }
 
 String isoUtcTimestamp(time_t epoch) {
@@ -221,14 +271,79 @@ void enqueuePersistedAppliedReport() {
 }
 
 void mqttMessageCallback(char* topic, byte* payload, unsigned int length) {
+  std::string ownDeviceId = config.deviceId.c_str();
+  std::string topicText(topic);
+  std::string clientId;
+  if (parseOtaDesiredTopic(topicText, ownDeviceId, clientId)) {
+    if (length == 0) {
+      Serial.println("Desired OTA retenido vacio ignorado");
+      return;
+    }
+    if (!otaStateLoaded) {
+      Serial.println("Desired OTA ignorado: estado OTA no disponible");
+      return;
+    }
+    if (otaImagePendingVerification &&
+        otaBootDecision == OtaBootDecision::NoAction) {
+      Serial.println("Desired OTA ignorado: estado de boot OTA inconsistente");
+      return;
+    }
+    if (otaWork.active) {
+      Serial.println("Desired OTA ignorado mientras hay un trabajo activo");
+      return;
+    }
+
+    std::string json(reinterpret_cast<const char*>(payload), length);
+    OtaDesiredDecision desired = decideOtaDesired(
+        json, otaState.data().lastHandledVersion, kFirmwareVersion);
+    if (desired.decision == OtaDecision::Ignore) {
+      Serial.println("Desired OTA invalido, duplicado o antiguo ignorado");
+      return;
+    }
+    if (desired.decision == OtaDecision::Reject &&
+        desired.reason == OtaReason::FirmwareInvalid) {
+      Serial.println("Desired OTA con firmware invalido; no se publicara reporte");
+      return;
+    }
+
+    int parsedClientId = 0;
+    if (!parsePositiveClientId(clientId, parsedClientId)) {
+      Serial.println("Desired OTA con cliente invalido");
+      return;
+    }
+
+    otaWork = OtaWorkState{};
+    otaWork.active = true;
+    otaWork.desired = desired;
+    otaWork.clientId = parsedClientId;
+    if (desired.decision == OtaDecision::Reject) {
+      otaWork.result = OtaResult::Rejected;
+      otaWork.reason = desired.reason;
+      otaWork.hasReason = true;
+      otaWork.reportPayload =
+          buildOtaDesiredRejectionPayload(desired, json, kFirmwareVersion);
+      if (otaWork.reportPayload.empty()) {
+        otaWork = OtaWorkState{};
+        Serial.println("No se pudo construir el reporte rejected de OTA");
+      }
+    } else if (desired.decision == OtaDecision::Applied ||
+               desired.decision == OtaDecision::RepeatApplied) {
+      otaWork.result = OtaResult::Applied;
+    } else if (desired.decision == OtaDecision::Download) {
+      otaWork.download = true;
+      otaWork.result = OtaResult::Downloading;
+    } else {
+      otaWork = OtaWorkState{};
+      Serial.println("Decision OTA no soportada");
+    }
+    return;
+  }
+
   if (length == 0) {
     Serial.println("Desired shadow vacio ignorado");
     return;
   }
 
-  std::string ownDeviceId = config.deviceId.c_str();
-  std::string topicText(topic);
-  std::string clientId;
   if (!parseShadowDesiredTopic(topicText, ownDeviceId, clientId)) {
     Serial.println("Topic shadow no corresponde al dispositivo o cliente");
     return;
@@ -313,6 +428,235 @@ void mqttMessageCallback(char* topic, byte* payload, unsigned int length) {
                       nullptr);
   Serial.println("Desired shadow aplicado: " +
                  String(appliedInterval) + " s");
+}
+
+bool publishOtaPayload(int clientId, const std::string& payload) {
+  if (clientId <= 0 || !mqtt.connected() || payload.empty()) return false;
+  const String topic = "ecotrack/" + String(clientId) + "/" +
+      config.deviceId + "/ota/reported";
+  if (!mqtt.publish(topic.c_str(), payload.c_str(), false)) {
+    Serial.println("Reporte OTA pendiente; se reintentara");
+    return false;
+  }
+  return true;
+}
+
+bool publishOtaReport(int clientId,
+                      uint64_t version,
+                      const std::string& firmware,
+                      OtaResult result,
+                      const OtaReason* reason) {
+  const std::string payload = reason == nullptr
+      ? buildOtaReportedPayload(version, firmware, kFirmwareVersion, result)
+      : buildOtaReportedPayload(version, firmware, kFirmwareVersion, *reason);
+  if (payload.empty()) {
+    Serial.println("No se pudo construir el reporte OTA");
+    return false;
+  }
+  return publishOtaPayload(clientId, payload);
+}
+
+void processOtaWork() {
+  if (!otaWork.active || !otaStateLoaded || mode != Mode::running ||
+      otaImagePendingVerification ||
+      otaBootDecision != OtaBootDecision::NoAction) {
+    return;
+  }
+
+  if (otaWork.download) {
+    if (!mqtt.connected()) return;
+    const std::string downloading = buildOtaReportedPayload(
+        otaWork.desired.version,
+        otaWork.desired.firmware,
+        kFirmwareVersion,
+        OtaResult::Downloading);
+    if (!publishOtaPayload(otaWork.clientId, downloading)) return;
+    mqtt.loop();
+    mqtt.disconnect();
+
+    Esp32OtaDownloadSource source(config);
+    Esp32OtaUpdateTarget target;
+    Esp32OtaSha256 sha256;
+    const OtaUpdateResult outcome = runOtaUpdate(
+        otaWork.desired, otaWork.clientId, source, target, sha256, otaState);
+    if (outcome.success) {
+      Serial.println("OTA verificada y activada; reiniciando");
+      delay(100);
+      ESP.restart();
+      return;
+    }
+
+    if (outcome.pendingCleanupFailed) {
+      otaWork.cleanupPending = true;
+      Serial.println("No se pudo limpiar el estado pendiente de OTA");
+    }
+    otaWork.download = false;
+    otaWork.reason = outcome.reason;
+    otaWork.result = otaResultForReason(outcome.reason);
+    otaWork.hasReason = true;
+    if (otaWork.result == OtaResult::None) {
+      Serial.println("OTA fallo con una razon no reportable");
+      return;
+    }
+    Serial.printf("OTA fallo: %s\n", otaReasonToString(outcome.reason));
+    return;
+  }
+
+  if (!mqtt.connected()) return;
+  if (otaWork.cleanupPending) {
+    if (!otaState.clearPending()) {
+      Serial.println("No se pudo limpiar el estado pendiente de OTA");
+      return;
+    }
+    otaWork.cleanupPending = false;
+  }
+
+  const std::string payload = otaWork.reportPayload.empty()
+      ? (otaWork.hasReason
+             ? buildOtaReportedPayload(
+                   otaWork.desired.version,
+                   otaWork.desired.firmware,
+                   kFirmwareVersion,
+                   otaWork.reason)
+             : buildOtaReportedPayload(
+                   otaWork.desired.version,
+                   otaWork.desired.firmware,
+                   kFirmwareVersion,
+                   otaWork.result))
+      : otaWork.reportPayload;
+  if (!publishOtaPayload(otaWork.clientId, payload)) return;
+  if (!otaState.markHandled(
+          static_cast<uint32_t>(otaWork.desired.version), otaWork.result)) {
+    Serial.println("No se pudo persistir la version OTA procesada");
+    return;
+  }
+  otaWork = OtaWorkState{};
+}
+
+void processOtaBootRecovery() {
+  if (!otaStateLoaded) return;
+  const bool needsHealthCheck =
+      otaBootDecision == OtaBootDecision::CheckHealth ||
+      otaBootDecision ==
+          OtaBootDecision::CheckHealthAndMarkValidWithoutReport;
+  if (needsHealthCheck &&
+      isOtaVerificationExpired(otaVerificationStartedAt, millis())) {
+    const esp_err_t rollbackResult =
+        esp_ota_mark_app_invalid_rollback_and_reboot();
+    if (rollbackResult == ESP_OK) {
+      Serial.println("Rollback OTA solicitado por vencimiento de salud");
+    } else {
+      Serial.printf("No se pudo iniciar rollback OTA: %d\n",
+                    static_cast<int>(rollbackResult));
+    }
+    return;
+  }
+
+  switch (otaBootDecision) {
+    case OtaBootDecision::CheckHealth: {
+      if (WiFi.status() != WL_CONNECTED ||
+          !backendVerificadoEsteArranque || !mqtt.connected()) {
+        return;
+      }
+      const uint32_t version = otaState.data().pendingVersion;
+      const std::string firmware = otaState.data().pendingFirmware;
+      const bool reportPublished = publishOtaReport(
+          otaState.data().clientId,
+          version,
+          firmware,
+          OtaResult::Applied,
+          nullptr);
+      if (!otaHealthConditionsSatisfied(reportPublished)) {
+        return;
+      }
+      const esp_err_t validResult =
+          esp_ota_mark_app_valid_cancel_rollback();
+      if (validResult != ESP_OK) {
+        Serial.printf("No se pudo marcar valida la imagen OTA: %d\n",
+                      static_cast<int>(validResult));
+        return;
+      }
+      otaImagePendingVerification = false;
+      otaBootDecision = OtaBootDecision::Applied;
+      if (!otaState.markHandled(version, OtaResult::Applied)) {
+        Serial.println("No se pudo persistir la version OTA aplicada");
+        return;
+      }
+      if (!otaState.clearPending()) {
+        Serial.println("No se pudo limpiar el estado pendiente de OTA");
+        return;
+      }
+      otaBootDecision = OtaBootDecision::NoAction;
+      return;
+    }
+
+    case OtaBootDecision::CheckHealthAndMarkValidWithoutReport: {
+      if (!otaHealthConditionsSatisfied(true)) {
+        return;
+      }
+      const esp_err_t validResult =
+          esp_ota_mark_app_valid_cancel_rollback();
+      if (validResult != ESP_OK) {
+        Serial.printf("No se pudo marcar valida la imagen OTA: %d\n",
+                      static_cast<int>(validResult));
+        return;
+      }
+      otaImagePendingVerification = false;
+      otaBootDecision = OtaBootDecision::NoAction;
+      return;
+    }
+
+    case OtaBootDecision::RollbackFailed: {
+      if (!mqtt.connected()) return;
+      const uint32_t version = otaState.data().pendingVersion;
+      const std::string firmware = otaState.data().pendingFirmware;
+      const OtaReason reason = OtaReason::UnhealthyAfterBoot;
+      if (!publishOtaReport(otaState.data().clientId,
+                            version,
+                            firmware,
+                            OtaResult::Failed,
+                            &reason)) {
+        return;
+      }
+      if (!otaState.markHandled(version, OtaResult::Failed)) {
+        Serial.println("No se pudo persistir el rollback OTA");
+        return;
+      }
+      if (!otaState.clearPending()) {
+        Serial.println("No se pudo limpiar el estado pendiente de OTA");
+        return;
+      }
+      otaBootDecision = OtaBootDecision::NoAction;
+      return;
+    }
+
+    case OtaBootDecision::Applied: {
+      if (!mqtt.connected()) return;
+      const uint32_t version = otaState.data().pendingVersion;
+      const std::string firmware = otaState.data().pendingFirmware;
+      if (!publishOtaReport(otaState.data().clientId,
+                            version,
+                            firmware,
+                            OtaResult::Applied,
+                            nullptr)) {
+        return;
+      }
+      if (!otaState.markHandled(version, OtaResult::Applied)) {
+        Serial.println("No se pudo persistir la version OTA aplicada");
+        return;
+      }
+      if (!otaState.clearPending()) {
+        Serial.println("No se pudo limpiar el estado pendiente de OTA");
+        return;
+      }
+      otaBootDecision = OtaBootDecision::NoAction;
+      return;
+    }
+
+    case OtaBootDecision::NoAction:
+      // Imagen pendiente con running distinto de pendingFirmware: no hay acción segura.
+      return;
+  }
 }
 
 uint16_t enrollmentJitterMs() {
@@ -464,6 +808,24 @@ void pollVerifyingMqtt() {
   }
 #endif
 
+  if (shouldProbeBackendForOta(otaImagePendingVerification,
+                               hasMqttCredentials(),
+                               backendVerificadoEsteArranque)) {
+    if (nextEnrollmentAt != 0 && millis() < nextEnrollmentAt) return;
+    if (verifyEnrollmentBackend(config)) {
+      backendVerificadoEsteArranque = true;
+      enrollmentAttempts = 0;
+      nextEnrollmentAt = 0;
+    } else {
+      enrollmentAttempts = min<uint8_t>(enrollmentAttempts + 1, 8);
+      nextEnrollmentAt = millis() +
+          enrollmentBackoffMs(enrollmentAttempts, enrollmentJitterMs());
+      setupPortalStatus("OTA_BACKEND_RETRY");
+      Serial.println("No se pudo verificar el backend; se reintentara");
+      return;
+    }
+  }
+
   if (!hasMqttCredentials()) {
     if (nextEnrollmentAt != 0 && millis() < nextEnrollmentAt) return;
     EnrollmentResponse enrollment;
@@ -476,6 +838,7 @@ void pollVerifyingMqtt() {
       configNeedsSave = true;
       enrollmentAttempts = 0;
       nextEnrollmentAt = 0;
+      backendVerificadoEsteArranque = true;
       if (recoveryEnrollmentPending) {
         time_t now = 0;
         if (validEpochNow(now) && recoveryPolicy.recordReenrollment(now, true)) {
@@ -527,8 +890,10 @@ void pollVerifyingMqtt() {
   recoveryPolicy.onMqttConnected();
   saveRecoveryState();
   const String subscriptionTopic = shadowDesiredSubscriptionTopic();
+  const String otaSubscriptionTopic = otaDesiredSubscriptionTopic();
   mqtt.setBufferSize(512);
-  if (!mqtt.subscribe(subscriptionTopic.c_str(), 1)) {
+  if (!mqtt.subscribe(subscriptionTopic.c_str(), 1) ||
+      !mqtt.subscribe(otaSubscriptionTopic.c_str(), 1)) {
     mqtt.disconnect();
     setupPortalStatus("MQTT_SUBSCRIBE_FAIL");
     Serial.println("No se pudo suscribir al topico del dispositivo");
@@ -608,8 +973,10 @@ void reconnectMqtt() {
     recoveryPolicy.onMqttConnected();
     saveRecoveryState();
     const String subscriptionTopic = shadowDesiredSubscriptionTopic();
+    const String otaSubscriptionTopic = otaDesiredSubscriptionTopic();
     mqtt.setBufferSize(512);
-    if (!mqtt.subscribe(subscriptionTopic.c_str())) {
+    if (!mqtt.subscribe(subscriptionTopic.c_str(), 1) ||
+        !mqtt.subscribe(otaSubscriptionTopic.c_str(), 1)) {
       mqtt.disconnect();
       Serial.println("No se pudo suscribir al topico del dispositivo");
       return;
@@ -740,15 +1107,57 @@ void pollBootButton() {
     return;
   }
   if (bootPressedAt == 0) bootPressedAt = millis();
-  if (!bootActionConsumed && millis() - bootPressedAt >= kBootHoldMs && mode == Mode::running) {
+  if (!bootActionConsumed && millis() - bootPressedAt >= kBootHoldMs &&
+      mode == Mode::running && !otaWork.active) {
     bootActionConsumed = true;
     enterProvisioning();
   }
 }
 
+bool verifyRollbackLater() {
+  return true;
+}
+
 void setup() {
   Serial.begin(115200);
   sntp_set_time_sync_notification_cb(onNtpTimeSync);
+  otaStateLoaded = otaState.load();
+  if (!otaStateLoaded) {
+    Serial.println("No se pudo cargar el estado OTA; OTA deshabilitada");
+  } else {
+    const esp_partition_t* runningPartition = esp_ota_get_running_partition();
+    if (runningPartition == nullptr) {
+      Serial.println("No se pudo consultar la particion OTA en ejecucion");
+      otaStateLoaded = false;
+    } else {
+      esp_ota_img_states_t imageState = ESP_OTA_IMG_UNDEFINED;
+      const esp_err_t stateResult =
+          esp_ota_get_state_partition(runningPartition, &imageState);
+      if (stateResult == ESP_OK || stateResult == ESP_ERR_NOT_FOUND) {
+        otaImagePendingVerification =
+            stateResult == ESP_OK &&
+            imageState == ESP_OTA_IMG_PENDING_VERIFY;
+        if (otaImagePendingVerification) {
+          otaVerificationStartedAt = millis();
+        }
+        otaBootDecision = decideOtaBoot(
+            otaImagePendingVerification,
+            kFirmwareVersion,
+            otaState.data().pendingFirmware);
+#ifdef ECOTRACK_TEST_CRASH_ON_BOOT
+        if (otaImagePendingVerification) {
+          Serial.println("Prueba OTA: provocando crash en boot pendiente");
+          Serial.flush();
+          std::abort();
+        }
+#endif
+      } else {
+        Serial.printf("No se pudo consultar el estado de la imagen OTA: %d\n",
+                      static_cast<int>(stateResult));
+        otaStateLoaded = false;
+      }
+    }
+  }
   pinMode(BOOT_PIN, INPUT_PULLUP);
   pinMode(DHTPIN, INPUT_PULLUP);
   Wire.begin(I2C_SDA_PIN, I2C_SCL_PIN);
@@ -796,6 +1205,7 @@ void loop() {
   }
   pollSetupPortal();
   pollBootButton();
+  processOtaBootRecovery();
   switch (mode) {
     case Mode::provisioning: break;
     case Mode::connectingWifi: pollConnectingWifi(); break;
@@ -809,12 +1219,13 @@ void loop() {
         if (mqtt.connected()) {
           mqtt.loop();
           retryPendingShadowReport();
-          flushBufferedReadings();
+          if (!otaWork.active) flushBufferedReadings();
         }
-        captureReading();
+        if (!otaWork.active) captureReading();
         if (mqtt.connected()) {
           mqtt.loop();
         }
+        if (otaWork.active) processOtaWork();
       }
       break;
   }

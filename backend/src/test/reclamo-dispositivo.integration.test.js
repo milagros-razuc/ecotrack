@@ -89,7 +89,10 @@ async function startApi(database) {
     '../config/db',
     '../services/auditoria.service',
     '../services/dispositivos.service',
+    '../services/deviceOta.service',
+    '../mqtt/client',
     '../routes/dispositivos',
+    '../routes/firmware',
     '../middleware/auth',
   ]) {
     delete require.cache[require.resolve(modulePath)];
@@ -123,6 +126,10 @@ async function withMigratedDatabase(callback) {
       ));
       await pool.query(fs.readFileSync(
         require('path').resolve(__dirname, '../../migrations/020_client_admin.sql'),
+        'utf8',
+      ));
+      await pool.query(fs.readFileSync(
+        require('path').resolve(__dirname, '../../migrations/024_device_ota.sql'),
         'utf8',
       ));
       return await callback({ database, pool });
