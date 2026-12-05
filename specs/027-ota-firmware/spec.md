@@ -103,9 +103,9 @@ asignada.
   de 500 caracteres.
 - RF-15 La publicación valida versión `X.Y.Z` única, magic byte ESP32 `0xE9` y
   tamaño entre 1 y 1.966.080 bytes. El SHA-256 se calcula en el servidor; nunca
-  se acepta del cliente. El límite se aplica mientras se transmite: al recibir
-  el primer byte que lo exceda se rechaza con 413, sin acumular más que el
-  límite en memoria.
+  se acepta del cliente. El límite se aplica contando los bytes realmente
+  recibidos, sin confiar en `Content-Length`: al recibir el primer byte que lo
+  exceda se rechaza con 413, sin acumular más que el límite en memoria.
 - RF-16 El nombre del archivo se deriva de la versión y se crea de forma
   exclusiva dentro de `FIRMWARE_DIR`. No se sobrescriben archivos ni se usa el
   nombre enviado por el cliente. Si falla la escritura no se inserta el release;
@@ -114,10 +114,13 @@ asignada.
   versión, tamaño, los primeros 12 caracteres del SHA-256, notas, estado,
   fecha y autor. El endpoint de clientes existente continúa devolviendo solo
   releases activos.
-- RF-18 Desactivar cambia `active` a `false`, devuelve 404 si la versión no
-  existe y conserva el registro y el archivo. Una OTA cuyo release ya estaba
-  asignado puede completar claim y descarga; desactivar no cancela ni limpia el
-  retained. La desactivación sí impide nuevas solicitudes de OTA con ese release.
+- RF-18 Desactivar cambia `active` a `false` solo si ningún dispositivo tiene
+  ese release en estado derivado `pendiente`, `descargando` o `sin_respuesta`.
+  Si hay alguno, devuelve 409 y la cantidad de dispositivos afectados, sin
+  desactivar el release ni modificar claim, descarga o retained. Devuelve 404 si
+  la versión no existe y conserva el registro y el archivo. Desactivado, deja de
+  aparecer en la lista de releases disponibles para admins de cliente; el panel
+  de plataforma sigue mostrando el registro con `active=false`.
 - RF-19 La publicación y desactivación se auditan con versión, tamaño y autor,
   sin guardar el binario ni el SHA-256 completo.
 - RF-20 La publicación aplica un límite de intentos por usuario de plataforma,
@@ -128,6 +131,11 @@ asignada.
   advertencia de alcance a todos los clientes; el operador debe escribir la
   versión para confirmar. La validación local de extensión, tamaño y magic byte
   es informativa y no sustituye la validación del backend.
+- RF-22 El SHA-256 calculado en el servidor permite detectar corrupción, pero no
+  autentica una publicación maliciosa. El único control sobre quién publica es
+  la cuenta `platform_admin`; la firma de imágenes queda fuera de alcance. La
+  verificación de integridad ocurre en el ESP32 antes de activar la partición;
+  el backend no verifica el SHA-256 en el camino de descarga.
 
 ## Requisitos no funcionales
 
@@ -195,11 +203,13 @@ rotarla o revocarla sin cambiar el secreto de fábrica y usarla solo para el cla
   receptor OTA. Un equipo en 1.1.0 queda fuera de OTA y recibe por USB antes de
   poder ser actualizado remotamente.
 - D-D: desactivar un release bloquea nuevas solicitudes de clientes, pero no
-  invalida una OTA ya asignada. Claim y descarga de esa OTA pueden continuar
-  hasta su estado terminal o cancelación explícita. El archivo y el registro se
-  conservan y la desactivación no publica ni limpia mensajes MQTT. Esto mantiene
-  la operación ya aceptada y coincide con los flujos actuales de claim y descarga,
-  que no consultan `firmware_release.active`.
+  se permite mientras un dispositivo asociado tenga estado derivado
+  `pendiente`, `descargando` o `sin_respuesta`: se responde 409 con el número de
+  dispositivos afectados y no se cambia el release, claim, descarga ni retained.
+  Cuando no hay dispositivos en esos estados, la desactivación conserva el
+  registro y archivo y no publica ni limpia mensajes MQTT. El catálogo del admin
+  de cliente solo muestra releases activos; el panel de plataforma conserva la
+  fila inactiva para consulta.
 - D-E: las notas de publicación admiten hasta 500 caracteres. El límite de
   publicación es de 5 intentos por usuario cada 15 minutos, siguiendo los valores
   predeterminados del limitador de alta de clientes.
@@ -223,9 +233,12 @@ permitir la publicación. Esto aumenta el impacto potencial de un compromiso del
 backend o de un `platform_admin`, porque el binario se ejecutará en dispositivos
 de todos los clientes. Mitigaciones: solo crear archivos nuevos, nombres
 derivados de versiones validadas, roles y rate limit, confirmación reforzada,
-auditoría de actor/versión/tamaño y verificación del SHA-256 almacenado en cada
-descarga. El hash detecta corrupción, pero no reemplaza firma de firmware. La
-configuración de producción permanece fuera de alcance y T033 sigue pendiente.
+auditoría de actor/versión/tamaño y verificación del SHA-256 por el dispositivo
+antes de activar la partición. El hash no autentica el origen del firmware y el
+backend no lo verifica durante la descarga. El único control de quién puede
+subirlo es la cuenta `platform_admin`; la firma de imágenes sigue fuera de
+alcance. La configuración de producción permanece fuera de alcance y T033
+sigue pendiente.
 
 Decisiones de implementación T025:
 - El claim se permite solo en estado derivado `pendiente` o `descargando`.

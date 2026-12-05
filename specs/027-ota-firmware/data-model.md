@@ -73,6 +73,9 @@ Baja o reasignación: en una transacción, limpiar `desired_release_id`, registr
 `cancelled` en el historial y publicar payload vacío retenido en
 `ota/desired`. El historial se conserva.
 
-La desactivación de un release es distinta de la baja: conserva el registro y el
-archivo, impide nuevas solicitudes de cliente, pero no cancela una OTA que ya
-tenga ese release asignado. Claim y descarga pueden completar esa OTA.
+La desactivación de un release es distinta de la baja: se rechaza con 409
+mientras algún dispositivo asociado tenga estado derivado `pendiente`,
+`descargando` o `sin_respuesta`; la respuesta incluye la cantidad de dispositivos
+distintos y no cambia el release, claim, descarga ni retained. Cuando no hay
+dispositivos afectados, se conserva el registro y el archivo, y el release deja
+de aparecer en el catálogo de clientes.

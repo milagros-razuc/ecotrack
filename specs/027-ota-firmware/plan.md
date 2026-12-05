@@ -77,8 +77,12 @@ Admin (UI) ──POST /ota──▶ Backend ──MQTT retained──▶ ESP32
   Producción y `compose.production.yml` quedan fuera de esta etapa (T033).
 - El acceso de escritura aumenta el impacto de un compromiso del backend o de
   un `platform_admin`; mitigaciones: solo archivos nuevos, validación de versión,
-  tamaño y magic byte, rate limit, confirmación reforzada, auditoría y SHA-256
-  verificado en cada descarga. El hash no autentica el origen del firmware.
+  tamaño y magic byte, rate limit, confirmación reforzada y auditoría. El
+  SHA-256 calculado por el servidor detecta corrupción, no autentica el origen
+  de una subida maliciosa; solo la cuenta `platform_admin` controla quién publica.
+  El ESP32 verifica integridad antes de activar la partición; el backend no
+  verifica el SHA-256 en el camino de descarga. La firma de imágenes queda fuera
+  de alcance.
 - `deploy-production-vm.sh`: migración 023 y volumen.
 - `firmware/` debe permanecer ignorado por Git, quedar fuera de la imagen y montarse
   localmente desde el backend. En Azure debe existir en disco/volumen persistente y entrar en
@@ -103,7 +107,7 @@ Admin (UI) ──POST /ota──▶ Backend ──MQTT retained──▶ ESP32
 | 3 Infra | ACL, volumen, deploy | CP3: `verify-mqtt-dynamic-security` cubre `ota/*` |
 | 4 Frontend | Sección Firmware | CP4: OTA desde la UI |
 | 5 Cierre | Perfil de producción, F5, documentación | CP5: lista para defensa |
-| 6 Publicación web | Catálogo de releases desde plataforma | CP6: publicar, listar y desactivar sin afectar una OTA ya asignada |
+| 6 Publicación web | Catálogo de releases desde plataforma | CP6: publicar, listar y desactivar cuando no haya OTAs en curso |
 
 Ajustar las fechas a la entrega real de diciembre. Si el tiempo aprieta, el
 recorte permitido es el frontend (se dispara por API) y el DELETE de cancelación.

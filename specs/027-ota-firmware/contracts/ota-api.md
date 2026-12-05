@@ -15,9 +15,10 @@ Header: `Content-Type: application/octet-stream`. El cuerpo es el binario bruto;
 la versión es obligatoria y las notas opcionales admiten hasta 500 caracteres.
 No se acepta nombre de archivo, ruta ni SHA-256 del cliente.
 
-- El cuerpo se transmite a almacenamiento temporal con conteo incremental. Se
-  responde 413 al exceder 1.966.080 bytes y se detiene la escritura; no se
-  acumula más que ese límite en memoria.
+- El cuerpo se transmite a almacenamiento temporal con conteo incremental de
+  los bytes recibidos; nunca se confía en `Content-Length` para aplicar el
+  límite. Se responde 413 al recibir el byte 1.966.081 y se detiene la
+  escritura; no se acumula más que 1.966.080 bytes en memoria.
 - Tamaño válido: 1 a 1.966.080 bytes.
 - Primer byte `0xE9` (ESP32).
 - Versión `X.Y.Z` única en todos los releases, también los inactivos.
@@ -63,11 +64,16 @@ por esta ruta.
 - 401 sin sesión válida.
 - 403 rol no autorizado.
 - 404 versión inexistente.
+- 409 si uno o más dispositivos asociados tienen estado derivado `pendiente`,
+  `descargando` o `sin_respuesta`. El body es
+  `{ "error": "No se puede desactivar mientras haya OTAs en curso", "dispositivosAfectados": n }`,
+  donde `n` cuenta dispositivos distintos. No se desactiva el release ni se
+  modifican claim, descarga o retained.
 
-Se conserva el registro y el archivo. Una OTA que ya apunta a ese release puede
-completar claim y descarga; desactivar no modifica el estado OTA ni el retained.
-La ruta existente de solicitud de cliente ya rechaza releases inactivos y la
-ruta `GET /api/firmware/releases` para clientes los omite.
+La desactivación solo se completa cuando no hay dispositivos afectados; conserva
+el registro y el archivo. La ruta existente de solicitud de cliente ya rechaza
+releases inactivos y `GET /api/firmware/releases` para admins de cliente los
+omite. El GET de plataforma sigue mostrando releases inactivos con `active=false`.
 
 ## GET /api/firmware/releases (admin)
 Lista releases activos: `[{ version, sha256, sizeBytes, notes, createdAt }]`.

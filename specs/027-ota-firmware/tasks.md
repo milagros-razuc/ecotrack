@@ -138,14 +138,19 @@ Leyenda: `[P]` paralelizable · `US#` historia · cada tarea de código incluye 
   a un módulo compartido con `scripts/register-firmware.js`; conservar la CLI y
   sus pruebas actuales sin cambios de comportamiento.
 - [ ] T061 Endpoint `POST /api/plataforma/firmware/releases`: upload
-  `application/octet-stream` en streaming, máximo 1.966.080 bytes, archivo
-  derivado de versión sin sobrescritura, `created_by`, rollback del archivo ante
-  fallo de base y rate limit de 5/15 min por usuario. Tests nombrados para 401,
-  403 (`admin` y `comun`), 201, 400, 409, 413, 429, hash del servidor, nombre,
-  traversal y limpieza ante fallos.
+  `application/octet-stream` en streaming, contando bytes recibidos sin confiar
+  en `Content-Length`, máximo 1.966.080 bytes, archivo derivado de versión sin
+  sobrescritura, `created_by`, rollback del archivo ante fallo de base y rate
+  limit de 5/15 min por usuario. Tests nombrados para 401, 403 (`admin` y
+  `comun`), 201, 400, 409, 413, 429, hash del servidor, nombre, traversal y
+  limpieza ante fallos; enviar más de 1.966.080 bytes y verificar 413 sin que
+  `Content-Length` permita evitar el límite.
 - [ ] T062 Endpoints globales GET y PATCH de desactivación lógica. Tests para
-  lista activa/inactiva, 404, desaparición del catálogo tenant y continuidad de
-  claim/descarga para una OTA ya asignada tras desactivar su release.
+  lista activa/inactiva, 404, desaparición del catálogo de admins de cliente y
+  409 con conteo de dispositivos distintos en estados derivados pendiente,
+  descargando o sin_respuesta. Confirmar que el conflicto no desactiva el release
+  ni modifica claim, descarga o retained; el panel de plataforma sigue listando
+  el release desactivado.
 - [ ] T063 Auditoría de publicación y desactivación con versión, tamaño y actor;
   tests que comprueben que no se registra el binario ni el SHA-256 completo.
 - [ ] T064 Sección de releases en `plataforma.html`, visible solo para
@@ -158,9 +163,11 @@ Leyenda: `[P]` paralelizable · `US#` historia · cada tarea de código incluye 
   de evidencias. La verificación visual y el compose local real quedan a cargo
   del usuario.
 
-Decisión de desactivación: una OTA ya asignada puede completar claim y descarga;
-desactivar solo impide nuevas solicitudes y no altera el retained. El release y
-su archivo se conservan.
+Decisión de desactivación: responder 409 con `dispositivosAfectados` mientras
+haya un dispositivo asociado en `pendiente`, `descargando` o `sin_respuesta`;
+no cambiar el release, claim, descarga ni retained. Tras una desactivación válida,
+el release se conserva y solo desaparece del catálogo de admins de cliente.
 
 **CP6**: publicación de binario, listado y desactivación funcionan en local;
-la OTA ya pendiente sigue completándose. No se requiere migración de base.
+la desactivación devuelve 409 con conteo cuando hay OTAs en curso y solo se
+completa cuando no existen dispositivos en esos estados. No se requiere migración.
