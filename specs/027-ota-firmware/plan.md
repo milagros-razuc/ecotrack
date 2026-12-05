@@ -28,6 +28,12 @@ Admin (UI) ──POST /ota──▶ Backend ──MQTT retained──▶ ESP32
 - `routes/`: endpoints de `contracts/ota-api.md`; descarga con stream de archivo.
 - `schemas.js`: zod de desired/reported.
 - `scripts/register-firmware.js`: valida el `.bin`, calcula SHA-256 y tamaño, copia a `FIRMWARE_DIR`, inserta el release.
+- Publicación web: reutilizar un módulo de releases compartido por el script CLI
+  y las rutas de plataforma. El upload HTTP se transmite con límite estricto,
+  sin multer ni dependencias nuevas; el hash se calcula en servidor.
+- Rutas `/api/plataforma/firmware/releases`: solo `platform_admin`, incluyendo
+  publicación, listado global y desactivación lógica. Las rutas tenant existentes
+  permanecen sin cambios y listan solo releases activos.
 - Variables: `FIRMWARE_DIR`, `OTA_MIN_FIRMWARE_VERSION`, `OTA_NO_RESPONSE_TIMEOUT_SECONDS`.
 - OTA_MIN_FIRMWARE_VERSION fija en `1.2.0`.
 - La descarga usa un token de 32 bytes aleatorios mínimo, generado en cada
@@ -66,9 +72,13 @@ Admin (UI) ──POST /ota──▶ Backend ──MQTT retained──▶ ESP32
   consulta de solo lectura al broker del
   2026-12-04, `publishClientReceive` por defecto es `allow`; por eso shadow no
   requiere una ACL de recepción propia mientras ese default se mantenga.
-- Compose local (override predeterminado): volumen read-only para `FIRMWARE_DIR`.
-  La configuración de producción y `compose.production.yml` quedan fuera de
-  esta etapa.
+- Compose local (override predeterminado): hoy monta `FIRMWARE_DIR` read-only;
+  la publicación web requiere cambiarlo a lectura/escritura solo en local.
+  Producción y `compose.production.yml` quedan fuera de esta etapa (T033).
+- El acceso de escritura aumenta el impacto de un compromiso del backend o de
+  un `platform_admin`; mitigaciones: solo archivos nuevos, validación de versión,
+  tamaño y magic byte, rate limit, confirmación reforzada, auditoría y SHA-256
+  verificado en cada descarga. El hash no autentica el origen del firmware.
 - `deploy-production-vm.sh`: migración 023 y volumen.
 - `firmware/` debe permanecer ignorado por Git, quedar fuera de la imagen y montarse
   localmente desde el backend. En Azure debe existir en disco/volumen persistente y entrar en
@@ -77,6 +87,11 @@ Admin (UI) ──POST /ota──▶ Backend ──MQTT retained──▶ ESP32
 
 **Frontend** (`frontend/configuracion.html`)
 - Sección "Firmware": versión corriendo, selector de release, botón Actualizar, estado y motivo.
+
+**Panel de plataforma** (`frontend/plataforma.html`)
+- `platform_admin` publica binarios con confirmación reforzada y consulta o
+  desactiva releases sin mostrar SHA-256 completo. La UI valida de forma
+  preventiva extensión, tamaño y magic byte; el backend vuelve a validar todo.
 
 ## Fases y puntos de control
 
@@ -88,6 +103,7 @@ Admin (UI) ──POST /ota──▶ Backend ──MQTT retained──▶ ESP32
 | 3 Infra | ACL, volumen, deploy | CP3: `verify-mqtt-dynamic-security` cubre `ota/*` |
 | 4 Frontend | Sección Firmware | CP4: OTA desde la UI |
 | 5 Cierre | Perfil de producción, F5, documentación | CP5: lista para defensa |
+| 6 Publicación web | Catálogo de releases desde plataforma | CP6: publicar, listar y desactivar sin afectar una OTA ya asignada |
 
 Ajustar las fechas a la entrega real de diciembre. Si el tiempo aprieta, el
 recorte permitido es el frontend (se dispara por API) y el DELETE de cancelación.

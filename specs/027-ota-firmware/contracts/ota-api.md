@@ -2,6 +2,73 @@
 
 Auth admin: JWT/sesión existente, alcance por cliente igual que el resto de `/api/dispositivos`.
 
+## Publicación de releases (platform_admin)
+
+Las rutas de esta sección se montan bajo `/api/plataforma`, que ya exige
+`verificarToken` y el middleware `requirePlatformAdmin`. Solo `platform_admin`
+puede usarlas; `admin` de cliente y `comun` reciben 403. No se modifica la ruta
+`GET /api/firmware/releases` ni las rutas OTA de clientes.
+
+### POST /api/plataforma/firmware/releases?version=X.Y.Z&notas=...
+
+Header: `Content-Type: application/octet-stream`. El cuerpo es el binario bruto;
+la versión es obligatoria y las notas opcionales admiten hasta 500 caracteres.
+No se acepta nombre de archivo, ruta ni SHA-256 del cliente.
+
+- El cuerpo se transmite a almacenamiento temporal con conteo incremental. Se
+  responde 413 al exceder 1.966.080 bytes y se detiene la escritura; no se
+  acumula más que ese límite en memoria.
+- Tamaño válido: 1 a 1.966.080 bytes.
+- Primer byte `0xE9` (ESP32).
+- Versión `X.Y.Z` única en todos los releases, también los inactivos.
+- SHA-256 calculado por el servidor sobre el archivo recibido.
+- Nombre final `<version>.bin`, derivado de la versión, dentro de `FIRMWARE_DIR`,
+  creado sin sobrescribir un archivo existente.
+- `created_by` es el id del `platform_admin` autenticado.
+- Si falla la escritura no se inserta el registro. Si falla la inserción se
+  limpia el archivo final recién creado.
+
+Respuestas:
+- 201 release creado; devuelve `version`, `sizeBytes`, `sha256` (solo los
+  primeros 12 caracteres), `notes`, `active`, `createdAt` y `createdBy`
+  (username del autor).
+- 400 tipo de contenido, notas, versión, magic byte o tamaño cero inválidos.
+- 401 sin sesión válida.
+- 403 rol no autorizado.
+- 409 versión ya registrada o archivo destino ya existente.
+- 413 cuerpo mayor al límite.
+- 429 límite por usuario excedido: 5 intentos por 15 minutos, incluyendo 400 y
+  409. Respuesta genérica.
+- 500 error de almacenamiento o base de datos; mensaje genérico.
+
+La auditoría registra versión, tamaño y actor; nunca el binario ni el SHA-256
+completo. Se reutiliza la validación/registro compartidos con
+`scripts/register-firmware.js`; el endpoint no recibe datos de integridad del
+cliente.
+
+### GET /api/plataforma/firmware/releases
+
+Devuelve releases activos e inactivos, ordenados por versión SemVer descendente:
+`[{ version, sizeBytes, sha256, notes, active, createdAt, createdBy }]`.
+`sha256` contiene únicamente los primeros 12 caracteres y `createdBy` es el
+username del autor.
+
+### PATCH /api/plataforma/firmware/releases/:version
+
+Body: `{ "active": false }`. Es una desactivación lógica; no se permite reactivar
+por esta ruta.
+- 200 `{ "version": "X.Y.Z", "active": false }`; repetir una desactivación es
+  idempotente.
+- 400 cuerpo distinto de `{ "active": false }`.
+- 401 sin sesión válida.
+- 403 rol no autorizado.
+- 404 versión inexistente.
+
+Se conserva el registro y el archivo. Una OTA que ya apunta a ese release puede
+completar claim y descarga; desactivar no modifica el estado OTA ni el retained.
+La ruta existente de solicitud de cliente ya rechaza releases inactivos y la
+ruta `GET /api/firmware/releases` para clientes los omite.
+
 ## GET /api/firmware/releases (admin)
 Lista releases activos: `[{ version, sha256, sizeBytes, notes, createdAt }]`.
 

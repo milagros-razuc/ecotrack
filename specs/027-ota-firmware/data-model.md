@@ -14,6 +14,10 @@
 | created_by | INTEGER nullable | null si se registró por script |
 | active | BOOLEAN | false retira el release sin borrarlo |
 
+La publicación web establece `created_by` al usuario `platform_admin`; los
+registros creados por `scripts/register-firmware.js` conservan `created_by = NULL`.
+No se requieren columnas ni índices nuevos para la publicación.
+
 ## `device_ota`
 
 Fila única por dispositivo.
@@ -68,3 +72,7 @@ publicaciones OTA, quitar ACL de `ota/*`, borrar tablas solo después de backup.
 Baja o reasignación: en una transacción, limpiar `desired_release_id`, registrar
 `cancelled` en el historial y publicar payload vacío retenido en
 `ota/desired`. El historial se conserva.
+
+La desactivación de un release es distinta de la baja: conserva el registro y el
+archivo, impide nuevas solicitudes de cliente, pero no cancela una OTA que ya
+tenga ese release asignado. Claim y descarga pueden completar esa OTA.

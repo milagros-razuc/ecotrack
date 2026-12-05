@@ -132,3 +132,35 @@ Leyenda: `[P]` paralelizable · `US#` historia · cada tarea de código incluye 
 - [ ] T053 Sección "Trabajo futuro" del informe: firma de imagen, lotes, buffer persistente, batería
 
 **CP5**
+
+## Fase 6: Publicación web de releases (US6)
+- [ ] T060 Extraer validación de versión, magic byte, tamaño, hash y registro
+  a un módulo compartido con `scripts/register-firmware.js`; conservar la CLI y
+  sus pruebas actuales sin cambios de comportamiento.
+- [ ] T061 Endpoint `POST /api/plataforma/firmware/releases`: upload
+  `application/octet-stream` en streaming, máximo 1.966.080 bytes, archivo
+  derivado de versión sin sobrescritura, `created_by`, rollback del archivo ante
+  fallo de base y rate limit de 5/15 min por usuario. Tests nombrados para 401,
+  403 (`admin` y `comun`), 201, 400, 409, 413, 429, hash del servidor, nombre,
+  traversal y limpieza ante fallos.
+- [ ] T062 Endpoints globales GET y PATCH de desactivación lógica. Tests para
+  lista activa/inactiva, 404, desaparición del catálogo tenant y continuidad de
+  claim/descarga para una OTA ya asignada tras desactivar su release.
+- [ ] T063 Auditoría de publicación y desactivación con versión, tamaño y actor;
+  tests que comprueben que no se registra el binario ni el SHA-256 completo.
+- [ ] T064 Sección de releases en `plataforma.html`, visible solo para
+  `platform_admin`: validación preventiva, confirmación reforzada, publicación,
+  listado y desactivación. Tests nombrados para rol, archivo, confirmación,
+  409/413/403 y escape de datos.
+- [ ] T065 Volumen local `FIRMWARE_DIR` lectura/escritura y documentación del
+  riesgo; validar configuración Compose. Producción queda fuera (T033 pendiente).
+- [ ] T066 CI completo y regresión de `scripts/register-firmware.js`; anotación
+  de evidencias. La verificación visual y el compose local real quedan a cargo
+  del usuario.
+
+Decisión de desactivación: una OTA ya asignada puede completar claim y descarga;
+desactivar solo impide nuevas solicitudes y no altera el retained. El release y
+su archivo se conservan.
+
+**CP6**: publicación de binario, listado y desactivación funcionan en local;
+la OTA ya pendiente sigue completándose. No se requiere migración de base.

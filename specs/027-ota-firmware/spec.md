@@ -19,11 +19,15 @@ Base técnica verificada en el repositorio:
 
 Que un admin pueda actualizar el firmware de un ESP32 ya instalado desde el
 dashboard, sin cable USB, con verificación de integridad y recuperación
-automática si el firmware nuevo no funciona.
+automática si el firmware nuevo no funciona. Un `platform_admin` administra el
+catálogo global de releases desde el panel de plataforma; los admins de cliente
+solo pueden solicitar OTA para sus dispositivos.
 
 ## Alcance
 
 - Publicar un release (binario + versión + SHA-256) en el backend.
+- Permitir a `platform_admin` publicar, consultar y desactivar releases desde
+  el panel de plataforma.
 - Disparar la actualización de un dispositivo desde la UI.
 - Descarga por HTTPS validando la CA del perfil (local o producción).
 - Verificación de SHA-256 y tamaño antes de activar la partición.
@@ -34,7 +38,8 @@ automática si el firmware nuevo no funciona.
 
 Firma criptográfica de la imagen / secure boot, actualización masiva por
 lotes, barra de progreso, reanudación de descargas, subida de binarios desde
-la UI, buffer persistente en LittleFS, respaldo por batería.
+los paneles de cliente, buffer persistente en LittleFS, respaldo por batería.
+La publicación web queda reservada al panel de plataforma.
 
 ## Historias de usuario
 
@@ -60,6 +65,15 @@ resultado queda en el historial.
 Al dar de baja o reasignar un dispositivo, se cancela la OTA pendiente y se
 limpia el retenido, igual que el shadow del intervalo.
 
+### US6 (P1) Administrar releases desde el panel de plataforma
+Como `platform_admin`, quiero publicar, consultar y desactivar releases para
+administrar de forma centralizada qué versiones pueden elegir los clientes.
+La publicación requiere confirmar la versión, el tamaño del binario y que el
+firmware se ejecutará en los dispositivos de todos los clientes. Criterio: un
+release publicado aparece en el catálogo global; al desactivarlo deja de estar
+disponible para nuevas solicitudes de clientes sin interrumpir una OTA ya
+asignada.
+
 ## Requisitos funcionales
 
 - RF-01 El backend registra releases con versión semántica, SHA-256 y tamaño.
@@ -82,6 +96,38 @@ limpia el retenido, igual que el shadow del intervalo.
 - RF-11 Dispositivos con firmware menor a `OTA_MIN_FIRMWARE_VERSION` figuran
   `no_soportado`.
 - RF-12 Se audita solicitud, reporte y resultado.
+- RF-13 Solo `platform_admin` puede publicar, listar y desactivar releases.
+  Los roles `admin` de cliente y `comun` reciben 403; el backend es la autoridad.
+- RF-14 La publicación recibe el binario como `application/octet-stream` y la
+  versión y notas como query parameters. Las notas son opcionales, con un máximo
+  de 500 caracteres.
+- RF-15 La publicación valida versión `X.Y.Z` única, magic byte ESP32 `0xE9` y
+  tamaño entre 1 y 1.966.080 bytes. El SHA-256 se calcula en el servidor; nunca
+  se acepta del cliente. El límite se aplica mientras se transmite: al recibir
+  el primer byte que lo exceda se rechaza con 413, sin acumular más que el
+  límite en memoria.
+- RF-16 El nombre del archivo se deriva de la versión y se crea de forma
+  exclusiva dentro de `FIRMWARE_DIR`. No se sobrescriben archivos ni se usa el
+  nombre enviado por el cliente. Si falla la escritura no se inserta el release;
+  si falla la inserción se elimina el archivo recién escrito.
+- RF-17 `platform_admin` puede consultar releases activos e inactivos, con
+  versión, tamaño, los primeros 12 caracteres del SHA-256, notas, estado,
+  fecha y autor. El endpoint de clientes existente continúa devolviendo solo
+  releases activos.
+- RF-18 Desactivar cambia `active` a `false`, devuelve 404 si la versión no
+  existe y conserva el registro y el archivo. Una OTA cuyo release ya estaba
+  asignado puede completar claim y descarga; desactivar no cancela ni limpia el
+  retained. La desactivación sí impide nuevas solicitudes de OTA con ese release.
+- RF-19 La publicación y desactivación se auditan con versión, tamaño y autor,
+  sin guardar el binario ni el SHA-256 completo.
+- RF-20 La publicación aplica un límite de intentos por usuario de plataforma,
+  siguiendo la política de alta de clientes: máximo 5 intentos por 15 minutos,
+  incluyendo solicitudes que terminan en validación 400 o conflicto 409.
+- RF-21 El panel de plataforma permite publicar un `.bin` y desactivar releases.
+  La publicación requiere confirmación reforzada mostrando versión, tamaño y
+  advertencia de alcance a todos los clientes; el operador debe escribir la
+  versión para confirmar. La validación local de extensión, tamaño y magic byte
+  es informativa y no sustituye la validación del backend.
 
 ## Requisitos no funcionales
 
@@ -97,6 +143,8 @@ limpia el retenido, igual que el shadow del intervalo.
    por USB.
 2. Las 6 pruebas de falla del quickstart pasan (F1 a F6).
 3. Misma prueba en el perfil de producción compilado antes del deploy.
+4. `platform_admin` puede publicar y desactivar releases desde la web, y un
+   release desactivado deja de estar disponible para nuevas solicitudes de clientes.
 
 ## Decisiones cerradas
 
@@ -146,6 +194,38 @@ rotarla o revocarla sin cambiar el secreto de fábrica y usarla solo para el cla
 - D-C: `OTA_MIN_FIRMWARE_VERSION = "1.2.0"`. Es la primera versión que incluye el
   receptor OTA. Un equipo en 1.1.0 queda fuera de OTA y recibe por USB antes de
   poder ser actualizado remotamente.
+- D-D: desactivar un release bloquea nuevas solicitudes de clientes, pero no
+  invalida una OTA ya asignada. Claim y descarga de esa OTA pueden continuar
+  hasta su estado terminal o cancelación explícita. El archivo y el registro se
+  conservan y la desactivación no publica ni limpia mensajes MQTT. Esto mantiene
+  la operación ya aceptada y coincide con los flujos actuales de claim y descarga,
+  que no consultan `firmware_release.active`.
+- D-E: las notas de publicación admiten hasta 500 caracteres. El límite de
+  publicación es de 5 intentos por usuario cada 15 minutos, siguiendo los valores
+  predeterminados del limitador de alta de clientes.
+
+## Publicación desde el panel de plataforma
+
+Las rutas nuevas viven bajo `/api/plataforma/firmware/releases` y heredan
+`verificarToken` y el middleware exclusivo de `platform_admin` del montaje de
+plataforma. El `created_by` del release es el id del usuario autenticado. No se
+modifica el endpoint `GET /api/firmware/releases` ni las rutas OTA de cliente.
+
+El backend transmite el binario a un archivo temporal con conteo de bytes y
+memoria acotada, valida magic byte, tamaño y versión, calcula SHA-256 y crea el
+archivo final `<version>.bin` sin sobrescritura dentro de `FIRMWARE_DIR`. La
+persistencia del archivo y del registro se coordina para limpiar el archivo si
+falla la inserción. La lógica común de validación y registro se comparte con
+`scripts/register-firmware.js`; el script conserva su comportamiento actual.
+
+El volumen local de `FIRMWARE_DIR` pasa de solo lectura a lectura/escritura para
+permitir la publicación. Esto aumenta el impacto potencial de un compromiso del
+backend o de un `platform_admin`, porque el binario se ejecutará en dispositivos
+de todos los clientes. Mitigaciones: solo crear archivos nuevos, nombres
+derivados de versiones validadas, roles y rate limit, confirmación reforzada,
+auditoría de actor/versión/tamaño y verificación del SHA-256 almacenado en cada
+descarga. El hash detecta corrupción, pero no reemplaza firma de firmware. La
+configuración de producción permanece fuera de alcance y T033 sigue pendiente.
 
 Decisiones de implementación T025:
 - El claim se permite solo en estado derivado `pendiente` o `descargando`.
