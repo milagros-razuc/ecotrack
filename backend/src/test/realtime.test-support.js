@@ -208,7 +208,7 @@ async function createRealtimeFixture() {
     'utf8',
   ));
   await pool.query(fs.readFileSync(
-    path.resolve(__dirname, '../../migrations/023_device_ota.sql'),
+    path.resolve(__dirname, '../../migrations/024_device_ota.sql'),
     'utf8',
   ));
   const seed = await seedDatabase(pool);

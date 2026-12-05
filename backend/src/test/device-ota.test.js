@@ -11,7 +11,7 @@ const {
 const { withTemporaryMigrationDatabase } = require('./platform-panel.test-support');
 
 test('migración OTA define releases, estado e historial sin URLs ni secretos claros', () => {
-  const migrationPath = path.resolve(__dirname, '../../migrations/023_device_ota.sql');
+  const migrationPath = path.resolve(__dirname, '../../migrations/024_device_ota.sql');
   const sql = fs.readFileSync(migrationPath, 'utf8');
   assert.match(sql, /CREATE TABLE IF NOT EXISTS firmware_release/i);
   assert.match(sql, /CREATE TABLE IF NOT EXISTS device_ota/i);
@@ -154,11 +154,97 @@ test('la migración OTA se aplica y repite sin duplicar tablas', async (context)
         'firmware_release',
       ]);
       const { rows: applied } = await pool.query(
-        `SELECT version FROM schema_migrations WHERE version = '023_device_ota'`,
+        `SELECT version FROM schema_migrations WHERE version = '024_device_ota'`,
       );
-      assert.deepEqual(applied, [{ version: '023_device_ota' }]);
+      assert.deepEqual(applied, [{ version: '024_device_ota' }]);
     } finally {
       await pool.end();
+    }
+  });
+});
+
+test('el runner reaplica 024 sobre tablas existentes con ledger 023 previo sin duplicar objetos ni filas', async (context) => {
+  if (!process.env.TEST_DATABASE_URL) {
+    context.skip('TEST_DATABASE_URL no está configurada');
+    return;
+  }
+  await withTemporaryMigrationDatabase(async ({ connectionString, runMigrations }) => {
+    await runMigrations();
+    const pool = new Pool({ connectionString });
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("DELETE FROM schema_migrations WHERE version = '024_device_ota'");
+      await client.query(
+        "INSERT INTO schema_migrations (version) VALUES ('023_device_ota')",
+      );
+      await client.query(
+        `INSERT INTO firmware_release (version, sha256, size_bytes, file_path)
+         VALUES ('1.2.3', $1, 10, 'firmware/1.2.3.bin')`,
+        ['a'.repeat(64)],
+      );
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+      await pool.end();
+    }
+
+    await runMigrations();
+
+    const verifyPool = new Pool({ connectionString });
+    try {
+      const { rows: tables } = await verifyPool.query(`
+        SELECT table_name
+        FROM information_schema.tables
+        WHERE table_schema = current_schema()
+          AND table_name = ANY($1::text[])
+        ORDER BY table_name
+      `, [['device_ota', 'device_ota_history', 'firmware_release']]);
+      assert.deepEqual(tables.map((row) => row.table_name), [
+        'device_ota',
+        'device_ota_history',
+        'firmware_release',
+      ]);
+
+      const { rows: indexes } = await verifyPool.query(`
+        SELECT indexname
+        FROM pg_indexes
+        WHERE schemaname = current_schema()
+          AND indexname = ANY($1::text[])
+        ORDER BY indexname
+      `, [[
+        'idx_device_ota_history_cliente_created',
+        'idx_device_ota_history_device_created',
+        'idx_firmware_release_active_version',
+      ]]);
+      assert.deepEqual(indexes.map((row) => row.indexname), [
+        'idx_device_ota_history_cliente_created',
+        'idx_device_ota_history_device_created',
+        'idx_firmware_release_active_version',
+      ]);
+
+      const { rows: releases } = await verifyPool.query(`
+        SELECT version, COUNT(*)::int AS count
+        FROM firmware_release
+        GROUP BY version
+        ORDER BY version
+      `);
+      assert.deepEqual(releases, [{ version: '1.2.3', count: 1 }]);
+
+      const { rows: applied } = await verifyPool.query(
+        `SELECT version FROM schema_migrations
+         WHERE version = ANY($1::text[]) ORDER BY version`,
+        [['023_device_ota', '024_device_ota']],
+      );
+      assert.deepEqual(applied, [
+        { version: '023_device_ota' },
+        { version: '024_device_ota' },
+      ]);
+    } finally {
+      await verifyPool.end();
     }
   });
 });

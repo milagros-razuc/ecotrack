@@ -129,7 +129,7 @@ async function withMigratedDatabase(callback) {
         'utf8',
       ));
       await pool.query(fs.readFileSync(
-        require('path').resolve(__dirname, '../../migrations/023_device_ota.sql'),
+        require('path').resolve(__dirname, '../../migrations/024_device_ota.sql'),
         'utf8',
       ));
       return await callback({ database, pool });

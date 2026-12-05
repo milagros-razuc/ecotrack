@@ -19,8 +19,8 @@ Admin (UI) ──POST /ota──▶ Backend ──MQTT retained──▶ ESP32
 - Reutilizar los helpers de parseo de `ShadowInterval.h` (no modificar `decideShadowDesired`).
 
 **Backend** (`backend/`)
-- Migración `023_device_ota.sql`: confirmada libre al listar las migraciones existentes
-  (`014` a `022`; la última es `022_device_shadow.sql`). Existe
+- Migración `024_device_ota.sql`: el runner aplica los archivos disponibles en orden
+  numérico y no requiere continuidad entre sus números. Existe
   `specs/026-seccion-clientes-platform/`, pero 028 no depende de él ni de una
   migración 026.
 - `services/deviceOta.service.js`: solicitud, estado derivado, reportes, ciclo de vida.
@@ -88,7 +88,7 @@ Admin (UI) ──POST /ota──▶ Backend ──MQTT retained──▶ ESP32
   El ESP32 verifica integridad antes de activar la partición; el backend no
   verifica el SHA-256 en el camino de descarga. La firma de imágenes queda fuera
   de alcance.
-- `deploy-production-vm.sh`: migración 023 y volumen.
+- `deploy-production-vm.sh`: migración 024 y volumen.
 - `firmware/` debe permanecer ignorado por Git, quedar fuera de la imagen y montarse
   localmente desde el backend. En Azure debe existir en disco/volumen persistente y entrar en
   el backup junto a metadatos y releases. La migración posterior a otro almacén no

@@ -20,10 +20,10 @@ verifica el tamaño con margen antes de registrar el release.
 
 ## Evidencia real adicional del repositorio
 
-- Migraciones: `014` a `022`; el último archivo es
-  `backend/migrations/022_device_shadow.sql`. No existe `backend/migrations/023_*`
-  y existe `specs/026-seccion-clientes-platform/`, confirmada sin relación ni
-  modificación por 028. La migración propuesta puede usar 023.
+- Migración OTA: `backend/migrations/024_device_ota.sql`. El runner ordena los
+  archivos por prefijo numérico y admite huecos en la secuencia.
+- Existe `specs/026-seccion-clientes-platform/`, confirmada sin relación ni
+  modificación por 028.
 - El secreto de fábrica se valida con SHA-256 y `crypto.timingSafeEqual` en
   `backend/src/services/enrolamiento.service.js:21-27,29-52`.
 - Las ACL dinámicas existentes tienen el patrón que debe reutilizarse:

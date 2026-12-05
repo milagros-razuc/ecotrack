@@ -59,7 +59,7 @@ Leyenda: `[P]` paralelizable · `US#` historia · cada tarea de código incluye 
 **CP1**: tests de PC verdes y F1 a F4, F6 sobre equipo con el deseado publicado a mano por MQTT.
 
 ## Fase 2: Backend (US1, US3, US4, US5)
-- [X] T020 Migración `023_device_ota.sql` (023 está libre; no existe 026 ni una migración asociada) + prueba de migración
+- [X] T020 Migración `024_device_ota.sql` + prueba de migración repetible sobre tablas existentes
 - [X] T021 [P] Esquemas zod de desired y reported (`schemas.js`)
 - [X] T022 `deviceOta.service.js`: solicitud, estado derivado, reportes idempotentes, ordenamiento por versión
 - [X] T023 `mqtt/client.js`: publicar `ota/desired` solo con metadatos, suscribir `ota/reported`, limpiar retenido en resultado terminal y ejecutar T007
@@ -109,7 +109,7 @@ Leyenda: `[P]` paralelizable · `US#` historia · cada tarea de código incluye 
   `publishClientReceive=allow` consultado el 2026-12-04; no se agrega ACL shadow.
 - [X] T032 Volumen local de `FIRMWARE_DIR` read-only en compose, variables OTA
   en `.env.example` y directorio local ignorado. Producción queda fuera.
-- [ ] T033 `deploy-production-vm.sh`: migración 023 y volumen. **Backup de la base antes**
+- [ ] T033 `deploy-production-vm.sh`: migración 024 y volumen. **Backup de la base antes**
 - [ ] T034 Verificar que Caddy sirve la descarga completa (1,2 MB) sin cortar por
   timeout; actualmente no hay timeouts configurados.
 
