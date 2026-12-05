@@ -8,6 +8,7 @@ const socketRegistry = require('../realtime/socketRegistry');
 const { PlatformValidationError } = plataformaService;
 const { PlatformProvisioningError } = plataformaService;
 const { PlatformConflictError } = plataformaService;
+const platformFirmwareRouter = require('./platform-firmware');
 
 const router = express.Router();
 function createReadLimiter(options = {}) {
@@ -54,6 +55,7 @@ const readLimiter = createReadLimiter();
 const provisionLimiter = createProvisionLimiter();
 const clientAdminRateLimitStore = new MemoryStore();
 const clientAdminLimiter = createClientAdminLimiter({ store: clientAdminRateLimitStore });
+router.use('/firmware/releases', platformFirmwareRouter());
 
 function resetClientAdminRateLimit() {
   return clientAdminRateLimitStore.resetAll();

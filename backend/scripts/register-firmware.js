@@ -1,68 +1,19 @@
 require('dotenv').config({ path: require('node:path').resolve(__dirname, '../.env') });
 
-const crypto = require('node:crypto');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const pool = require('../src/config/db');
+const {
+  MAX_FIRMWARE_SIZE,
+  FirmwareRegistrationError,
+  assertVersion,
+  assertAllowedFilename,
+  assertFirmwareFile,
+  sha256File,
+} = require('../src/services/firmwareFile.service');
 
 const REPOSITORY_ROOT = path.resolve(__dirname, '..', '..');
-const MAX_FIRMWARE_SIZE = 1966080;
-const SEMVER_PATTERN = /^\d+\.\d+\.\d+$/;
-
-class FirmwareRegistrationError extends Error {}
-
-function assertVersion(version) {
-  if (!SEMVER_PATTERN.test(version || '')) {
-    throw new FirmwareRegistrationError('La versión debe tener formato SemVer X.Y.Z.');
-  }
-}
-
-function assertAllowedFilename(filePath) {
-  const name = path.basename(filePath).toLowerCase();
-  if (name.includes('.merged.bin') || name.includes('.bootloader.bin')) {
-    throw new FirmwareRegistrationError('No se puede registrar un archivo merged ni bootloader.');
-  }
-}
-
-async function assertFirmwareFile(filePath) {
-  let stats;
-  try {
-    stats = await fsp.stat(filePath);
-  } catch (error) {
-    if (error.code === 'ENOENT') {
-      throw new FirmwareRegistrationError('El archivo de firmware no existe.');
-    }
-    throw error;
-  }
-  if (!stats.isFile()) {
-    throw new FirmwareRegistrationError('La ruta de firmware debe ser un archivo.');
-  }
-  if (stats.size <= 0 || stats.size > MAX_FIRMWARE_SIZE) {
-    throw new FirmwareRegistrationError(`El tamaño debe estar entre 1 y ${MAX_FIRMWARE_SIZE} bytes.`);
-  }
-
-  const handle = await fsp.open(filePath, 'r');
-  try {
-    const firstByte = Buffer.alloc(1);
-    const { bytesRead } = await handle.read(firstByte, 0, 1, 0);
-    if (bytesRead !== 1 || firstByte[0] !== 0xE9) {
-      throw new FirmwareRegistrationError('El archivo no tiene el magic byte ESP32 0xE9.');
-    }
-  } finally {
-    await handle.close();
-  }
-
-  return stats.size;
-}
-
-async function sha256File(filePath) {
-  const hash = crypto.createHash('sha256');
-  for await (const chunk of fs.createReadStream(filePath)) {
-    hash.update(chunk);
-  }
-  return hash.digest('hex');
-}
 
 async function registerFirmware({
   sourcePath,

@@ -15,6 +15,7 @@
   <script src="shared/cliente-alta.js"></script>
   <script src="shared/role-routing.js"></script>
   <script src="shared/sidebar-role.js"></script>
+  <script src="shared/platform-firmware.js"></script>
 </head>
 <body class="bg-background font-body-md text-on-background flex h-screen overflow-hidden" data-page="plataforma">
   <div id="sidebar-placeholder"></div>
@@ -32,6 +33,44 @@
         </div>
       </header>
       <section id="summary" class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6"></section>
+      <section id="platform-firmware-section" class="hidden bg-surface rounded-lg p-5 mb-6" aria-labelledby="platform-firmware-title">
+        <h2 id="platform-firmware-title" class="text-headline-sm font-bold mb-2">Firmware</h2>
+        <p class="text-body-sm mb-4">Publicá releases disponibles para los equipos de todos los clientes.</p>
+        <form data-platform-firmware-form class="grid gap-3 md:grid-cols-2 mb-4">
+          <label class="block">Versión X.Y.Z
+            <input data-platform-firmware-version class="border rounded w-full p-2" required pattern="[0-9]+\.[0-9]+\.[0-9]+" autocomplete="off"/>
+          </label>
+          <label class="block">Notas (opcional, máximo 500 caracteres)
+            <input data-platform-firmware-notes class="border rounded w-full p-2" maxlength="500"/>
+          </label>
+          <label class="block md:col-span-2">Archivo de firmware (.bin, máximo 1.966.080 bytes)
+            <input data-platform-firmware-file class="block w-full mt-1" type="file" accept=".bin" required/>
+          </label>
+          <button class="bg-primary text-on-primary rounded px-4 py-2 justify-self-start" type="submit">Revisar publicación</button>
+        </form>
+        <p data-platform-firmware-error class="text-error text-body-sm mb-3" role="alert"></p>
+        <div data-platform-firmware-confirmation class="hidden border border-error rounded p-4 mb-4" role="group" aria-labelledby="platform-firmware-confirmation-title">
+          <h3 id="platform-firmware-confirmation-title" class="font-bold">Confirmar publicación</h3>
+          <p data-platform-firmware-confirmation-message class="my-2" role="status"></p>
+          <label class="block">Escribí la versión para confirmar
+            <input data-platform-firmware-confirmation-version class="border rounded w-full p-2" autocomplete="off"/>
+          </label>
+          <div class="flex gap-2 mt-3">
+            <button data-platform-firmware-confirm class="bg-primary text-on-primary rounded px-4 py-2" type="button">Publicar</button>
+            <button data-platform-firmware-cancel class="border rounded px-4 py-2" type="button">Cancelar</button>
+          </div>
+        </div>
+        <p data-platform-firmware-status class="text-body-sm mb-3" role="status" aria-live="polite"></p>
+        <div class="overflow-x-auto">
+          <table class="w-full text-body-sm">
+            <thead><tr class="text-left border-b">
+              <th class="p-3">Versión</th><th class="p-3">Tamaño</th><th class="p-3">SHA-256 (12 caracteres)</th>
+              <th class="p-3">Notas</th><th class="p-3">Estado</th><th class="p-3">Fecha</th><th class="p-3">Autor</th><th class="p-3">Acción</th>
+            </tr></thead>
+            <tbody data-platform-firmware-releases></tbody>
+          </table>
+        </div>
+      </section>
       <div class="flex flex-wrap gap-3 mb-4">
         <select id="estado" class="border rounded px-3 py-2"><option value="">Todos los estados</option><option value="fabricado">Fabricado</option><option value="reclamado_sin_enrolar">Reclamado sin enrolar</option><option value="enrolado">Enrolado</option></select>
         <input id="firmware" class="border rounded px-3 py-2" placeholder="Firmware"/>
@@ -305,6 +344,15 @@
       // Este guard mejora la UX; la autorización real la aplica el backend.
       const acceso = ecotrackRoleRouting.decidirAcceso({ rol, pagina: 'plataforma', haySesion: Boolean(token) });
       if (acceso.permitido) {
+        if (ecotrackPlatformFirmware.isPlatformAdmin(rol)) {
+          const firmwareSection = document.getElementById('platform-firmware-section');
+          firmwareSection.classList.remove('hidden');
+          ecotrackPlatformFirmware.createPanel({
+            root: firmwareSection,
+            apiBase: API,
+            token,
+          }).loadReleases();
+        }
         Promise.all([loadPanel(), loadSummary()]).catch(error => { panelError.textContent = error.message; });
       }
     });

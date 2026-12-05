@@ -134,10 +134,10 @@ Leyenda: `[P]` paralelizable · `US#` historia · cada tarea de código incluye 
 **CP5**
 
 ## Fase 6: Publicación web de releases (US6)
-- [ ] T060 Extraer validación de versión, magic byte, tamaño, hash y registro
+- [X] T060 Extraer validación de versión, magic byte, tamaño, hash y registro
   a un módulo compartido con `scripts/register-firmware.js`; conservar la CLI y
   sus pruebas actuales sin cambios de comportamiento.
-- [ ] T061 Endpoint `POST /api/plataforma/firmware/releases`: upload
+- [X] T061 Endpoint `POST /api/plataforma/firmware/releases`: upload
   `application/octet-stream` en streaming, contando bytes recibidos sin confiar
   en `Content-Length`, máximo 1.966.080 bytes, archivo derivado de versión sin
   sobrescritura, `created_by`, rollback del archivo ante fallo de base y rate
@@ -156,18 +156,28 @@ Leyenda: `[P]` paralelizable · `US#` historia · cada tarea de código incluye 
   ejecutan en una única transacción y que el conflicto revierte sin cambiar
   `active`. Documentar y no intentar cerrar la ventana concurrente con
   `POST /api/dispositivos/:codigo/ota`, que no toma ese bloqueo; no cambiar T024.
-- [ ] T063 Auditoría de publicación y desactivación con versión, tamaño y actor;
+- [X] T063 Auditoría de publicación y desactivación con versión, tamaño y actor;
   incluir reactivación; tests que comprueben que no se registra el binario ni el
   SHA-256 completo.
-- [ ] T064 Sección de releases en `plataforma.html`, visible solo para
+- [X] T064 Sección de releases en `plataforma.html`, visible solo para
   `platform_admin`: validación preventiva, confirmación reforzada, publicación,
   listado, desactivación y reactivación. Tests nombrados para rol, archivo,
   confirmación, 409/413/403, cambios de estado e idempotencia, y escape de datos.
-- [ ] T065 Volumen local `FIRMWARE_DIR` lectura/escritura y documentación del
+- [X] T065 Volumen local `FIRMWARE_DIR` lectura/escritura y documentación del
   riesgo; validar configuración Compose. Producción queda fuera (T033 pendiente).
-- [ ] T066 CI completo y regresión de `scripts/register-firmware.js`; anotación
+- [X] T066 CI completo y regresión de `scripts/register-firmware.js`; anotación
   de evidencias. La verificación visual y el compose local real quedan a cargo
   del usuario.
+
+Verificación de T060/T066: CI completo, las 26 pruebas de
+`platform-firmware.test.js`, las 18 pruebas de
+`frontend/platform-firmware.test.js` y la prueba independiente de
+`register-firmware.js` pasan. T062 sigue parcialmente pendiente: queda agregar
+pruebas explícitas de que reactivar vuelve a ofrecer el release en el catálogo
+de clientes y de idempotencia al repetir `active: true`; la implementación ya
+filtra el catálogo por `active` y evita actualizar/auditar estados sin cambio.
+La verificación visual y la prueba real de escritura dentro del compose quedan
+a cargo del usuario.
 
 Decisión de desactivación: responder 409 con `dispositivosAfectados` mientras
 haya un dispositivo asociado en `pendiente`, `descargando` o `sin_respuesta`;
