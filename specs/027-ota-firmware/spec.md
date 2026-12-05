@@ -65,9 +65,10 @@ resultado queda en el historial.
 Al dar de baja o reasignar un dispositivo, se cancela la OTA pendiente y se
 limpia el retenido, igual que el shadow del intervalo.
 
-### US6 (P1) Administrar releases desde el panel de plataforma
-Como `platform_admin`, quiero publicar, consultar y desactivar releases para
-administrar de forma centralizada qué versiones pueden elegir los clientes.
+### US6 (P1) Administrar y reactivar releases desde el panel de plataforma
+Como `platform_admin`, quiero publicar, consultar, desactivar y reactivar
+releases para administrar de forma centralizada qué versiones pueden elegir los
+clientes.
 La publicación requiere confirmar la versión, el tamaño del binario y que el
 firmware se ejecutará en los dispositivos de todos los clientes. Criterio: un
 release publicado aparece en el catálogo global. La desactivación devuelve 409
@@ -96,8 +97,9 @@ cuando no quedan dispositivos afectados, deja de ofrecerse a los clientes.
 - RF-11 Dispositivos con firmware menor a `OTA_MIN_FIRMWARE_VERSION` figuran
   `no_soportado`.
 - RF-12 Se audita solicitud, reporte y resultado.
-- RF-13 Solo `platform_admin` puede publicar, listar y desactivar releases.
-  Los roles `admin` de cliente y `comun` reciben 403; el backend es la autoridad.
+- RF-13 Solo `platform_admin` puede publicar, listar, desactivar y reactivar
+  releases. Los roles `admin` de cliente y `comun` reciben 403; el backend es la
+  autoridad.
 - RF-14 La publicación recibe el binario como `application/octet-stream` y la
   versión y notas como query parameters. Las notas son opcionales, con un máximo
   de 500 caracteres.
@@ -154,8 +156,9 @@ cuando no quedan dispositivos afectados, deja de ofrecerse a los clientes.
    por USB.
 2. Las 6 pruebas de falla del quickstart pasan (F1 a F6).
 3. Misma prueba en el perfil de producción compilado antes del deploy.
-4. `platform_admin` puede publicar y desactivar releases desde la web, y un
-   release desactivado deja de estar disponible para nuevas solicitudes de clientes.
+4. `platform_admin` puede publicar, desactivar y reactivar releases desde la web.
+   La desactivación solo se completa cuando no hay OTAs en curso para ese release;
+   entonces deja de estar disponible para admins de cliente.
 
 ## Decisiones cerradas
 
@@ -221,7 +224,9 @@ rotarla o revocarla sin cambiar el secreto de fábrica y usarla solo para el cla
   release. `POST /api/dispositivos/:codigo/ota` no toma ese bloqueo, por lo que
   queda aceptada la ventana en la que un POST puede validar el release activo
   antes de la desactivación y asignar la OTA después del conteo. No se modifica
-  T024 para cerrar esta ventana en este tramo.
+  T024 para cerrar esta ventana en este tramo. Si la carrera ocurre, la OTA
+  asignada en esa ventana se completa con normalidad, porque claim y descarga no
+  consultan `firmware_release.active`.
 
 ## Publicación desde el panel de plataforma
 
