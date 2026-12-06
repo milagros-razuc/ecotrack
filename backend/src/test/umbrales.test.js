@@ -43,7 +43,7 @@ test('CP-RF08 crea un umbral válido con notificaciones activas por defecto', as
 
   assert.deepEqual(result, { ok: true });
   assert.equal(poolQueries.length, 2);
-  assert.deepEqual(poolQueries[1].params, ['DEV-A', 'temperatura', 10, 30, true]);
+  assert.deepEqual(poolQueries[1].params, ['DEV-A', 'temperatura', 10, 30, true, null]);
 });
 
 test('CP-RF08 actualiza el umbral usando UNIQUE(dispositivo_codigo, variable) como upsert', async () => {
@@ -61,7 +61,23 @@ test('CP-RF08 actualiza el umbral usando UNIQUE(dispositivo_codigo, variable) co
   const upsertQuery = poolQueries[1];
   assert.match(upsertQuery.sql, /ON CONFLICT \(dispositivo_codigo, variable\)/);
   assert.match(upsertQuery.sql, /DO UPDATE SET/);
-  assert.deepEqual(upsertQuery.params, ['DEV-A', 'humedad', 20, 80, false]);
+  assert.deepEqual(upsertQuery.params, ['DEV-A', 'humedad', 20, 80, false, null]);
+});
+
+test('CP-RF08 guarda la preferencia de Telegram cuando se especifica', async () => {
+  reset();
+
+  await umbralesService.crearOActualizar({
+    dispositivoCodigo: 'DEV-A',
+    variable: 'temperatura',
+    umbralMin: 10,
+    umbralMax: 30,
+    telegramActivo: true,
+    clienteId: 10,
+  });
+
+  assert.match(poolQueries[1].sql, /telegram_activo/);
+  assert.deepEqual(poolQueries[1].params, ['DEV-A', 'temperatura', 10, 30, true, true]);
 });
 
 test.todo('CP-RF08 rechaza umbral con mínimo igual al máximo en el servicio; hoy la validación vive en umbralSchema');

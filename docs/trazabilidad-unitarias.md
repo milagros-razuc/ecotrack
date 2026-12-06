@@ -15,7 +15,7 @@ subconjunto unitario trazable. Un CP-ID con al menos un `TODO` queda como
 | CP-RF05 | Almacenar los datos en base estructurada, asociados al cliente y al dispositivo. | [lecturas.test.js](../backend/src/test/lecturas.test.js), [mqtt-handler.test.js](../backend/src/test/mqtt-handler.test.js) | 8 | Aprobado |
 | CP-RF06 | Mostrar en tiempo real los valores actuales en un dashboard accesible desde cualquier navegador. | [pending-gaps.test.js](../backend/src/test/pending-gaps.test.js) | 1 | Pendiente |
 | CP-RF07 | Consultar el historial por rango de fechas y por variable. | [lecturas.test.js](../backend/src/test/lecturas.test.js), [brechas-conocidas.test.js](../backend/src/test/brechas-conocidas.test.js) | 9 | Pendiente |
-| CP-RF08 | Configurar umbrales máximo y mínimo por variable. | [umbrales.test.js](../backend/src/test/umbrales.test.js) | 5 | Pendiente |
+| CP-RF08 | Configurar umbrales máximo y mínimo por variable. | [umbrales.test.js](../backend/src/test/umbrales.test.js) | 6 | Pendiente |
 | CP-RF09 | Generar alertas automáticas al superar o bajar de los umbrales. | [alertas.test.js](../backend/src/test/alertas.test.js) | 7 | Pendiente |
 | CP-RF10 | Notificar alertas activas con un pop-up dentro del dashboard. | [brechas-conocidas.test.js](../backend/src/test/brechas-conocidas.test.js) | 1 | Pendiente |
 | CP-RF11 | Registrar un log de alertas (variable, valor, umbral, fecha y hora) y permitir gestionar su estado. | [alertas.test.js](../backend/src/test/alertas.test.js) | 4 | Aprobado |
@@ -56,6 +56,19 @@ hallazgos.
 | CP-RE01–CP-RE06 | PENDIENTE | Fuera de alcance | Requiere medición o integración específica. |
 
 ## Salida real del runner
+
+### Actualización parcial de CP-RF08 — 2026-12-06
+
+Comando ejecutado desde `backend/` después de alinear las aserciones del nuevo
+parámetro `telegram_activo`:
+
+```text
+node --test src/test/umbrales.test.js
+```
+
+Resultado observado: 6 tests, 4 aprobados, 0 fallidos y 2 TODO. Por eso CP-RF08
+continúa como `Pendiente`. Esta ejecución parcial no reemplaza la última corrida
+completa del subconjunto trazable registrada abajo.
 
 ### Suite configurada completa
 
