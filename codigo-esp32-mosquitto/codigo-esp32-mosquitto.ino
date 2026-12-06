@@ -1,10 +1,8 @@
-#include <BH1750.h>
 #include <DHT.h>
 #include <cstdlib>
 #include <PubSubClient.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
-#include <Wire.h>
 #include <esp_ota_ops.h>
 #include <time.h>
 #include <esp_sntp.h>
@@ -19,10 +17,9 @@
 #include "SetupPortal.h"
 #include "FirmwareProfile.h"
 #include "ShadowInterval.h"
-#define DHTPIN 26
-#define DHTTYPE DHT22
-#define I2C_SDA_PIN 18
-#define I2C_SCL_PIN 19
+#define DHTPIN 4
+#define DHTTYPE DHT11
+#define LDRPIN 34
 #define BOOT_PIN 0
 
 #ifndef INTERVALO_CAPTURA_MS
@@ -48,8 +45,6 @@ enum class NtpState { idle, primary, secondary, retryWait, synced };
 DeviceConfig config;
 Mode mode = Mode::provisioning;
 DHT dht(DHTPIN, DHTTYPE);
-BH1750 lightMeter(0x23);  // ADDR sin conectar = 0x23
-bool lightOk = false;
 WiFiClientSecure wifiClient;
 PubSubClient mqtt(wifiClient);
 String apName;
@@ -1073,13 +1068,9 @@ void captureReading() {
   discardExpiredBufferedReadings();
   const float temperatura = dht.readTemperature();
   const float humedad = dht.readHumidity();
-  float lux = lightOk ? lightMeter.readLightLevel() : -1;
-  if (lux < 0) lux = 0;  // error de lectura o sensor ausente
-  // Escala 0-100 (100 = 1000 lux) para mantener el contrato anterior.
-  // Si el backend acepta lux, usar: const int luz = static_cast<int>(lux);
-  const int luz = constrain(static_cast<int>(lux / 10), 0, 100);
+  const int luz = map(analogRead(LDRPIN), 0, 4095, 0, 100);
   if (isnan(temperatura) || isnan(humedad)) {
-    Serial.println("Error leyendo DHT22");
+    Serial.println("Error leyendo DHT11");
     return;
   }
   const bool hasValidTime = captureTimeIsValid();
@@ -1160,9 +1151,7 @@ void setup() {
   }
   pinMode(BOOT_PIN, INPUT_PULLUP);
   pinMode(DHTPIN, INPUT_PULLUP);
-  Wire.begin(I2C_SDA_PIN, I2C_SCL_PIN);
-  lightOk = lightMeter.begin(BH1750::CONTINUOUS_HIGH_RES_MODE);
-  if (!lightOk) Serial.println("BH1750 no responde; revisar cableado");
+  pinMode(LDRPIN, INPUT);
   dht.begin();
   wifiClient.setCACert(kEcotrackCa);
   mqtt.setBufferSize(512);
