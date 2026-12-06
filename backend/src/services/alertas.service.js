@@ -59,7 +59,7 @@ async function registrar({ dispositivoCodigo, variable, valor, umbralMin, umbral
 // por reentregas MQTT QoS 1 o procesamiento concurrente.
 async function evaluarEpisodio({
   dispositivoCodigo, variable, valor, umbralMin, umbralMax,
-  clienteId, fueraDeRango, notificacionesActivas = true, telegramActivo = false,
+  clienteId, fueraDeRango, notificacionesActivas = true,
 }) {
   const client = await pool.connect();
   let accionEmitir = null;
@@ -112,7 +112,7 @@ async function evaluarEpisodio({
 
     if (fueraDeRango) {
       let alerta = null;
-      if (notificacionesActivas || telegramActivo) {
+      if (notificacionesActivas) {
         const alertaResult = await client.query(
           `INSERT INTO alertas
             (dispositivo_codigo, variable, valor, umbral_min, umbral_max, estado, cliente_id)

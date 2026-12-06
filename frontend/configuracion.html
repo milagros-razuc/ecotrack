@@ -657,12 +657,6 @@
                     Alertas
                   </th>
 
-                  <th
-                    class="px-5 py-3.5 font-label-bold text-label-bold text-on-surface-variant uppercase text-center"
-                  >
-                    Telegram
-                  </th>
-
                 </tr>
 
               </thead>
@@ -1012,7 +1006,7 @@
         }
         if (config.vinculado) {
           status.textContent = config.activo
-            ? 'Chat vinculado. Recibirás las alarmas Telegram habilitadas para tu cliente.'
+            ? 'Chat vinculado. Recibirás por Telegram las alertas activadas para tus dispositivos.'
             : 'Chat vinculado, pero las alarmas Telegram están pausadas para tu usuario.';
           toggle.checked = config.activo;
           toggleWrap.classList.remove('hidden');
@@ -1058,7 +1052,7 @@
         const result = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(result.error || 'No se pudo guardar la preferencia');
         document.getElementById('telegram-config-status').textContent = nuevoEstado
-          ? 'Chat vinculado. Recibirás las alarmas Telegram habilitadas para tu cliente.'
+          ? 'Chat vinculado. Recibirás por Telegram las alertas activadas para tus dispositivos.'
           : 'Chat vinculado, pero las alarmas Telegram están pausadas para tu usuario.';
       } catch (error) {
         toggle.checked = !nuevoEstado;
@@ -1948,18 +1942,6 @@
 
               </td>
 
-              <td class="px-5 py-5">
-                <div class="flex justify-center">
-                  <label class="relative inline-flex items-center cursor-pointer" title="${umbral?.telegram_activo === true ? 'Telegram activado para este sensor' : 'Telegram desactivado para este sensor'}">
-                    <input class="input-telegram config-switch-input sr-only" type="checkbox"
-                      aria-label="${sensor.label}: enviar alarmas a Telegram"
-                      ${umbral?.telegram_activo === true ? 'checked' : ''}
-                      ${esAdmin ? '' : 'disabled'} />
-                    <div class="config-switch-track w-11 h-6 rounded-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all ${esAdmin ? '' : 'opacity-50'}"></div>
-                  </label>
-                </div>
-              </td>
-
             </tr>
 
           `;
@@ -2231,10 +2213,7 @@
 
                 umbralMax,
 
-                notificacionesActivas,
-
-                telegramActivo: fila.querySelector('.input-telegram').checked
-
+                notificacionesActivas
               })
 
             }

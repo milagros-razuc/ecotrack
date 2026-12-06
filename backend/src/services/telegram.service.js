@@ -155,7 +155,7 @@ async function responderInicio(chatId, token) {
   await enviarAChat(
     chatId,
     vinculado
-      ? 'Tu chat quedó vinculado a EcoTrack. Recibirás las alarmas que estén habilitadas para tu cliente.'
+      ? 'Tu chat quedó vinculado a EcoTrack. Recibirás las alertas activadas para tus dispositivos.'
       : 'El enlace de vinculación no es válido o venció. Generá uno nuevo desde Configuración de EcoTrack.',
   );
 }

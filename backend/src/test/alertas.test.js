@@ -13,6 +13,7 @@ const queries = [];
 const emittedActions = [];
 const actionRows = [];
 const alerts = new Map();
+const episodes = new Map();
 let nextAlertId = 1;
 let thresholdByVariable = new Map();
 let deviceContext = { activo: true, cliente_id: 10, reclamado_en: null };
@@ -24,7 +25,43 @@ const fakeClient = {
     if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') {
       return { rows: [], rowCount: 0 };
     }
-    if (sql.includes('INSERT INTO alertas')) {
+    if (sql.includes('INSERT INTO alertas_episodios')) {
+      const key = `${params[0]}:${params[1]}`;
+      if (!episodes.has(key)) {
+        episodes.set(key, {
+          dispositivo_codigo: params[0],
+          variable: params[1],
+          cliente_id: params[2],
+          fuera_de_rango: false,
+          alerta_id: null,
+        });
+      }
+      return { rows: [], rowCount: 1 };
+    }
+    if (sql.includes('SELECT fuera_de_rango, alerta_id, cliente_id FROM alertas_episodios')) {
+      const episode = episodes.get(`${params[0]}:${params[1]}`);
+      return { rows: episode ? [{ ...episode }] : [], rowCount: episode ? 1 : 0 };
+    }
+    if (sql.includes('UPDATE alertas_episodios')) {
+      const episode = episodes.get(`${params[0]}:${params[1]}`);
+      if (episode) {
+        if (sql.includes('SET fuera_de_rango = FALSE, alerta_id = NULL')) {
+          episode.fuera_de_rango = false;
+          episode.alerta_id = null;
+          episode.cliente_id = params[2];
+        } else if (sql.includes('SET fuera_de_rango = TRUE')) {
+          episode.fuera_de_rango = true;
+          episode.alerta_id = params[2];
+          episode.ultimo_valor = params[3];
+          episode.cliente_id = params[4];
+        } else {
+          episode.fuera_de_rango = false;
+          episode.ultimo_valor = params[2];
+        }
+      }
+      return { rows: [], rowCount: episode ? 1 : 0 };
+    }
+    if (/INSERT INTO alertas\s*\(/.test(sql)) {
       if (deviceContext.cliente_id === null) return { rows: [], rowCount: 0 };
       const alerta = {
         id: nextAlertId++,
@@ -145,6 +182,7 @@ function reset() {
   queries.length = 0;
   emittedActions.length = 0;
   actionRows.length = 0;
+  episodes.clear();
   savedReadings.length = 0;
   fakeIo.emitted.length = 0;
   thresholdByVariable = new Map();
@@ -217,7 +255,8 @@ test('CP-RF09 no registra alertas para un dispositivo sin cliente', async () => 
       notificaciones_activas: true,
     });
 
-    for (const valor of [9.99, 30.01]) {
+    // Dos episodios distintos: la lectura en el mínimo rearma el episodio.
+    for (const valor of [9.99, 10, 30.01]) {
       await procesarMensaje(
         fakeIo,
         'ecotrack/DEV-A/lecturas',

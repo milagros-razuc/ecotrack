@@ -64,6 +64,24 @@ async function asegurarMigracionTelegramAlertas() {
   console.log('Migración 025_telegram_alerts aplicada');
 }
 
+async function asegurarMigracionTelegramGeneral() {
+  const version = '026_telegram_general';
+  const { rows } = await pool.query(
+    'SELECT 1 FROM schema_migrations WHERE version = $1',
+    [version],
+  );
+  if (rows.length > 0) return;
+
+  const migrationPath = path.resolve(__dirname, '../../migrations/026_telegram_general.sql');
+  const sql = fs.readFileSync(migrationPath, 'utf8');
+  await pool.query(sql);
+  await pool.query(
+    'INSERT INTO schema_migrations (version) VALUES ($1) ON CONFLICT (version) DO NOTHING',
+    [version],
+  );
+  console.log('Migración 026_telegram_general aplicada');
+}
+
 async function inicializarDB() {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS dispositivos (
@@ -477,6 +495,7 @@ async function inicializarDB() {
   await asegurarMigracionDeviceShadow();
   await asegurarMigracionTimestampEstimado();
   await asegurarMigracionTelegramAlertas();
+  await asegurarMigracionTelegramGeneral();
   console.log('Base de datos lista');
 }
 

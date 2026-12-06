@@ -26,7 +26,6 @@ async function evaluarUmbral(io, dispositivoCodigo, variable, valor, clienteId) 
     clienteId,
     fueraDeRango,
     notificacionesActivas: umbral.notificaciones_activas !== false,
-    telegramActivo: umbral.telegram_activo === true,
   });
 
   if (episodio.nuevoEpisodio && episodio.alerta && umbral.notificaciones_activas !== false) {
@@ -41,7 +40,8 @@ async function evaluarUmbral(io, dispositivoCodigo, variable, valor, clienteId) 
     });
   }
 
-  if (umbral.telegram_activo === true && (episodio.nuevoEpisodio || episodio.recuperado)) {
+  if (umbral.notificaciones_activas !== false
+      && (episodio.nuevoEpisodio || episodio.recuperado)) {
     const appUrl = process.env.TELEGRAM_APP_URL?.replace(/\/$/, '');
     const hora = new Date().toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' });
     const texto = episodio.recuperado

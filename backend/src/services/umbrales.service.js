@@ -33,7 +33,7 @@ async function obtener(dispositivoCodigo, variable) {
   return result.rows[0] || null;
 }
 
-async function crearOActualizar({ dispositivoCodigo, variable, umbralMin, umbralMax, notificacionesActivas, telegramActivo, clienteId }) {
+async function crearOActualizar({ dispositivoCodigo, variable, umbralMin, umbralMax, notificacionesActivas, clienteId }) {
   const { rows: dispositivo } = await pool.query(
     'SELECT cliente_id FROM dispositivos WHERE codigo = $1',
     [dispositivoCodigo]
@@ -43,14 +43,12 @@ async function crearOActualizar({ dispositivoCodigo, variable, umbralMin, umbral
   }
 
   const notificaciones = notificacionesActivas === undefined ? true : notificacionesActivas;
-  const telegram = telegramActivo === undefined ? null : telegramActivo;
   await pool.query(
-    `INSERT INTO umbrales (dispositivo_codigo, variable, umbral_min, umbral_max, notificaciones_activas, telegram_activo)
-     VALUES ($1, $2, $3, $4, $5, COALESCE($6, FALSE))
+    `INSERT INTO umbrales (dispositivo_codigo, variable, umbral_min, umbral_max, notificaciones_activas)
+     VALUES ($1, $2, $3, $4, $5)
      ON CONFLICT (dispositivo_codigo, variable)
-     DO UPDATE SET umbral_min = $3, umbral_max = $4, notificaciones_activas = $5,
-       telegram_activo = COALESCE($6, umbrales.telegram_activo)`,
-    [dispositivoCodigo, variable, umbralMin, umbralMax, notificaciones, telegram]
+     DO UPDATE SET umbral_min = $3, umbral_max = $4, notificaciones_activas = $5`,
+    [dispositivoCodigo, variable, umbralMin, umbralMax, notificaciones]
   );
   return { ok: true };
 }

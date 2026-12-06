@@ -28,10 +28,13 @@ test.after(async () => {
 
 async function seedThreshold(deviceCode) {
   // Cada caso usa el mismo dispositivo dentro de un fixture compartido.
-  // Rearmar el episodio evita que las lecturas de tests anteriores supriman
-  // la creación de una alerta nueva en el caso actual.
+  // Limpiar episodio y alertas evita que acciones previas contaminen el caso.
   await fixture.pool.query(
     'DELETE FROM alertas_episodios WHERE dispositivo_codigo = $1',
+    [deviceCode]
+  );
+  await fixture.pool.query(
+    'DELETE FROM alertas WHERE dispositivo_codigo = $1',
     [deviceCode]
   );
   await fixture.pool.query(

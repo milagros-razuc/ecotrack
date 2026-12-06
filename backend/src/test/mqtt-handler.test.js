@@ -98,9 +98,13 @@ function installDoubles() {
     filename: servicePaths.alertas,
     loaded: true,
     exports: {
-      async registrar(payload) {
+      async evaluarEpisodio(payload) {
         calls.push({ type: 'alerta', payload });
-        return { alerta: { id: 1 } };
+        return {
+          nuevoEpisodio: payload.fueraDeRango,
+          recuperado: false,
+          alerta: payload.fueraDeRango ? { id: 1 } : null,
+        };
       },
     },
   };

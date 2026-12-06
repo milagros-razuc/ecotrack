@@ -85,6 +85,11 @@ function reading(temperature = 23.4) {
 }
 
 async function seedTemperatureThreshold(deviceCode) {
+  // Cada caso comienza un episodio nuevo para no heredar la alarma de otro.
+  await fixture.pool.query(
+    'DELETE FROM alertas_episodios WHERE dispositivo_codigo = $1',
+    [deviceCode]
+  );
   await fixture.pool.query(
     `INSERT INTO umbrales (dispositivo_codigo, variable, umbral_min, umbral_max, notificaciones_activas)
      VALUES ($1, 'temperatura', 0, 20, true)

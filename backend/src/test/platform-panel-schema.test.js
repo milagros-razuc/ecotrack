@@ -82,6 +82,7 @@ test('las migraciones nuevas declaran operaciones repetibles', () => {
   const indexMigration = fs.readFileSync(path.join(migrationsDir, '019_platform_reading_index.sql'), 'utf8');
   const clientAdminMigration = fs.readFileSync(path.join(migrationsDir, '020_client_admin.sql'), 'utf8');
   const passwordResetMigration = fs.readFileSync(path.join(migrationsDir, '021_password_reset.sql'), 'utf8');
+  const telegramGeneralMigration = fs.readFileSync(path.join(migrationsDir, '026_telegram_general.sql'), 'utf8');
   assert.match(roleMigration, /DROP CONSTRAINT IF EXISTS/i);
   assert.match(platformClientMigration, /ADD COLUMN IF NOT EXISTS/i);
   assert.match(platformClientMigration, /CREATE UNIQUE INDEX IF NOT EXISTS/i);
@@ -99,6 +100,7 @@ test('las migraciones nuevas declaran operaciones repetibles', () => {
   assert.match(passwordResetMigration, /password_temporal_expira\s+TIMESTAMPTZ\s+NULL/i);
   assert.doesNotMatch(passwordResetMigration, /debe_cambiar_password/i);
   assert.doesNotMatch(passwordResetMigration, /token_version/i);
+  assert.match(telegramGeneralMigration, /DROP COLUMN IF EXISTS telegram_activo/i);
   const estimatedTimestampMigration = fs.readFileSync(path.join(migrationsDir, '023_lecturas_timestamp_estimado.sql'), 'utf8');
   assert.match(estimatedTimestampMigration, /ADD COLUMN IF NOT EXISTS timestamp_estimado BOOLEAN NOT NULL DEFAULT false/i);
 });
@@ -139,6 +141,8 @@ test('las migraciones desde 016 reflejan los nombres existentes sin inferir cont
     '022_device_shadow.sql',
     '023_lecturas_timestamp_estimado.sql',
     '024_device_ota.sql',
+    '025_telegram_alerts.sql',
+    '026_telegram_general.sql',
   ]);
   for (const migration of ['014_factory_devices.sql', '015_firmware_version.sql']) {
     const committed = execFileSync('git', ['show', `HEAD:backend/migrations/${migration}`], {
@@ -185,7 +189,7 @@ test('el helper aplica la lista esperada sobre una base nueva inicializada por m
 
       const { rows: applied } = await migratedPool.query(
         'SELECT version FROM schema_migrations WHERE version = ANY($1::text[]) ORDER BY version',
-         [['016_platform_admin_role', '017_platform_client', '018_audit_actor', '019_platform_reading_index', '020_client_admin', '021_password_reset', '022_device_shadow', '023_lecturas_timestamp_estimado', '024_device_ota']],
+         [['016_platform_admin_role', '017_platform_client', '018_audit_actor', '019_platform_reading_index', '020_client_admin', '021_password_reset', '022_device_shadow', '023_lecturas_timestamp_estimado', '024_device_ota', '025_telegram_alerts', '026_telegram_general']],
       );
       assert.deepEqual(applied.map((row) => row.version), [
         '016_platform_admin_role',
@@ -197,7 +201,15 @@ test('el helper aplica la lista esperada sobre una base nueva inicializada por m
         '022_device_shadow',
         '023_lecturas_timestamp_estimado',
         '024_device_ota',
+        '025_telegram_alerts',
+        '026_telegram_general',
       ]);
+      const { rows: thresholdTelegramColumn } = await migratedPool.query(`
+        SELECT column_name
+        FROM information_schema.columns
+        WHERE table_name = 'umbrales' AND column_name = 'telegram_activo'
+      `);
+      assert.deepEqual(thresholdTelegramColumn, []);
       const { rows: passwordColumns } = await migratedPool.query(`
         SELECT column_name, is_nullable, column_default
         FROM information_schema.columns
