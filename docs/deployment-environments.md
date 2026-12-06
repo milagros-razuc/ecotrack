@@ -36,6 +36,11 @@ Compose loads that file implicitly and it can accidentally affect production.
 2. Set unique local passwords and secrets in those files. For the default local
    web workflow, keep `MQTT_PUBLIC_HOST=mqtt.localhost` and
    `CADDYFILE_PATH=./caddy/Caddyfile.local`.
+   For local Telegram testing, add `TELEGRAM_BOT_TOKEN`, optionally
+   `TELEGRAM_BOT_USERNAME`, and `TELEGRAM_APP_URL=https://localhost` to the
+   backend env file selected by `BACKEND_ENV_FILE` (currently
+   `backend/.env.local`). Keep the token out of Git. Use a separate local bot
+   from production because each environment runs its own update poller.
 3. Generate local MQTT certificates using `scripts/generate-mqtt-certs.ps1` with
    the local MQTT hostname, or use the existing local certificate set.
 4. Start the local environment:
@@ -44,6 +49,10 @@ Compose loads that file implicitly and it can accidentally affect production.
    docker compose -p ecotrack --env-file .env.local \
      -f docker-compose.yml -f compose.local.yml up -d --build
    ```
+
+   The local Compose overlay runs the base schema initialization and pending
+   numbered migrations before starting the backend. Already recorded migrations
+   are skipped.
 
 5. Open `https://localhost`. Caddy's local CA may need to be trusted on the
    workstation. Do not use the local MQTT CA or Caddy CA in production.
@@ -98,6 +107,12 @@ certificates that contain the IP address.
    ```sh
    chmod 600 .env.production backend/.env.production
    ```
+
+   For production Telegram notifications, set `TELEGRAM_BOT_TOKEN`, optionally
+   `TELEGRAM_BOT_USERNAME`, and `TELEGRAM_APP_URL=https://app.ecotrack.ar` in
+   `backend/.env.production` on the VM. Use a production bot token separate
+   from the local one; do not commit either token. The deploy workflow does not
+   copy these secrets from GitHub or from the example file.
 
    Create `deploy/secrets/mosquitto/passwd` with `mosquitto_passwd -c` for the
    static `backend` user. Enter the same password as `MQTT_PASS` in

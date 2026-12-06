@@ -9,6 +9,7 @@ const createEnrollmentRouter = require('./routes/enrolamiento');
 const lecturasRouter = require('./routes/lecturas');
 const alertasRouter = require('./routes/alertas');
 const umbralesRouter = require('./routes/umbrales');
+const telegramRouter = require('./routes/telegram');
 const usuariosRouter = require('./routes/usuarios');
 const auditoriaRouter = require('./routes/auditoria');
 const apiKeysRouter = require('./routes/apiKeys.routes');
@@ -183,6 +184,7 @@ app.use('/api/dispositivos', verificarToken, extraerCliente, dispositivosRouter)
 app.use('/api/lecturas', verificarToken, extraerCliente, lecturasRouter);
 app.use('/api/alertas', verificarToken, extraerCliente, alertasRouter);
 app.use('/api/umbrales', verificarToken, extraerCliente, umbralesRouter);
+app.use('/api/telegram', verificarToken, telegramRouter);
 app.post(
   '/api/usuarios/:id/reset-password',
   verificarToken,

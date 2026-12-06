@@ -63,6 +63,38 @@
         color 0.15s ease;
     }
 
+    .config-switch-track {
+      position: relative;
+      background: var(--color-surface-high);
+      border: 1px solid var(--color-border);
+    }
+
+    .config-switch-track::after {
+      content: '';
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 20px;
+      height: 20px;
+      border-radius: 9999px;
+      background: #fff;
+      transition: transform 0.2s ease;
+    }
+
+    .config-switch-input:checked + .config-switch-track {
+      background: var(--color-primary);
+      border-color: var(--color-primary);
+    }
+
+    .config-switch-input:checked + .config-switch-track::after {
+      transform: translateX(100%);
+    }
+
+    .config-switch-input:focus-visible + .config-switch-track {
+      outline: 2px solid var(--color-primary);
+      outline-offset: 2px;
+    }
+
   </style>
 
 </head>
@@ -341,6 +373,36 @@
         </section>
 
 
+        <section
+          class="bg-surface border border-outline-variant rounded-xl p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
+          aria-labelledby="telegram-config-title"
+        >
+          <div class="max-w-2xl">
+            <h3 id="telegram-config-title" class="font-bold text-on-surface">Mi Telegram</h3>
+            <p class="text-body-sm text-on-surface-variant mt-1">
+              Vinculá tu chat privado. Recibirás las alarmas habilitadas para tu cliente mientras este canal esté activo.
+            </p>
+            <p id="telegram-config-status" class="text-label-sm text-on-surface-variant mt-2" role="status" aria-live="polite">
+              Consultando estado…
+            </p>
+            <a id="telegram-open-link" class="hidden text-primary underline text-body-sm mt-2" target="_blank" rel="noopener noreferrer">
+              Abrir Telegram para vincular
+            </a>
+          </div>
+          <div class="flex flex-wrap items-center gap-3">
+            <label id="telegram-user-toggle-wrap" class="hidden items-center gap-2 text-body-sm text-on-surface">
+              <input id="telegram-user-active" type="checkbox" class="accent-primary" />
+              Recibir alarmas por Telegram
+            </label>
+            <button id="telegram-link-button" type="button" class="px-4 py-2 rounded-lg bg-primary text-on-primary font-label-bold">
+              Vincular chat
+            </button>
+            <button id="telegram-unlink-button" type="button" class="hidden px-4 py-2 rounded-lg border border-outline-variant text-on-surface font-label-bold">
+              Desvincular
+            </button>
+          </div>
+        </section>
+
         <!-- ===================================================
              Dispositivo seleccionado
              =================================================== -->
@@ -593,6 +655,12 @@
                     class="px-5 py-3.5 font-label-bold text-label-bold text-on-surface-variant uppercase text-center"
                   >
                     Alertas
+                  </th>
+
+                  <th
+                    class="px-5 py-3.5 font-label-bold text-label-bold text-on-surface-variant uppercase text-center"
+                  >
+                    Telegram
                   </th>
 
                 </tr>
@@ -921,6 +989,97 @@
 
         }, 3000);
     }
+
+    async function cargarConfiguracionTelegram() {
+      const status = document.getElementById('telegram-config-status');
+      const toggleWrap = document.getElementById('telegram-user-toggle-wrap');
+      const toggle = document.getElementById('telegram-user-active');
+      const linkButton = document.getElementById('telegram-link-button');
+      const unlinkButton = document.getElementById('telegram-unlink-button');
+      const link = document.getElementById('telegram-open-link');
+      try {
+        const response = await fetch(`${API}/api/telegram/me`, {
+          headers: { Authorization: token },
+        });
+        if (response.status === 401) return manejarNoAutorizado();
+        const config = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(config.error || 'No se pudo cargar Telegram');
+        if (!config.configurado) {
+          status.textContent = 'Telegram todavía no está configurado en el servidor.';
+          linkButton.disabled = true;
+          linkButton.classList.add('opacity-50', 'cursor-not-allowed');
+          return;
+        }
+        if (config.vinculado) {
+          status.textContent = config.activo
+            ? 'Chat vinculado. Recibirás las alarmas Telegram habilitadas para tu cliente.'
+            : 'Chat vinculado, pero las alarmas Telegram están pausadas para tu usuario.';
+          toggle.checked = config.activo;
+          toggleWrap.classList.remove('hidden');
+          toggleWrap.classList.add('inline-flex');
+          unlinkButton.classList.remove('hidden');
+          linkButton.textContent = 'Volver a vincular';
+        } else {
+          status.textContent = 'Todavía no vinculaste un chat privado.';
+          toggleWrap.classList.add('hidden');
+          unlinkButton.classList.add('hidden');
+        }
+      } catch (error) {
+        status.textContent = error.message;
+      }
+    }
+
+    document.getElementById('telegram-link-button').addEventListener('click', async () => {
+      const status = document.getElementById('telegram-config-status');
+      const link = document.getElementById('telegram-open-link');
+      try {
+        const response = await fetch(`${API}/api/telegram/me/link`, {
+          method: 'POST', headers: { Authorization: token },
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || 'No se pudo generar el enlace');
+        link.href = result.url;
+        link.classList.remove('hidden');
+        status.textContent = 'El enlace vence en 10 minutos. Abrilo y enviá /start al bot para confirmar el vínculo.';
+      } catch (error) {
+        status.textContent = error.message;
+      }
+    });
+
+    document.getElementById('telegram-user-active').addEventListener('change', async (event) => {
+      const toggle = event.currentTarget;
+      const nuevoEstado = toggle.checked;
+      try {
+        const response = await fetch(`${API}/api/telegram/me`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', Authorization: token },
+          body: JSON.stringify({ activo: nuevoEstado }),
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || 'No se pudo guardar la preferencia');
+        document.getElementById('telegram-config-status').textContent = nuevoEstado
+          ? 'Chat vinculado. Recibirás las alarmas Telegram habilitadas para tu cliente.'
+          : 'Chat vinculado, pero las alarmas Telegram están pausadas para tu usuario.';
+      } catch (error) {
+        toggle.checked = !nuevoEstado;
+        mostrarToast(error.message, true);
+      }
+    });
+
+    document.getElementById('telegram-unlink-button').addEventListener('click', async () => {
+      try {
+        const response = await fetch(`${API}/api/telegram/me`, {
+          method: 'DELETE', headers: { Authorization: token },
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || 'No se pudo desvincular Telegram');
+        document.getElementById('telegram-open-link').classList.add('hidden');
+        await cargarConfiguracionTelegram();
+        mostrarToast('Chat de Telegram desvinculado');
+      } catch (error) {
+        mostrarToast(error.message, true);
+      }
+    });
 
 
     // ─────────────────────────────────────────────────────────
@@ -1767,8 +1926,9 @@
                   >
 
                     <input
-                      class="input-notif sr-only peer"
+                      class="input-notif config-switch-input sr-only"
                       type="checkbox"
+                      aria-label="${sensor.label}: alertas de plataforma"
                       ${
                         notificacionesActivas
                           ? 'checked'
@@ -1779,13 +1939,25 @@
 
 
                     <div
-                      class="w-11 h-6 bg-surface-container-high border border-outline-variant rounded-full peer peer-checked:bg-primary peer-checked:border-primary after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full peer-disabled:opacity-50"
+                      class="config-switch-track w-11 h-6 rounded-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all ${esAdmin ? '' : 'opacity-50'}"
                     ></div>
 
                   </label>
 
                 </div>
 
+              </td>
+
+              <td class="px-5 py-5">
+                <div class="flex justify-center">
+                  <label class="relative inline-flex items-center cursor-pointer" title="${umbral?.telegram_activo === true ? 'Telegram activado para este sensor' : 'Telegram desactivado para este sensor'}">
+                    <input class="input-telegram config-switch-input sr-only" type="checkbox"
+                      aria-label="${sensor.label}: enviar alarmas a Telegram"
+                      ${umbral?.telegram_activo === true ? 'checked' : ''}
+                      ${esAdmin ? '' : 'disabled'} />
+                    <div class="config-switch-track w-11 h-6 rounded-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all ${esAdmin ? '' : 'opacity-50'}"></div>
+                  </label>
+                </div>
               </td>
 
             </tr>
@@ -1847,7 +2019,7 @@
 
 
           <td
-            colspan="4"
+            colspan="5"
             class="px-5 py-5"
           >
 
@@ -2059,7 +2231,9 @@
 
                 umbralMax,
 
-                notificacionesActivas
+                notificacionesActivas,
+
+                telegramActivo: fila.querySelector('.input-telegram').checked
 
               })
 
@@ -2276,6 +2450,8 @@
       .then(async () => {
 
         actualizarModoLectura();
+
+        await cargarConfiguracionTelegram();
 
         await cargarDispositivos();
 

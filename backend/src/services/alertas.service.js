@@ -54,6 +54,116 @@ async function registrar({ dispositivoCodigo, variable, valor, umbralMin, umbral
   }
 }
 
+// Una alerta por episodio fuera de rango, rearme al volver al rango.
+// La transición se bloquea por dispositivo/variable para evitar duplicados
+// por reentregas MQTT QoS 1 o procesamiento concurrente.
+async function evaluarEpisodio({
+  dispositivoCodigo, variable, valor, umbralMin, umbralMax,
+  clienteId, fueraDeRango, notificacionesActivas = true, telegramActivo = false,
+}) {
+  const client = await pool.connect();
+  let accionEmitir = null;
+  try {
+    await client.query('BEGIN');
+    if (fueraDeRango) {
+      await client.query(
+        `INSERT INTO alertas_episodios (dispositivo_codigo, variable, cliente_id)
+         VALUES ($1, $2, $3) ON CONFLICT (dispositivo_codigo, variable) DO NOTHING`,
+        [dispositivoCodigo, variable, clienteId],
+      );
+    }
+    const result = await client.query(
+      `SELECT fuera_de_rango, alerta_id, cliente_id FROM alertas_episodios
+       WHERE dispositivo_codigo = $1 AND variable = $2 FOR UPDATE`,
+      [dispositivoCodigo, variable],
+    );
+    if (!result.rowCount) {
+      await client.query('COMMIT');
+      return { nuevoEpisodio: false, recuperado: false, alerta: null };
+    }
+    const episodio = result.rows[0];
+    if (episodio.fuera_de_rango && Number(episodio.cliente_id) !== Number(clienteId)) {
+      await client.query(
+        `UPDATE alertas_episodios SET fuera_de_rango = FALSE, alerta_id = NULL,
+          cliente_id = $3, actualizado_en = NOW()
+         WHERE dispositivo_codigo = $1 AND variable = $2`,
+        [dispositivoCodigo, variable, clienteId],
+      );
+      if (!fueraDeRango) {
+        await client.query('COMMIT');
+        return { nuevoEpisodio: false, recuperado: false, alerta: null };
+      }
+      episodio.fuera_de_rango = false;
+      episodio.alerta_id = null;
+    }
+    if (fueraDeRango && episodio.fuera_de_rango) {
+      await client.query(
+        `UPDATE alertas_episodios SET ultimo_valor = $3, actualizado_en = NOW()
+         WHERE dispositivo_codigo = $1 AND variable = $2`,
+        [dispositivoCodigo, variable, valor],
+      );
+      await client.query('COMMIT');
+      return { nuevoEpisodio: false, recuperado: false, alerta: null };
+    }
+    if (!fueraDeRango && !episodio.fuera_de_rango) {
+      await client.query('COMMIT');
+      return { nuevoEpisodio: false, recuperado: false, alerta: null };
+    }
+
+    if (fueraDeRango) {
+      let alerta = null;
+      if (notificacionesActivas || telegramActivo) {
+        const alertaResult = await client.query(
+          `INSERT INTO alertas
+            (dispositivo_codigo, variable, valor, umbral_min, umbral_max, estado, cliente_id)
+           SELECT d.codigo, $2::varchar, $3::numeric, $4::numeric, $5::numeric, 'pendiente', d.cliente_id
+           FROM dispositivos d
+           WHERE d.codigo = $1 AND d.cliente_id = $6
+           RETURNING *`,
+          [dispositivoCodigo, variable, valor, umbralMin, umbralMax, clienteId],
+        );
+        alerta = alertaResult.rows[0] || null;
+        if (alerta) {
+          accionEmitir = await alertaAccionesService.insertar(client, {
+            alertaId: alerta.id,
+            clienteId: alerta.cliente_id,
+            usuarioUsername: 'sistema',
+            accion: 'generar_alerta',
+            detalle: `Alerta generada por ${alerta.variable} fuera de umbral`,
+            timestamp: alerta.timestamp,
+          });
+        }
+      }
+      await client.query(
+        `UPDATE alertas_episodios SET fuera_de_rango = TRUE, cliente_id = $5,
+          alerta_id = $3, ultimo_valor = $4, actualizado_en = NOW()
+         WHERE dispositivo_codigo = $1 AND variable = $2`,
+        [dispositivoCodigo, variable, alerta?.id || null, valor, clienteId],
+      );
+      await client.query('COMMIT');
+      if (accionEmitir && notificacionesActivas) emitirAccion(accionEmitir);
+      return { nuevoEpisodio: true, recuperado: false, alerta };
+    }
+
+    await client.query(
+      `UPDATE alertas_episodios SET fuera_de_rango = FALSE, ultimo_valor = $3,
+        actualizado_en = NOW() WHERE dispositivo_codigo = $1 AND variable = $2`,
+      [dispositivoCodigo, variable, valor],
+    );
+    await client.query('COMMIT');
+    return {
+      nuevoEpisodio: false,
+      recuperado: true,
+      alerta: episodio.alerta_id ? { id: episodio.alerta_id } : null,
+    };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 async function listar({ dispositivo, estado, variable, pagina, limite, clienteId, fechaDesde, fechaHasta } = {}) {
   const limiteSeguro = Math.min(Math.max(parseInt(limite, 10) || 20, 1), 200);
   const paginaSegura = Math.max(parseInt(pagina, 10) || 1, 1);
@@ -214,4 +324,4 @@ async function distribucionPorVariable({ dispositivo, clienteId } = {}) {
   return result.rows;
 }
 
-module.exports = { registrar, listar, obtenerPorId, actualizarEstado, distribucionPorVariable };
+module.exports = { registrar, evaluarEpisodio, listar, obtenerPorId, actualizarEstado, distribucionPorVariable };

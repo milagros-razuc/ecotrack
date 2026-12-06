@@ -1,4 +1,33 @@
 services:
+  migrations:
+    build: ./backend
+    env_file:
+      - ${BACKEND_ENV_FILE:-./backend/.env}
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${POSTGRES_DB}
+      DB_USER: ${POSTGRES_USER}
+      DB_PASS: ${POSTGRES_PASSWORD}
+    command:
+      - sh
+      - -c
+      - |
+        set -eu
+        node -e 'require("./src/config/migrate")().then(() => require("./src/config/db").end()).catch(error => { console.error(error); process.exit(1); })'
+        node scripts/run-migrations.js --allow-non-test-db
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  backend:
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrations:
+        condition: service_completed_successfully
+
   postgres:
     ports:
       - "127.0.0.1:5432:5432"

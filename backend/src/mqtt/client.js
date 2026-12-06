@@ -4,6 +4,7 @@ const dispositivosService = require('../services/dispositivos.service');
 const lecturasService = require('../services/lecturas.service');
 const umbralesService = require('../services/umbrales.service');
 const alertasService = require('../services/alertas.service');
+const telegramService = require('../services/telegram.service');
 const deviceShadowService = require('../services/deviceShadow.service');
 const deviceOtaService = require('../services/deviceOta.service');
 const { lecturaMqttSchema, firmwareVersionMqttSchema, otaDesiredSchema, otaReportedSchema } = require('../schemas');
@@ -15,22 +16,21 @@ async function evaluarUmbral(io, dispositivoCodigo, variable, valor, clienteId) 
   if (valor === undefined || valor === null || clienteId === null || clienteId === undefined) return;
   const umbral = await umbralesService.obtener(dispositivoCodigo, variable);
   if (!umbral) return;
-  if (umbral.notificaciones_activas === false) return;
-
   const fueraDeRango = valor < umbral.umbral_min || valor > umbral.umbral_max;
-  if (fueraDeRango) {
-    const resultado = await alertasService.registrar({
-      dispositivoCodigo,
-      variable,
-      valor,
-      umbralMin: umbral.umbral_min,
-      umbralMax: umbral.umbral_max,
-    });
+  const episodio = await alertasService.evaluarEpisodio({
+    dispositivoCodigo,
+    variable,
+    valor,
+    umbralMin: umbral.umbral_min,
+    umbralMax: umbral.umbral_max,
+    clienteId,
+    fueraDeRango,
+    notificacionesActivas: umbral.notificaciones_activas !== false,
+    telegramActivo: umbral.telegram_activo === true,
+  });
 
+  if (episodio.nuevoEpisodio && episodio.alerta && umbral.notificaciones_activas !== false) {
     console.log(`Alerta: ${dispositivoCodigo} ${variable}=${valor} fuera de rango [${umbral.umbral_min}, ${umbral.umbral_max}]`);
-
-    if (!resultado || clienteId === null || clienteId === undefined) return;
-
     io.to(clientRoom(clienteId)).emit('alerta', {
       dispositivoCodigo,
       variable,
@@ -38,6 +38,17 @@ async function evaluarUmbral(io, dispositivoCodigo, variable, valor, clienteId) 
       umbralMin: umbral.umbral_min,
       umbralMax: umbral.umbral_max,
       timestamp: new Date().toISOString()
+    });
+  }
+
+  if (umbral.telegram_activo === true && (episodio.nuevoEpisodio || episodio.recuperado)) {
+    const appUrl = process.env.TELEGRAM_APP_URL?.replace(/\/$/, '');
+    const hora = new Date().toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' });
+    const texto = episodio.recuperado
+      ? `EcoTrack · Recuperación\nDispositivo: ${dispositivoCodigo}\nVariable: ${variable}\nValor actual: ${valor}\nRango: ${umbral.umbral_min} a ${umbral.umbral_max}\nHora: ${hora}`
+      : `EcoTrack · Alarma de umbral\nDispositivo: ${dispositivoCodigo}\nVariable: ${variable}\nValor: ${valor}\nRango permitido: ${umbral.umbral_min} a ${umbral.umbral_max}\nHora: ${hora}${appUrl ? `\nAtender en EcoTrack: ${appUrl}/auditor.html` : ''}`;
+    void telegramService.enviarACliente(clienteId, texto).catch((error) => {
+      console.error(`No se pudo preparar el aviso Telegram para ${dispositivoCodigo}/${variable}: ${error.message}`);
     });
   }
 }
