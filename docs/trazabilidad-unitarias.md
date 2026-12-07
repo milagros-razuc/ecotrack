@@ -13,10 +13,10 @@ subconjunto unitario trazable. Un CP-ID con al menos un `TODO` queda como
 | CP-RF03 | El dispositivo transmite los datos automáticamente al backend por WiFi. | [pending-gaps.test.js](../backend/src/test/pending-gaps.test.js) | 1 | Pendiente |
 | CP-RF04 | El backend valida formato y coherencia de lo recibido y rechaza o registra lo que no cumple. | [schemas.test.js](../backend/src/test/schemas.test.js), [mqtt-handler.test.js](../backend/src/test/mqtt-handler.test.js) | 39 | Aprobado |
 | CP-RF05 | Almacenar los datos en base estructurada, asociados al cliente y al dispositivo. | [lecturas.test.js](../backend/src/test/lecturas.test.js), [mqtt-handler.test.js](../backend/src/test/mqtt-handler.test.js) | 8 | Aprobado |
-| CP-RF06 | Mostrar en tiempo real los valores actuales en un dashboard accesible desde cualquier navegador. | [dashboard-sensors.test.js](../frontend/shared/dashboard-sensors.test.js), [pending-gaps.test.js](../backend/src/test/pending-gaps.test.js) | 8 | Pendiente |
+| CP-RF06 | Mostrar en tiempo real los valores actuales en un dashboard accesible desde cualquier navegador. | [dashboard-sensors.test.js](../frontend/shared/dashboard-sensors.test.js), [pending-gaps.test.js](../backend/src/test/pending-gaps.test.js) | 10 | Pendiente |
 | CP-RF07 | Consultar el historial por rango de fechas y por variable. | [lecturas.test.js](../backend/src/test/lecturas.test.js), [brechas-conocidas.test.js](../backend/src/test/brechas-conocidas.test.js) | 9 | Pendiente |
 | CP-RF08 | Configurar umbrales máximo y mínimo por variable. | [umbrales.test.js](../backend/src/test/umbrales.test.js), [config-dirty-state.test.js](../frontend/shared/config-dirty-state.test.js) | 9 | Pendiente |
-| CP-RF09 | Generar alertas automáticas al superar o bajar de los umbrales. | [alertas.test.js](../backend/src/test/alertas.test.js), [telegram-delivery.test.js](../backend/src/test/telegram-delivery.test.js), [telegram-config.test.js](../backend/src/test/telegram-config.test.js), [telegram-link-status.test.js](../frontend/shared/telegram-link-status.test.js), [config-dirty-state.test.js](../frontend/shared/config-dirty-state.test.js) | 23 | Pendiente |
+| CP-RF09 | Generar alertas automáticas al superar o bajar de los umbrales. | [alertas.test.js](../backend/src/test/alertas.test.js), [telegram-delivery.test.js](../backend/src/test/telegram-delivery.test.js), [telegram-config.test.js](../backend/src/test/telegram-config.test.js), [telegram-link-status.test.js](../frontend/shared/telegram-link-status.test.js), [config-dirty-state.test.js](../frontend/shared/config-dirty-state.test.js) | 25 | Pendiente |
 | CP-RF10 | Notificar alertas activas con un pop-up dentro del dashboard. | [brechas-conocidas.test.js](../backend/src/test/brechas-conocidas.test.js) | 1 | Pendiente |
 | CP-RF11 | Registrar un log de alertas (variable, valor, umbral, fecha y hora) y permitir gestionar su estado. | [alertas.test.js](../backend/src/test/alertas.test.js) | 4 | Aprobado |
 | CP-RF12 | Gestionar dispositivos (alta, baja y modificación) asociados a un cliente. | [dispositivos.test.js](../backend/src/test/dispositivos.test.js) | 2 | Aprobado |
@@ -47,7 +47,7 @@ hallazgos.
 |---|---|---|---|
 | CP-RF01–CP-RF03 | PENDIENTE | Fuera de alcance | Requiere firmware, hardware o WiFi. |
 | CP-RF04–CP-RF05 | Describe/it con CP-ID | Unitaria | Casos observados aprobados. |
-| CP-RF06 | 7 casos unitarios nuevos aprobados; queda el TODO existente | Unitaria parcial | Falta una validación integrada de navegador y Socket.IO. |
+| CP-RF06 | 9 casos unitarios en `dashboard-sensors.test.js` aprobados; queda el TODO existente | Unitaria parcial | Falta una validación integrada de navegador y Socket.IO. |
 | CP-RF07–CP-RF14 | Describe/it con CP-ID | Unitaria | Incluye TODOs explícitos donde corresponde. |
 | CP-RF15 | PENDIENTE | Fuera de alcance | Requiere portal cautivo y firmware. |
 | CP-RF16–CP-RF21 | Describe/it con CP-ID | Unitaria | Incluye TODOs explícitos donde corresponde. |
@@ -236,3 +236,28 @@ Resultado observado: 9 tests, 9 aprobados, 0 fallidos, 0 cancelados y 0 TODO.
 Se verificaron los estados Sin vincular/Esperando /start/Vinculado, los 600
 segundos iniciales, la omisión de token/hash/chat en GET, y el guardado
 automático de la preferencia del usuario.
+
+### Selección del dashboard, accesibilidad y suite final — 2026-12-07
+
+Prueba enfocada ejecutada desde la raíz:
+
+```text
+node --test frontend/shared/dashboard-sensors.test.js frontend/device-ota.test.js frontend/shared/config-dirty-state.test.js
+```
+
+Resultado observado: 39 tests, 39 aprobados, 0 fallidos, 0 cancelados y 0 TODO.
+Incluye restauración de dispositivo activo, fallback por lectura más reciente,
+lectura vieja marcada como “Sin datos recientes”, descarte de eventos de otro
+dispositivo, contraste de los tokens verdes en ambos temas y controles de
+solo-administrador visibles y deshabilitados.
+
+Suite final ejecutada desde `backend/`, con `NODE_ENV=test` y
+`TEST_DATABASE_URL` limitado a `127.0.0.1:5434/ecotrack_test`:
+
+```text
+npm.cmd run test:ci
+```
+
+Resultado observado: 643 tests, 611 aprobados, 0 fallidos, 0 cancelados,
+0 omitidos y 32 TODO. Duración: 206066.7 ms. No se ejecutó una prueba real de
+Telegram ni se consultó su token; T016 permanece pendiente de autorización.

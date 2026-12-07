@@ -25,7 +25,7 @@
 - [X] T020 Agregar migración 028 idempotente para eliminar `telegram_activo`, sin editar 025, 026 ni 027; probar cadena, orden y repetición.
 - [X] T021 Usar tokens verdes existentes, etiquetas Activado/Desactivado, contraste ≥4.5:1, foco y controles admin visibles deshabilitados con explicación.
 - [X] T022 Añadir logs saneados de intento con número de destinatarios, éxito, omisión (destinatarios/configuración/bot no inicializado) y fallo con código; probar cada salida.
-- [ ] T023 Actualizar spec, plan, quickstart, tasks y trazabilidad con D1–D4 y evidencia real; agregar casos de UI, API y migración.
+- [X] T023 Actualizar spec, plan, quickstart, tasks y trazabilidad con D1–D4 y evidencia real; agregar casos de UI, API y migración.
 
 ## Ajustes aprobados D1–D4
 
