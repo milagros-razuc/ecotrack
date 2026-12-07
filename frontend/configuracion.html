@@ -77,8 +77,12 @@
       width: 20px;
       height: 20px;
       border-radius: 9999px;
-      background: #fff;
+      background: var(--color-surface);
       transition: transform 0.2s ease;
+    }
+
+    .config-switch-input {
+      accent-color: var(--color-primary);
     }
 
     .config-switch-input:checked + .config-switch-track {
@@ -458,8 +462,6 @@
 
         <section
           id="firmware-ota-section"
-          data-admin-only
-          hidden
           aria-labelledby="firmware-ota-title"
           class="border border-outline-variant rounded-xl bg-surface-container-low p-5"
         >
@@ -473,7 +475,7 @@
             <button
               id="firmware-actualizar-estado"
               type="button"
-              class="rounded-lg border border-outline-variant px-4 py-2 font-bold text-on-surface hover:bg-surface-container-high"
+              class="min-h-11 rounded-lg border border-outline-variant px-4 py-2 font-bold text-on-surface hover:bg-surface-container-high disabled:cursor-not-allowed disabled:opacity-60"
             >
               Actualizar estado
             </button>
@@ -491,6 +493,9 @@
           </dl>
 
           <p id="firmware-aviso" class="mt-4 text-body-sm text-on-surface-variant" aria-live="polite"></p>
+          <p id="firmware-permission-note" hidden class="mt-2 text-body-sm text-on-surface-variant">
+            Solo los administradores pueden consultar o modificar el firmware y las actualizaciones OTA.
+          </p>
           <p id="firmware-motivo" hidden class="mt-2 text-body-sm text-on-surface-variant"></p>
           <p id="firmware-no-cancelable" hidden class="mt-2 text-body-sm text-on-surface-variant"></p>
 
@@ -499,7 +504,7 @@
               Release disponible
               <select
                 id="firmware-release"
-                class="min-w-40 rounded-lg border border-outline-variant bg-surface px-3 py-2 text-on-surface"
+                class="min-h-11 min-w-40 rounded-lg border border-outline-variant bg-surface px-3 py-2 text-on-surface disabled:cursor-not-allowed disabled:opacity-60"
               ></select>
             </label>
             <button
@@ -507,7 +512,7 @@
               type="button"
               hidden
               disabled
-              class="rounded-lg bg-primary px-4 py-2 font-bold text-on-primary disabled:cursor-not-allowed disabled:opacity-60"
+              class="min-h-11 rounded-lg bg-primary px-4 py-2 font-bold text-on-primary disabled:cursor-not-allowed disabled:opacity-60"
             >
               Actualizar
             </button>
@@ -515,7 +520,7 @@
               id="firmware-cancelar"
               type="button"
               hidden
-              class="rounded-lg border border-error px-4 py-2 font-bold text-error hover:bg-error/10"
+              class="min-h-11 rounded-lg border border-error px-4 py-2 font-bold text-error hover:bg-error/10 disabled:cursor-not-allowed disabled:opacity-60"
             >
               Cancelar OTA
             </button>
@@ -560,7 +565,7 @@
             </div>
           </dl>
           <p id="shadow-rechazo" class="mt-3 hidden text-body-sm text-error"></p>
-          <div id="shadow-control" class="mt-4 hidden flex-wrap items-end gap-3 sm:flex">
+          <div id="shadow-control" class="mt-4 flex flex-wrap items-end gap-3">
             <label class="flex flex-col gap-1 text-label-sm text-on-surface-variant">
               Nuevo intervalo (segundos)
               <input
@@ -569,17 +574,20 @@
                 min="10"
                 max="3600"
                 step="1"
-                class="w-44 rounded-lg border border-outline-variant bg-surface px-3 py-2 text-on-surface"
+                class="min-h-11 w-44 rounded-lg border border-outline-variant bg-surface px-3 py-2 text-on-surface disabled:cursor-not-allowed disabled:opacity-60"
               />
             </label>
             <button
               id="shadow-aplicar"
               type="button"
-              class="rounded-lg bg-primary px-4 py-2 font-bold text-on-primary"
+              class="min-h-11 rounded-lg bg-primary px-4 py-2 font-bold text-on-primary disabled:cursor-not-allowed disabled:opacity-60"
             >
               Aplicar
             </button>
           </div>
+          <p id="shadow-permission-note" hidden class="mt-2 text-body-sm text-on-surface-variant">
+            Solo los administradores pueden cambiar el intervalo del dispositivo.
+          </p>
         </section>
 
 
@@ -712,7 +720,7 @@
 
           <p id="modo-lectura" class="hidden border-t border-outline-variant px-5 py-4 text-label-sm text-on-surface-variant">
             <span class="material-symbols-outlined align-middle text-[15px]" aria-hidden="true">lock</span>
-            Solo lectura
+            Solo lectura: solo un administrador puede modificar umbrales y alertas de plataforma.
           </p>
 
         </section>
@@ -829,10 +837,10 @@
             Descartar
           </button>
           <button
-            data-admin-only
             id="btn-guardar"
             type="button"
             class="min-h-11 rounded-lg bg-primary px-5 py-2.5 font-label-bold text-on-primary hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+            aria-describedby="modo-lectura"
           >
             Guardar cambios
           </button>
@@ -947,6 +955,13 @@
       return hayCambios;
     }
 
+    function actualizarEtiquetasAlertas() {
+      document.querySelectorAll('#tabla-umbrales .input-notif').forEach(input => {
+        const estado = input.parentElement.querySelector('.input-notif-state');
+        if (estado) estado.textContent = input.checked ? 'Activado' : 'Desactivado';
+      });
+    }
+
     function marcarUmbralesGuardados() {
       const estado = obtenerEstadoUmbrales();
       estadoGuardadoUmbrales = JSON.stringify(estado);
@@ -969,11 +984,18 @@
         fila.querySelector('.input-notif').checked = sensorGuardado.notificacionesActivas;
       });
 
+      actualizarEtiquetasAlertas();
       actualizarIndicadorCambios();
     }
 
     tablaUmbrales.addEventListener('input', actualizarIndicadorCambios);
-    tablaUmbrales.addEventListener('change', actualizarIndicadorCambios);
+    tablaUmbrales.addEventListener('change', event => {
+      if (event.target.classList.contains('input-notif')) {
+        const estado = event.target.parentElement.querySelector('.input-notif-state');
+        if (estado) estado.textContent = event.target.checked ? 'Activado' : 'Desactivado';
+      }
+      actualizarIndicadorCambios();
+    });
 
 
     const dispositivoSeleccionado =
@@ -1019,6 +1041,8 @@
       document.getElementById('estado-cambios');
     const configSaveBar =
       document.getElementById('config-save-bar');
+    const btnGuardar =
+      document.getElementById('btn-guardar');
     const btnDescartar =
       document.getElementById('btn-descartar');
     const seccionesConfiguracion =
@@ -1145,6 +1169,7 @@
       cancelar: document.getElementById('firmware-cancelar'),
       actualizarEstado: document.getElementById('firmware-actualizar-estado'),
       mensaje: document.getElementById('firmware-mensaje'),
+      permiso: document.getElementById('firmware-permission-note'),
     };
 
     const sondeoFirmware = window.ecotrackDeviceOta.crearSondeoAcotado({
@@ -1398,13 +1423,29 @@
     }
 
     function actualizarVistaFirmware() {
-      if (!esAdmin) return;
-
       const dispositivo = dispositivosFirmware.find(
         item => item.codigo === dispositivoActual
       );
       elementosFirmware.dispositivo.textContent = dispositivo?.codigo || '—';
 
+      if (!esAdmin) {
+        elementosFirmware.version.textContent = dispositivo?.firmware_version || 'No disponible';
+        elementosFirmware.estado.textContent = 'Solo lectura';
+        elementosFirmware.aviso.textContent = '';
+        elementosFirmware.permiso.hidden = false;
+        elementosFirmware.actualizarEstado.disabled = true;
+        elementosFirmware.selectorLabel.classList.remove('hidden');
+        elementosFirmware.selector.disabled = true;
+        elementosFirmware.solicitar.hidden = false;
+        elementosFirmware.solicitar.disabled = true;
+        elementosFirmware.cancelar.hidden = false;
+        elementosFirmware.cancelar.disabled = true;
+        return;
+      }
+
+      elementosFirmware.permiso.hidden = true;
+      elementosFirmware.actualizarEstado.disabled = false;
+      elementosFirmware.selector.disabled = false;
       const versionSeleccionada =
         elementosFirmware.selector.value || seleccionFirmware;
       const modelo = window.ecotrackDeviceOta.crearModeloFirmware({
@@ -2189,6 +2230,7 @@
                       step="0.1"
                       value="${umbral ? umbral.umbral_min : ''}"
                       placeholder="—"
+                      aria-describedby="modo-lectura"
                       ${esAdmin ? '' : 'disabled'}
                     />
 
@@ -2213,6 +2255,7 @@
                       step="0.1"
                       value="${umbral ? umbral.umbral_max : ''}"
                       placeholder="—"
+                      aria-describedby="modo-lectura"
                       ${esAdmin ? '' : 'disabled'}
                     />
 
@@ -2230,7 +2273,7 @@
                 <div class="flex justify-center">
 
                   <label
-                    class="relative inline-flex items-center cursor-pointer"
+                    class="relative inline-flex items-center gap-2 cursor-pointer"
                     title="${
                       notificacionesActivas
                         ? 'Notificaciones activas'
@@ -2242,6 +2285,7 @@
                       class="input-notif config-switch-input sr-only"
                       type="checkbox"
                       aria-label="${sensor.label}: alertas de plataforma"
+                      aria-describedby="estado-alertas-${sensor.variable} modo-lectura"
                       ${
                         notificacionesActivas
                           ? 'checked'
@@ -2254,6 +2298,9 @@
                     <div
                       class="config-switch-track w-11 h-6 rounded-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all ${esAdmin ? '' : 'opacity-50'}"
                     ></div>
+                    <span id="estado-alertas-${sensor.variable}" class="input-notif-state text-label-sm text-on-surface">
+                      ${notificacionesActivas ? 'Activado' : 'Desactivado'}
+                    </span>
 
                   </label>
 
@@ -2375,6 +2422,7 @@
           'hidden'
         );
       }
+      btnGuardar.disabled = !esAdmin;
     }
 
 
@@ -2746,11 +2794,15 @@
     const puedeCambiarShadow = typeof esAdmin !== 'undefined'
       ? esAdmin || (typeof esPlatformAdmin !== 'undefined' && esPlatformAdmin)
       : false;
+    const shadowControl = document.getElementById('shadow-control');
+    const shadowIntervalo = document.getElementById('shadow-intervalo');
+    const shadowAplicar = document.getElementById('shadow-aplicar');
+    const shadowPermiso = document.getElementById('shadow-permission-note');
+    shadowIntervalo.disabled = !puedeCambiarShadow;
+    shadowAplicar.disabled = !puedeCambiarShadow;
+    shadowPermiso.hidden = puedeCambiarShadow;
     if (puedeCambiarShadow) {
-      document.getElementById('shadow-control').classList.remove('hidden');
-      document.getElementById('shadow-control').classList.add('flex');
-      document.getElementById('shadow-aplicar')
-        .addEventListener('click', aplicarIntervaloShadow);
+      shadowAplicar.addEventListener('click', aplicarIntervaloShadow);
     }
 
 
@@ -2773,6 +2825,8 @@
           await cargarReleasesFirmware();
           actualizarVistaFirmware();
           await cargarEstadoFirmwareOta({ iniciarSondeo: true });
+        } else {
+          actualizarVistaFirmware();
         }
 
       });

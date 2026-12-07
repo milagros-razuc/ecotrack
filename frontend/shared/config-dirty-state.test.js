@@ -96,3 +96,48 @@ test('CP-RF09 Configuración muestra estados Telegram y aclara el guardado autom
   assert.match(inlineScript, /method: 'PATCH'/);
   assert.match(inlineScript, /\/api\/telegram\/me/);
 });
+
+test('CP-RF09 switches verdes y controles de solo administrador accesibles', () => {
+  const htmlPath = path.resolve(__dirname, '../configuracion.html');
+  const html = fs.readFileSync(htmlPath, 'utf8');
+  const cssPath = path.resolve(__dirname, 'common.css');
+  const css = fs.readFileSync(cssPath, 'utf8');
+  const darkTheme = css.match(/\.dark\s*\{([\s\S]*?)\}/)[1];
+
+  function color(scope, name) {
+    const match = scope.match(new RegExp(`${name}:\\s*(#[0-9a-fA-F]{6})`));
+    assert.ok(match, `falta el token CSS ${name}`);
+    return match[1];
+  }
+
+  function luminancia(hex) {
+    const channels = hex.slice(1).match(/.{2}/g).map((channel) => parseInt(channel, 16) / 255);
+    const linear = channels.map((channel) =>
+      channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+    );
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+  }
+
+  function ratio(left, right) {
+    const values = [luminancia(left), luminancia(right)].sort((a, b) => b - a);
+    return (values[0] + 0.05) / (values[1] + 0.05);
+  }
+
+  const lightContrast = ratio(color(css, '--color-primary'), color(css, '--color-surface'));
+  const darkContrast = ratio(color(darkTheme, '--color-primary'), color(darkTheme, '--color-surface'));
+  assert.ok(lightContrast >= 4.5, `contraste claro insuficiente: ${lightContrast}`);
+  assert.ok(darkContrast >= 4.5, `contraste oscuro insuficiente: ${darkContrast}`);
+  assert.match(html, /accent-color:\s*var\(--color-primary\)/);
+  assert.match(html, /background:\s*var\(--color-surface\)/);
+  assert.match(html, /id="telegram-user-active"[^>]*aria-describedby="telegram-preference-state"/);
+  assert.match(html, /id="telegram-preference-state"[^>]*>Desactivado/);
+  assert.match(html, /input\.checked \? 'Activado' : 'Desactivado'/);
+  assert.match(html, /class="input-notif-state text-label-sm text-on-surface"/);
+  assert.doesNotMatch(html, /id="firmware-ota-section"[^>]*data-admin-only/);
+  assert.match(html, /id="firmware-permission-note"/);
+  assert.match(html, /id="shadow-permission-note"/);
+  assert.match(html, /Solo lectura: solo un administrador/);
+  assert.match(html, /elementosFirmware\.actualizarEstado\.disabled = true/);
+  assert.match(html, /shadowIntervalo\.disabled = !puedeCambiarShadow/);
+  assert.match(html, /btnGuardar\.disabled = !esAdmin/);
+});

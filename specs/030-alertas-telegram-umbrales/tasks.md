@@ -23,7 +23,7 @@
 - [ ] T018 Persistir la selección del dashboard con fallback a un dispositivo activo y mostrar “Sin datos recientes” tras dos minutos; conservar filtro de eventos.
 - [X] T019 Reorganizar Configuración en banner y pestañas; guardar todos los sensores con una acción, barra fixed dirty-only, Descartar, confirmación y beforeunload.
 - [X] T020 Agregar migración 028 idempotente para eliminar `telegram_activo`, sin editar 025, 026 ni 027; probar cadena, orden y repetición.
-- [ ] T021 Usar tokens verdes existentes, etiquetas Activado/Desactivado, contraste ≥4.5:1, foco y controles admin visibles deshabilitados con explicación.
+- [X] T021 Usar tokens verdes existentes, etiquetas Activado/Desactivado, contraste ≥4.5:1, foco y controles admin visibles deshabilitados con explicación.
 - [X] T022 Añadir logs saneados de intento con número de destinatarios, éxito, omisión (destinatarios/configuración/bot no inicializado) y fallo con código; probar cada salida.
 - [ ] T023 Actualizar spec, plan, quickstart, tasks y trazabilidad con D1–D4 y evidencia real; agregar casos de UI, API y migración.
 
