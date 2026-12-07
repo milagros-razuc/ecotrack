@@ -41,7 +41,7 @@ test('CP-RF08 advierte antes de salir solo cuando hay cambios sin guardar', () =
   assert.equal(preventDefaultCalled, false);
 });
 
-test('CP-RF08 Configuración integra el orden, estado pendiente y confirmación de salida', () => {
+test('CP-RF08 Configuración organiza pestañas y barra fija de cambios pendientes', () => {
   const htmlPath = path.resolve(__dirname, '../configuracion.html');
   const html = fs.readFileSync(htmlPath, 'utf8');
   const inlineScript = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]
@@ -49,20 +49,32 @@ test('CP-RF08 Configuración integra el orden, estado pendiente y confirmación 
     .join('\n');
 
   assert.match(html, /id="estado-cambios"[^>]*role="status"/);
+  assert.match(html, /id="config-tabs"[^>]*role="tablist"/);
+  assert.match(html, /id="estado-dispositivo"/);
+  assert.match(html, /id="ultima-lectura-dispositivo"/);
+  assert.match(html, /id="config-save-bar"[^>]*hidden/);
+  assert.match(html, /id="btn-descartar"[^>]*>[\s\S]*?Descartar/);
+  assert.match(html, /id="btn-guardar"[^>]*>[\s\S]*?Guardar cambios/);
+  assert.match(html, /config-tab-button min-h-11/);
+  assert.match(html, /id="btn-guardar"[\s\S]*?min-h-11/);
+  assert.match(inlineScript, /configSaveBar\.hidden = !hayCambios/);
+  assert.match(inlineScript, /btnDescartar\.addEventListener\('click'/);
+  assert.match(inlineScript, /function descartarCambiosUmbrales/);
+  assert.match(inlineScript, /actualizarFechaUltimaLectura\(ultimaLectura\)/);
   assert.match(inlineScript, /addEventListener\('beforeunload'/);
   const orderMatch = inlineScript.match(/const ordenSeccionesConfiguracion = \[([\s\S]*?)\];/);
   assert.ok(orderMatch);
   assert.deepEqual(
     [...orderMatch[1].matchAll(/'([^']+)'/g)].map((match) => match[1]),
     [
-      'config-intro-section',
       'selected-device-section',
-      'threshold-settings-section',
+      'config-tabs',
+      'config-tab-panel-umbrales',
+      'config-tab-panel-intervalo',
+      'config-tab-panel-firmware',
       'telegram-config-section',
-      'firmware-ota-section',
-      'shadow-dispositivo',
-      'threshold-info-section',
     ],
   );
+  assert.match(inlineScript, /mostrarToast\(\s*'Umbrales guardados correctamente'/);
   assert.doesNotThrow(() => new vm.Script(inlineScript));
 });

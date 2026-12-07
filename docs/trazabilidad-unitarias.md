@@ -209,3 +209,16 @@ omitidos y 3 TODO. Incluye la entrega Telegram con alertas de plataforma
 apagadas, preferencia pausada, aislamiento por cliente, descarte de lecturas
 diferidas y la ejecución repetida de la migración 028 cuando la columna ya no
 existe.
+
+### Barra fija, pestañas y confirmación de cambios — 2026-12-07
+
+Comando ejecutado desde la raíz:
+
+```text
+node --test frontend/shared/config-dirty-state.test.js
+```
+
+Resultado observado: 3 tests, 3 aprobados, 0 fallidos, 0 cancelados y 0 TODO.
+La prueba contractual verifica las pestañas, el banner de conexión/última
+lectura, la barra oculta hasta cambios pendientes, las acciones Descartar y
+Guardar, y el aviso `beforeunload`.

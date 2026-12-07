@@ -252,7 +252,7 @@
          ======================================================= -->
 
     <main
-      class="flex-1 overflow-y-auto p-gutter lg:p-margin"
+      class="flex-1 overflow-y-auto p-gutter pb-28 lg:p-margin lg:pb-28"
     >
 
       <div
@@ -349,7 +349,7 @@
 
         <section
           id="selected-device-section"
-          class="bg-primary-container/40 border border-primary/20 rounded-xl px-5 py-4 flex items-center gap-4"
+          class="bg-primary-container/40 border border-primary/20 rounded-xl px-5 py-4 flex flex-wrap items-center gap-4"
         >
 
           <div
@@ -393,7 +393,55 @@
             </select>
           </label>
 
+          <div class="sm:ml-auto flex flex-col text-label-sm text-on-surface-variant">
+            <span id="estado-dispositivo" role="status" aria-live="polite">Estado: Sin cargar</span>
+            <span id="ultima-lectura-dispositivo">Última lectura: —</span>
+          </div>
+
         </section>
+
+        <nav
+          id="config-tabs"
+          class="flex flex-wrap gap-2 border-b border-outline-variant"
+          role="tablist"
+          aria-label="Secciones de configuración"
+        >
+          <button
+            id="config-tab-umbrales"
+            type="button"
+            class="config-tab-button min-h-11 rounded-t-lg border-b-2 border-primary px-4 py-2.5 font-bold text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+            role="tab"
+            aria-selected="true"
+            aria-controls="config-tab-panel-umbrales"
+            data-config-tab="config-tab-panel-umbrales"
+          >
+            Umbrales
+          </button>
+          <button
+            id="config-tab-intervalo"
+            type="button"
+            class="config-tab-button min-h-11 rounded-t-lg border-b-2 border-transparent px-4 py-2.5 font-bold text-on-surface-variant focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+            role="tab"
+            aria-selected="false"
+            aria-controls="config-tab-panel-intervalo"
+            data-config-tab="config-tab-panel-intervalo"
+            tabindex="-1"
+          >
+            Intervalo
+          </button>
+          <button
+            id="config-tab-firmware"
+            type="button"
+            class="config-tab-button min-h-11 rounded-t-lg border-b-2 border-transparent px-4 py-2.5 font-bold text-on-surface-variant focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+            role="tab"
+            aria-selected="false"
+            aria-controls="config-tab-panel-firmware"
+            data-config-tab="config-tab-panel-firmware"
+            tabindex="-1"
+          >
+            Firmware
+          </button>
+        </nav>
 
 
         <section
@@ -650,26 +698,10 @@
 
           </div>
 
-          <div class="flex flex-col gap-3 border-t border-outline-variant px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-            <div class="flex flex-col gap-1">
-              <p id="estado-cambios" data-admin-only class="text-body-sm text-on-surface-variant" role="status" aria-live="polite">
-                Todos los cambios guardados
-              </p>
-              <p id="modo-lectura" class="hidden text-label-sm text-on-surface-variant">
-                <span class="material-symbols-outlined align-middle text-[15px]" aria-hidden="true">lock</span>
-                Solo lectura
-              </p>
-            </div>
-            <button
-              data-admin-only
-              id="btn-guardar"
-              type="button"
-              class="px-5 py-2.5 bg-primary text-on-primary font-label-bold text-[11px] uppercase tracking-wider hover:brightness-110 transition-all flex items-center justify-center gap-2 rounded-lg"
-            >
-              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">save</span>
-              Guardar cambios
-            </button>
-          </div>
+          <p id="modo-lectura" class="hidden border-t border-outline-variant px-5 py-4 text-label-sm text-on-surface-variant">
+            <span class="material-symbols-outlined align-middle text-[15px]" aria-hidden="true">lock</span>
+            Solo lectura
+          </p>
 
         </section>
 
@@ -767,6 +799,35 @@
 
     </main>
 
+    <div
+      id="config-save-bar"
+      hidden
+      class="fixed inset-x-0 bottom-0 z-30 border-t border-outline-variant bg-surface px-gutter py-3 shadow-xl md:left-64"
+    >
+      <div class="mx-auto flex max-w-container-max flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <p id="estado-cambios" class="text-body-sm font-bold text-error" role="status" aria-live="polite">
+          Tienes cambios sin guardar
+        </p>
+        <div class="flex flex-col-reverse gap-2 sm:flex-row">
+          <button
+            id="btn-descartar"
+            type="button"
+            class="min-h-11 rounded-lg border border-outline-variant px-5 py-2.5 font-label-bold text-on-surface hover:bg-surface-container-high focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+          >
+            Descartar
+          </button>
+          <button
+            data-admin-only
+            id="btn-guardar"
+            type="button"
+            class="min-h-11 rounded-lg bg-primary px-5 py-2.5 font-label-bold text-on-primary hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+          >
+            Guardar cambios
+          </button>
+        </div>
+      </div>
+    </div>
+
   </div>
 
 
@@ -828,6 +889,7 @@
     let dispositivoActual = '';
     let umbralesActuales = {};
     let ultimaLectura = null;
+    let estadoGuardadoUmbrales = null;
     let toastTimeout = null;
 
 
@@ -866,15 +928,34 @@
     function actualizarIndicadorCambios() {
       const hayCambios = seguimientoCambios.hayCambios(obtenerEstadoUmbrales());
       estadoCambios.textContent = hayCambios
-        ? 'Cambios sin guardar'
+        ? 'Tienes cambios sin guardar'
         : 'Todos los cambios guardados';
-      estadoCambios.classList.toggle('text-error', hayCambios);
-      estadoCambios.classList.toggle('font-bold', hayCambios);
+      configSaveBar.hidden = !hayCambios;
       return hayCambios;
     }
 
     function marcarUmbralesGuardados() {
-      seguimientoCambios.marcarGuardado(obtenerEstadoUmbrales());
+      const estado = obtenerEstadoUmbrales();
+      estadoGuardadoUmbrales = JSON.stringify(estado);
+      seguimientoCambios.marcarGuardado(estado);
+      actualizarIndicadorCambios();
+    }
+
+    function descartarCambiosUmbrales() {
+      if (!estadoGuardadoUmbrales) return;
+      const estadoGuardado = JSON.parse(estadoGuardadoUmbrales);
+      if (estadoGuardado.dispositivoCodigo !== dispositivoActual) return;
+
+      document.querySelectorAll('#tabla-umbrales tr[data-variable]').forEach(fila => {
+        const sensorGuardado = estadoGuardado.sensores.find(
+          sensor => sensor.variable === fila.dataset.variable,
+        );
+        if (!sensorGuardado) return;
+        fila.querySelector('.input-min').value = sensorGuardado.minimo;
+        fila.querySelector('.input-max').value = sensorGuardado.maximo;
+        fila.querySelector('.input-notif').checked = sensorGuardado.notificacionesActivas;
+      });
+
       actualizarIndicadorCambios();
     }
 
@@ -887,6 +968,32 @@
         'dispositivo-seleccionado'
       );
 
+    const estadoDispositivo =
+      document.getElementById('estado-dispositivo');
+    const ultimaLecturaDispositivo =
+      document.getElementById('ultima-lectura-dispositivo');
+
+    function actualizarEstadoConexionDispositivo() {
+      const dispositivo = dispositivosFirmware.find(
+        item => item.codigo === dispositivoActual,
+      );
+      const estados = {
+        online: 'En línea',
+        offline: 'Sin conexión',
+        nunca_conectado: 'Nunca conectado',
+      };
+      estadoDispositivo.textContent = dispositivo
+        ? `Estado: ${estados[dispositivo.estado] || 'Sin datos de conexión'}`
+        : 'Estado: Sin dispositivo seleccionado';
+    }
+
+    function actualizarFechaUltimaLectura(lectura) {
+      const fecha = lectura?.timestamp ? new Date(lectura.timestamp) : null;
+      ultimaLecturaDispositivo.textContent = fecha && !Number.isNaN(fecha.getTime())
+        ? `Última lectura: ${fecha.toLocaleString('es-AR')}`
+        : 'Última lectura: Sin lecturas registradas';
+    }
+
 
     const modoLectura =
       document.getElementById(
@@ -897,18 +1004,60 @@
       window.ecotrackConfigDirtyState.crearSeguimientoCambios();
     const estadoCambios =
       document.getElementById('estado-cambios');
+    const configSaveBar =
+      document.getElementById('config-save-bar');
+    const btnDescartar =
+      document.getElementById('btn-descartar');
     const seccionesConfiguracion =
       document.getElementById('configuracion-secciones');
+    const botonesPestanaConfiguracion = [
+      ...document.querySelectorAll('[data-config-tab]'),
+    ];
 
     const ordenSeccionesConfiguracion = [
-      'config-intro-section',
       'selected-device-section',
-      'threshold-settings-section',
+      'config-tabs',
+      'config-tab-panel-umbrales',
+      'config-tab-panel-intervalo',
+      'config-tab-panel-firmware',
       'telegram-config-section',
-      'firmware-ota-section',
-      'shadow-dispositivo',
-      'threshold-info-section',
     ];
+
+    const definicionesPestanasConfiguracion = [
+      {
+        id: 'config-tab-panel-umbrales',
+        tabId: 'config-tab-umbrales',
+        sections: ['config-intro-section', 'threshold-settings-section', 'threshold-info-section'],
+      },
+      {
+        id: 'config-tab-panel-intervalo',
+        tabId: 'config-tab-intervalo',
+        sections: ['shadow-dispositivo'],
+      },
+      {
+        id: 'config-tab-panel-firmware',
+        tabId: 'config-tab-firmware',
+        sections: ['firmware-ota-section'],
+      },
+    ];
+
+    definicionesPestanasConfiguracion.forEach((definition, index) => {
+      const panel = document.createElement('div');
+      panel.id = definition.id;
+      panel.className = 'space-y-stack-lg';
+      panel.setAttribute('role', 'tabpanel');
+      panel.setAttribute('aria-labelledby', definition.tabId);
+      panel.tabIndex = 0;
+      panel.hidden = index !== 0;
+      definition.sections.forEach(sectionId => {
+        const section = document.getElementById(sectionId);
+        if (!section) {
+          throw new Error(`No se encontró el contenido de configuración: ${sectionId}`);
+        }
+        panel.appendChild(section);
+      });
+      seccionesConfiguracion.appendChild(panel);
+    });
 
     ordenSeccionesConfiguracion.forEach(id => {
       const section = document.getElementById(id);
@@ -916,6 +1065,50 @@
         throw new Error(`No se pudo organizar la sección de configuración: ${id}`);
       }
       seccionesConfiguracion.appendChild(section);
+    });
+
+    function seleccionarPestanaConfiguracion(panelId, enfocar = false) {
+      const panelSeleccionado = document.getElementById(panelId);
+      if (!panelSeleccionado) {
+        throw new Error(`No existe la pestaña de configuración: ${panelId}`);
+      }
+
+      botonesPestanaConfiguracion.forEach(button => {
+        const seleccionado = button.dataset.configTab === panelId;
+        button.setAttribute('aria-selected', String(seleccionado));
+        button.tabIndex = seleccionado ? 0 : -1;
+        button.classList.toggle('border-primary', seleccionado);
+        button.classList.toggle('border-transparent', !seleccionado);
+        button.classList.toggle('text-primary', seleccionado);
+        button.classList.toggle('text-on-surface-variant', !seleccionado);
+        if (enfocar && seleccionado) button.focus();
+      });
+
+      definicionesPestanasConfiguracion.forEach(definition => {
+        document.getElementById(definition.id).hidden = definition.id !== panelId;
+      });
+    }
+
+    botonesPestanaConfiguracion.forEach((button, index) => {
+      button.addEventListener('click', () => {
+        seleccionarPestanaConfiguracion(button.dataset.configTab);
+      });
+      button.addEventListener('keydown', event => {
+        let nextIndex = index;
+        if (event.key === 'ArrowRight') nextIndex = (index + 1) % botonesPestanaConfiguracion.length;
+        else if (event.key === 'ArrowLeft') {
+          nextIndex = (index - 1 + botonesPestanaConfiguracion.length)
+            % botonesPestanaConfiguracion.length;
+        } else if (event.key === 'Home') nextIndex = 0;
+        else if (event.key === 'End') nextIndex = botonesPestanaConfiguracion.length - 1;
+        else return;
+
+        event.preventDefault();
+        seleccionarPestanaConfiguracion(
+          botonesPestanaConfiguracion[nextIndex].dataset.configTab,
+          true,
+        );
+      });
     });
 
     let dispositivosFirmware = [];
@@ -1364,6 +1557,8 @@
 
           dispositivoSeleccionado.textContent =
             'Sin dispositivos disponibles';
+          actualizarEstadoConexionDispositivo();
+          actualizarFechaUltimaLectura(null);
 
 
           renderTablaVacia(
@@ -1420,6 +1615,8 @@
         actualizarDispositivoSeleccionado(
           dispositivos[0]
         );
+        actualizarEstadoConexionDispositivo();
+        actualizarFechaUltimaLectura(null);
 
       } catch (error) {
 
@@ -1560,6 +1757,8 @@
 
 
       if (!dispositivoActual) {
+        actualizarEstadoConexionDispositivo();
+        actualizarFechaUltimaLectura(null);
 
         renderTablaVacia(
           'Seleccioná un dispositivo para configurar sus umbrales.'
@@ -1572,6 +1771,8 @@
 
       dispositivoSeleccionado.textContent =
         dispositivoActual;
+      actualizarEstadoConexionDispositivo();
+      ultimaLecturaDispositivo.textContent = 'Última lectura: Cargando…';
 
       cargarShadow();
 
@@ -1649,6 +1850,7 @@
         ultimaLectura =
           lecturas[0] || null;
 
+        actualizarFechaUltimaLectura(ultimaLectura);
 
         renderTabla();
         marcarUmbralesGuardados();
@@ -1659,6 +1861,7 @@
           'Error cargando umbrales:',
           error
         );
+        ultimaLecturaDispositivo.textContent = 'Última lectura: No disponible';
 
 
         renderTablaVacia(
@@ -2439,6 +2642,8 @@
         'click',
         guardarTodo
       );
+
+    btnDescartar.addEventListener('click', descartarCambiosUmbrales);
 
     window.addEventListener('beforeunload', (event) => {
       return window.ecotrackConfigDirtyState.advertirAntesDeSalir(
