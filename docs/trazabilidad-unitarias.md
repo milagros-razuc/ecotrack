@@ -16,7 +16,7 @@ subconjunto unitario trazable. Un CP-ID con al menos un `TODO` queda como
 | CP-RF06 | Mostrar en tiempo real los valores actuales en un dashboard accesible desde cualquier navegador. | [dashboard-sensors.test.js](../frontend/shared/dashboard-sensors.test.js), [pending-gaps.test.js](../backend/src/test/pending-gaps.test.js) | 8 | Pendiente |
 | CP-RF07 | Consultar el historial por rango de fechas y por variable. | [lecturas.test.js](../backend/src/test/lecturas.test.js), [brechas-conocidas.test.js](../backend/src/test/brechas-conocidas.test.js) | 9 | Pendiente |
 | CP-RF08 | Configurar umbrales máximo y mínimo por variable. | [umbrales.test.js](../backend/src/test/umbrales.test.js), [config-dirty-state.test.js](../frontend/shared/config-dirty-state.test.js) | 9 | Pendiente |
-| CP-RF09 | Generar alertas automáticas al superar o bajar de los umbrales. | [alertas.test.js](../backend/src/test/alertas.test.js), [telegram-delivery.test.js](../backend/src/test/telegram-delivery.test.js) | 13 | Pendiente |
+| CP-RF09 | Generar alertas automáticas al superar o bajar de los umbrales. | [alertas.test.js](../backend/src/test/alertas.test.js), [telegram-delivery.test.js](../backend/src/test/telegram-delivery.test.js) | 17 | Pendiente |
 | CP-RF10 | Notificar alertas activas con un pop-up dentro del dashboard. | [brechas-conocidas.test.js](../backend/src/test/brechas-conocidas.test.js) | 1 | Pendiente |
 | CP-RF11 | Registrar un log de alertas (variable, valor, umbral, fecha y hora) y permitir gestionar su estado. | [alertas.test.js](../backend/src/test/alertas.test.js) | 4 | Aprobado |
 | CP-RF12 | Gestionar dispositivos (alta, baja y modificación) asociados a un cliente. | [dispositivos.test.js](../backend/src/test/dispositivos.test.js) | 2 | Aprobado |
@@ -25,7 +25,7 @@ subconjunto unitario trazable. Un CP-ID con al menos un `TODO` queda como
 | CP-RF15 | Configuración inicial del WiFi de cada ESP32 mediante un portal cautivo SoftAP temporal, accesible desde una app o página móvil, sin reprogramar el firmware por unidad. | [pending-gaps.test.js](../backend/src/test/pending-gaps.test.js) | 1 | Pendiente |
 | CP-RF16 | El admin crea, modifica y elimina cuentas dentro de su cliente, asignando rol. | [usuarios.test.js](../backend/src/test/usuarios.test.js) | 4 | Aprobado |
 | CP-RF17 | Las funciones administrativas se restringen a usuarios admin. | [rol.test.js](../backend/src/test/rol.test.js), [usuarios.test.js](../backend/src/test/usuarios.test.js) | 8 | Aprobado |
-| CP-RF18 | Cada dispositivo se asocia a un cliente; cada usuario ve y opera solo sobre lo de su cliente. | [cliente-aislamiento.test.js](../backend/src/test/cliente-aislamiento.test.js), [auth.test.js](../backend/src/test/auth.test.js), [alertas.test.js](../backend/src/test/alertas.test.js), [lecturas.test.js](../backend/src/test/lecturas.test.js), [dispositivos.test.js](../backend/src/test/dispositivos.test.js) | 13 | Pendiente |
+| CP-RF18 | Cada dispositivo se asocia a un cliente; cada usuario ve y opera solo sobre lo de su cliente. | [cliente-aislamiento.test.js](../backend/src/test/cliente-aislamiento.test.js), [auth.test.js](../backend/src/test/auth.test.js), [alertas.test.js](../backend/src/test/alertas.test.js), [lecturas.test.js](../backend/src/test/lecturas.test.js), [dispositivos.test.js](../backend/src/test/dispositivos.test.js), [telegram-delivery.test.js](../backend/src/test/telegram-delivery.test.js) | 14 | Pendiente |
 | CP-RF19 | API pública documentada para sistemas externos autorizados (lecturas, alertas, estado de dispositivos). | [brechas-conocidas.test.js](../backend/src/test/brechas-conocidas.test.js) | 1 | Pendiente |
 | CP-RF20 | Cada usuario ve y edita su perfil, incluido el cambio de contraseña. | [auth.test.js](../backend/src/test/auth.test.js), [brechas-conocidas.test.js](../backend/src/test/brechas-conocidas.test.js) | 7 | Pendiente |
 | CP-RF21 | Aprovisionar y reclamar dispositivos mediante un token único de un solo uso; la baja los libera sin borrar su histórico. | [dispositivos.test.js](../backend/src/test/dispositivos.test.js) | 10 | Pendiente |
@@ -194,3 +194,18 @@ suite de `password-reset.integration.test.js` también alcanzó el timeout de
 Tras corregir la aserción estructural, se repitió `npm.cmd run test:ci` desde
 `backend/`: 629 tests, 597 aprobados, 0 fallidos, 0 cancelados, 0 omitidos y 32
 TODO. Duración observada: 212193.8 ms.
+
+### Independencia de Telegram por umbral y migración 028 — 2026-12-07
+
+Comando ejecutado desde la raíz, con `TEST_DATABASE_URL` limitado a la base de
+pruebas del puerto 5434 y `NODE_ENV=test`:
+
+```text
+node --test --test-timeout=30000 --test-concurrency=1 backend/src/test/alertas.test.js backend/src/test/telegram-delivery.test.js backend/src/test/umbrales.test.js backend/src/test/schemas.test.js backend/src/test/platform-panel-schema.test.js backend/src/test/hardening.integration.test.js frontend/shared/config-dirty-state.test.js
+```
+
+Resultado observado: 84 tests, 81 aprobados, 0 fallidos, 0 cancelados, 0
+omitidos y 3 TODO. Incluye la entrega Telegram con alertas de plataforma
+apagadas, preferencia pausada, aislamiento por cliente, descarte de lecturas
+diferidas y la ejecución repetida de la migración 028 cuando la columna ya no
+existe.

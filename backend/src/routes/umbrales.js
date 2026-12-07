@@ -28,10 +28,9 @@ router.post('/', verificarRol('admin'), validar(umbralSchema), async (req, res, 
       umbralMin,
       umbralMax,
       notificacionesActivas,
-      telegramActivo,
     } = req.body;
     const resultado = await umbralesService.crearOActualizar({
-      dispositivoCodigo, variable, umbralMin, umbralMax, notificacionesActivas, telegramActivo,
+      dispositivoCodigo, variable, umbralMin, umbralMax, notificacionesActivas,
       clienteId: req.clienteId,
     });
     if (resultado.error) {
@@ -45,7 +44,7 @@ router.post('/', verificarRol('admin'), validar(umbralSchema), async (req, res, 
       accion: 'configurar_umbral',
       entidad: 'umbral',
       entidadId: `${dispositivoCodigo}/${variable}`,
-      detalle: `${variable}: [${umbralMin} – ${umbralMax}] · Alertas de plataforma ${notificacionesActivas === false ? 'desactivadas' : 'activadas'} · Telegram ${telegramActivo === undefined ? 'sin cambios' : telegramActivo ? 'activado' : 'desactivado'}`,
+      detalle: `${variable}: [${umbralMin} – ${umbralMax}] · Alertas de plataforma ${notificacionesActivas === false ? 'desactivadas' : 'activadas'}`,
     });
 
     res.json({ ok: true });

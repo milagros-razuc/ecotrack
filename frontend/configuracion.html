@@ -609,12 +609,6 @@
                     Alertas de plataforma
                   </th>
 
-                  <th
-                    class="px-5 py-3.5 font-label-bold text-label-bold text-on-surface-variant uppercase text-center"
-                  >
-                    Telegram
-                  </th>
-
                 </tr>
 
               </thead>
@@ -628,7 +622,7 @@
                 <tr>
 
                   <td
-                    colspan="6"
+                    colspan="5"
                     class="px-5 py-12 text-center text-on-surface-variant"
                   >
 
@@ -865,7 +859,6 @@
           minimo: fila.querySelector('.input-min').value,
           maximo: fila.querySelector('.input-max').value,
           notificacionesActivas: fila.querySelector('.input-notif').checked,
-          telegramActivo: fila.querySelector('.input-telegram').checked,
         }));
       return { dispositivoCodigo: dispositivoActual, sensores };
     }
@@ -1042,8 +1035,8 @@
         }
         if (config.vinculado) {
           status.textContent = config.activo
-            ? 'Chat vinculado. Recibirás por Telegram las alertas activadas para tus dispositivos.'
-            : 'Chat vinculado, pero las alarmas Telegram están pausadas para tu usuario.';
+            ? 'Chat vinculado. Recibirás alarmas y recuperaciones de los dispositivos de tu cliente.'
+            : 'Chat vinculado, pero la recepción de alarmas y recuperaciones está pausada para tu usuario.';
           toggle.checked = config.activo;
           toggleWrap.classList.remove('hidden');
           toggleWrap.classList.add('inline-flex');
@@ -1088,8 +1081,8 @@
         const result = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(result.error || 'No se pudo guardar la preferencia');
         document.getElementById('telegram-config-status').textContent = nuevoEstado
-          ? 'Chat vinculado. Recibirás por Telegram las alertas activadas para tus dispositivos.'
-          : 'Chat vinculado, pero las alarmas Telegram están pausadas para tu usuario.';
+          ? 'Chat vinculado. Recibirás alarmas y recuperaciones de los dispositivos de tu cliente.'
+          : 'Chat vinculado, pero la recepción de alarmas y recuperaciones está pausada para tu usuario.';
       } catch (error) {
         toggle.checked = !nuevoEstado;
         mostrarToast(error.message, true);
@@ -1693,7 +1686,7 @@
         <tr>
 
           <td
-            colspan="6"
+            colspan="5"
             class="px-5 py-12 text-center text-on-surface-variant"
           >
 
@@ -1732,7 +1725,7 @@
         <tr>
 
           <td
-            colspan="6"
+            colspan="5"
             class="px-5 py-12 text-center text-on-surface-variant"
           >
 
@@ -1798,10 +1791,6 @@
             umbralesActuales[
               sensor.variable
             ];
-
-          const telegramActivo =
-            umbral?.telegram_activo === true;
-
 
           const valorActual =
             obtenerValorActual(
@@ -1984,22 +1973,6 @@
 
               </td>
 
-              <td class="px-5 py-5">
-                <div class="flex justify-center">
-                  <label class="inline-flex items-center gap-2 cursor-pointer text-label-sm text-on-surface-variant">
-                    <input
-                      class="input-telegram config-switch-input sr-only"
-                      type="checkbox"
-                      aria-label="${sensor.label}: recibir alarmas por Telegram"
-                      ${telegramActivo ? 'checked' : ''}
-                      ${esAdmin ? '' : 'disabled'}
-                    />
-                    <span class="config-switch-track h-6 w-11 rounded-full" aria-hidden="true"></span>
-                    <span>Telegram</span>
-                  </label>
-                </div>
-              </td>
-
             </tr>
 
           `;
@@ -2178,12 +2151,6 @@
             '.input-notif'
           );
 
-        const inputTelegram =
-          fila.querySelector(
-            '.input-telegram'
-          );
-
-
         const umbralMin =
           parseFloat(
             inputMin.value
@@ -2198,10 +2165,6 @@
 
         const notificacionesActivas =
           inputNotif.checked;
-
-        const telegramActivo =
-          inputTelegram.checked;
-
 
         if (
           !Number.isFinite(umbralMin) ||
@@ -2280,9 +2243,7 @@
 
                 umbralMax,
 
-                notificacionesActivas,
-
-                telegramActivo
+                notificacionesActivas
               })
 
             }

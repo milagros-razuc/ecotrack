@@ -9,11 +9,11 @@ test('CP-RF08 marca cambios de umbral y vuelve a limpio tras guardar', () => {
   const tracker = dirtyState.crearSeguimientoCambios();
   const inicial = {
     dispositivoCodigo: 'ET-A',
-    sensores: [{ variable: 'temperatura', minimo: '10', telegramActivo: false }],
+    sensores: [{ variable: 'temperatura', minimo: '10', notificacionesActivas: false }],
   };
   const editado = {
     ...inicial,
-    sensores: [{ ...inicial.sensores[0], telegramActivo: true }],
+    sensores: [{ ...inicial.sensores[0], notificacionesActivas: true }],
   };
 
   tracker.marcarGuardado(inicial);

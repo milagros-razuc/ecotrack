@@ -4,7 +4,7 @@ const path = require('node:path');
 
 const { lecturaMqttSchema, umbralSchema } = require('../schemas');
 
-test('CP-RF08 valida el switch Telegram opcional de cada umbral', () => {
+test('CP-RF08 no conserva una preferencia Telegram dentro del umbral', () => {
   const base = {
     dispositivoCodigo: 'DEV-A',
     variable: 'temperatura',
@@ -12,9 +12,9 @@ test('CP-RF08 valida el switch Telegram opcional de cada umbral', () => {
     umbralMax: 30,
   };
 
-  assert.equal(umbralSchema.safeParse({ ...base, telegramActivo: true }).success, true);
-  assert.equal(umbralSchema.safeParse({ ...base, telegramActivo: false }).success, true);
-  assert.equal(umbralSchema.safeParse({ ...base, telegramActivo: 'true' }).success, false);
+  const parsed = umbralSchema.safeParse({ ...base, telegramActivo: true });
+  assert.equal(parsed.success, true);
+  assert.equal(Object.hasOwn(parsed.data, 'telegramActivo'), false);
 });
 
 const servicePaths = {
