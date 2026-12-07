@@ -21,13 +21,14 @@
       .sort((a, b) => (timestampMs(b) ?? -Infinity) - (timestampMs(a) ?? -Infinity))[0] || null;
   }
 
-  function seleccionarDispositivoInicial(dispositivos, lecturas) {
+  function seleccionarDispositivoInicial(dispositivos, lecturas, codigoPreferido = '') {
     const codigosActivos = dispositivos
       .filter(dispositivo => dispositivo.activo !== false)
       .map(dispositivo => dispositivo.codigo)
       .filter(Boolean);
 
     if (!codigosActivos.length) return '';
+    if (codigosActivos.includes(codigoPreferido)) return codigoPreferido;
 
     const ultimaLectura = lecturas
       .filter(lectura => codigosActivos.includes(codigoDispositivo(lectura)))
@@ -46,6 +47,12 @@
     return timestamp === null || ahora - timestamp > MAX_AGE_MS;
   }
 
+  function estadoLectura(lectura, ahora = Date.now()) {
+    return lecturaDesactualizada(lectura, ahora)
+      ? 'Sin datos recientes'
+      : 'Lectura actualizada recientemente';
+  }
+
   function lecturaNoEsAnterior(candidata, actual) {
     const timestampCandidata = timestampMs(candidata);
     const timestampActual = timestampMs(actual);
@@ -57,6 +64,7 @@
     MAX_AGE_MS,
     codigoDispositivo,
     eventoPerteneceAlDispositivo,
+    estadoLectura,
     lecturaDesactualizada,
     lecturaNoEsAnterior,
     obtenerUltimaLectura,

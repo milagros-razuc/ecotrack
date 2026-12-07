@@ -375,7 +375,7 @@
             Dispositivo activo
             <select
               id="dashboard-device-select"
-              class="min-w-60 rounded-lg border border-outline-variant bg-surface px-3 py-2 text-body-sm text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
+              class="min-h-11 min-w-60 rounded-lg border border-outline-variant bg-surface px-3 py-2 text-body-sm text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
               aria-label="Seleccionar dispositivo para las tarjetas del dashboard"
             >
               <option value="">Cargando dispositivos...</option>
@@ -1048,6 +1048,7 @@
     let ultimaLectura = null;
     let ultimasLecturasDashboard = [];
     let dispositivoDashboard = '';
+    const DASHBOARD_DEVICE_STORAGE_KEY = 'ecotrack.dashboard.dispositivo';
     let consultaUltimaDashboardId = 0;
     let todosDispositivos = [];
     let alertasDashboard = [];
@@ -1125,6 +1126,24 @@
       return `hace ${Math.floor(diff / 3600)}h`;
     }
 
+    function leerPreferenciaDispositivoDashboard() {
+      try {
+        return localStorage.getItem(DASHBOARD_DEVICE_STORAGE_KEY) || '';
+      } catch (error) {
+        console.warn('No se pudo restaurar la selección del dashboard:', error);
+        return '';
+      }
+    }
+
+    function guardarPreferenciaDispositivoDashboard(codigo) {
+      if (!codigo) return;
+      try {
+        localStorage.setItem(DASHBOARD_DEVICE_STORAGE_KEY, codigo);
+      } catch (error) {
+        console.warn('No se pudo guardar la selección del dashboard:', error);
+      }
+    }
+
     function normalizarAlerta(alerta) {
       return {
         dispositivo: alerta.dispositivo_codigo || alerta.dispositivoCodigo || 'Dispositivo',
@@ -1164,11 +1183,18 @@
         );
       document.getElementById('dashboard-reading-time').textContent =
         `Última lectura: ${new Date(ultimaLectura).toLocaleString('es-AR')}`;
-      estadoLecturaDashboard.textContent = desactualizada
-        ? 'Lectura desactualizada: supera dos minutos'
-        : 'Lectura actualizada recientemente';
+      estadoLecturaDashboard.textContent =
+        window.ecotrackDashboardSensors.estadoLectura({ timestamp: ultimaLectura });
       estadoLecturaDashboard.classList.toggle('text-error', desactualizada);
       estadoLecturaDashboard.classList.toggle('font-bold', desactualizada);
+      if (desactualizada) {
+        ['val-temp', 'val-hum', 'val-lux'].forEach(id => {
+          document.getElementById(id).textContent = '--';
+        });
+        ['bar-temp', 'bar-hum', 'bar-lux'].forEach(id => {
+          document.getElementById(id).style.width = '0%';
+        });
+      }
       document.querySelectorAll('.dashboard-card').forEach(card => {
         card.classList.toggle('opacity-60', desactualizada);
       });
@@ -1247,11 +1273,17 @@
       const activos = todosDispositivos.filter(dispositivo => dispositivo.activo !== false);
       const codigoActual = dispositivoDashboard;
       const existeActual = activos.some(dispositivo => dispositivo.codigo === codigoActual);
-      if (!existeActual) {
-        dispositivoDashboard =
-          window.ecotrackDashboardSensors.seleccionarDispositivoInicial(activos, lecturas);
-      }
+      const codigoPreferido = existeActual
+        ? codigoActual
+        : leerPreferenciaDispositivoDashboard();
+      dispositivoDashboard =
+        window.ecotrackDashboardSensors.seleccionarDispositivoInicial(
+          activos,
+          lecturas,
+          codigoPreferido,
+        );
       if (codigoActual !== dispositivoDashboard) ultimaLectura = null;
+      guardarPreferenciaDispositivoDashboard(dispositivoDashboard);
 
       selectorDispositivoDashboard.replaceChildren();
       activos.forEach(dispositivo => {
@@ -2571,6 +2603,7 @@
 
     selectorDispositivoDashboard.addEventListener('change', () => {
       dispositivoDashboard = selectorDispositivoDashboard.value;
+      guardarPreferenciaDispositivoDashboard(dispositivoDashboard);
       ultimaLectura = null;
       actualizarTarjetas(
         window.ecotrackDashboardSensors.obtenerUltimaLectura(

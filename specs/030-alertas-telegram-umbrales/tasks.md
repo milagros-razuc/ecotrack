@@ -20,7 +20,7 @@
 
 ## Parte B
 
-- [ ] T018 Persistir la selección del dashboard con fallback a un dispositivo activo y mostrar “Sin datos recientes” tras dos minutos; conservar filtro de eventos.
+- [X] T018 Persistir la selección del dashboard con fallback a un dispositivo activo y mostrar “Sin datos recientes” tras dos minutos; conservar filtro de eventos.
 - [X] T019 Reorganizar Configuración en banner y pestañas; guardar todos los sensores con una acción, barra fixed dirty-only, Descartar, confirmación y beforeunload.
 - [X] T020 Agregar migración 028 idempotente para eliminar `telegram_activo`, sin editar 025, 026 ni 027; probar cadena, orden y repetición.
 - [X] T021 Usar tokens verdes existentes, etiquetas Activado/Desactivado, contraste ≥4.5:1, foco y controles admin visibles deshabilitados con explicación.
@@ -31,5 +31,5 @@
 
 - [X] T024 Quitar Telegram por sensor del frontend, contrato y guardado; `notificaciones_activas` controla solo las alertas de plataforma.
 - [X] T025 Restaurar la expiración del vínculo pendiente en GET `/api/telegram/me`, sin devolver token ni hash, y probar cuenta regresiva/estados.
-- [ ] T026 Cambiar el texto de lectura vieja a “Sin datos recientes” y recordar la selección activa del dashboard.
+- [X] T026 Cambiar el texto de lectura vieja a “Sin datos recientes” y recordar la selección activa del dashboard.
 - [ ] T027 Mantener pendiente el botón opcional “Enviar mensaje de prueba”; no implementarlo sin aprobación expresa.

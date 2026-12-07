@@ -62,6 +62,34 @@ test('CP-RF06 la selección inicial prioriza la lectura más reciente y filtra i
   assert.equal(dashboard.seleccionarDispositivoInicial([{ codigo: 'ET-Z' }], []), 'ET-Z');
 });
 
+test('CP-RF06 restaura la selección guardada solo mientras el dispositivo siga activo', () => {
+  const dispositivos = [
+    { codigo: 'ET-A', activo: true },
+    { codigo: 'ET-B', activo: true },
+    { codigo: 'ET-C', activo: false },
+  ];
+  const lecturas = [
+    { dispositivo_codigo: 'ET-A', timestamp: '2026-12-07T10:00:00.000Z' },
+    { dispositivo_codigo: 'ET-B', timestamp: '2026-12-07T10:01:00.000Z' },
+  ];
+
+  assert.equal(dashboard.seleccionarDispositivoInicial(dispositivos, lecturas, 'ET-A'), 'ET-A');
+  assert.equal(dashboard.seleccionarDispositivoInicial(dispositivos, lecturas, 'ET-C'), 'ET-B');
+});
+
+test('CP-RF06 las tarjetas muestran Sin datos recientes al superar dos minutos', () => {
+  const ahora = Date.parse('2026-12-07T10:03:00.000Z');
+
+  assert.equal(
+    dashboard.estadoLectura({ timestamp: '2026-12-07T10:00:59.999Z' }, ahora),
+    'Sin datos recientes',
+  );
+  assert.equal(
+    dashboard.estadoLectura({ timestamp: '2026-12-07T10:01:00.000Z' }, ahora),
+    'Lectura actualizada recientemente',
+  );
+});
+
 test('CP-RF06 una respuesta HTTP atrasada no reemplaza la lectura en vivo más reciente', () => {
   assert.equal(
     dashboard.lecturaNoEsAnterior(
@@ -93,6 +121,11 @@ test('CP-RF06 el script integrado del dashboard conserva sintaxis válida', () =
     .map((match) => match[1]);
 
   assert.match(html, /id="dashboard-device-select"/);
+  assert.match(html, /localStorage\.getItem\(DASHBOARD_DEVICE_STORAGE_KEY\)/);
+  assert.match(html, /localStorage\.setItem\(DASHBOARD_DEVICE_STORAGE_KEY/);
+  assert.match(html, /id="dashboard-reading-status"[^>]*role="status"[^>]*aria-live="polite"/);
+  assert.match(html, /ecotrackDashboardSensors\.estadoLectura\(\{ timestamp: ultimaLectura \}\)/);
+  assert.match(html, /if \(desactualizada\) \{[\s\S]*?\['val-temp', 'val-hum', 'val-lux'\]/);
   assert.ok(inlineScripts.length > 0);
   inlineScripts.forEach((script) => assert.doesNotThrow(() => new vm.Script(script)));
 });
