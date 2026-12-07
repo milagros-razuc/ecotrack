@@ -85,6 +85,15 @@
       accent-color: var(--color-primary);
     }
 
+    .config-switch-label,
+    .config-switch-state {
+      color: var(--color-text);
+    }
+
+    .config-permission-note {
+      color: var(--color-muted-text);
+    }
+
     .config-switch-input:checked + .config-switch-track {
       background: var(--color-primary);
       border-color: var(--color-primary);
@@ -344,11 +353,11 @@
             </a>
           </div>
           <div class="flex flex-wrap items-center gap-3">
-            <label id="telegram-user-toggle-wrap" class="hidden min-h-11 items-center gap-3 text-body-sm text-on-surface">
+            <label id="telegram-user-toggle-wrap" class="config-switch-label hidden min-h-11 items-center gap-3 text-body-sm text-on-surface">
               <input id="telegram-user-active" type="checkbox" class="config-switch-input sr-only" aria-label="Recibir alarmas por Telegram" aria-describedby="telegram-preference-state" />
               <span class="config-switch-track h-6 w-11 rounded-full" aria-hidden="true"></span>
               <span>Recibir alarmas por Telegram</span>
-              <span id="telegram-preference-state" class="font-bold" role="status" aria-live="polite">Desactivado</span>
+              <span id="telegram-preference-state" class="config-switch-state font-bold" role="status" aria-live="polite">Desactivado</span>
             </label>
             <button id="telegram-link-button" type="button" class="min-h-11 rounded-lg bg-primary px-4 py-2 font-label-bold text-on-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2">
               Vincular Telegram
@@ -493,7 +502,7 @@
           </dl>
 
           <p id="firmware-aviso" class="mt-4 text-body-sm text-on-surface-variant" aria-live="polite"></p>
-          <p id="firmware-permission-note" hidden class="mt-2 text-body-sm text-on-surface-variant">
+          <p id="firmware-permission-note" hidden class="config-permission-note mt-2 text-body-sm text-on-surface-variant">
             Solo los administradores pueden consultar o modificar el firmware y las actualizaciones OTA.
           </p>
           <p id="firmware-motivo" hidden class="mt-2 text-body-sm text-on-surface-variant"></p>
@@ -585,7 +594,7 @@
               Aplicar
             </button>
           </div>
-          <p id="shadow-permission-note" hidden class="mt-2 text-body-sm text-on-surface-variant">
+          <p id="shadow-permission-note" hidden class="config-permission-note mt-2 text-body-sm text-on-surface-variant">
             Solo los administradores pueden cambiar el intervalo del dispositivo.
           </p>
         </section>
@@ -718,7 +727,7 @@
 
           </div>
 
-          <p id="modo-lectura" class="hidden border-t border-outline-variant px-5 py-4 text-label-sm text-on-surface-variant">
+          <p id="modo-lectura" class="config-permission-note hidden border-t border-outline-variant px-5 py-4 text-label-sm text-on-surface-variant">
             <span class="material-symbols-outlined align-middle text-[15px]" aria-hidden="true">lock</span>
             Solo lectura: solo un administrador puede modificar umbrales y alertas de plataforma.
           </p>
@@ -2273,7 +2282,7 @@
                 <div class="flex justify-center">
 
                   <label
-                    class="relative inline-flex items-center gap-2 cursor-pointer"
+                    class="config-switch-label relative inline-flex items-center gap-2 cursor-pointer"
                     title="${
                       notificacionesActivas
                         ? 'Notificaciones activas'
@@ -2298,7 +2307,7 @@
                     <div
                       class="config-switch-track w-11 h-6 rounded-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all ${esAdmin ? '' : 'opacity-50'}"
                     ></div>
-                    <span id="estado-alertas-${sensor.variable}" class="input-notif-state text-label-sm text-on-surface">
+                    <span id="estado-alertas-${sensor.variable}" class="config-switch-state input-notif-state text-label-sm text-on-surface">
                       ${notificacionesActivas ? 'Activado' : 'Desactivado'}
                     </span>
 

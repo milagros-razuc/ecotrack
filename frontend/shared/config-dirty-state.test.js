@@ -125,14 +125,24 @@ test('CP-RF09 switches verdes y controles de solo administrador accesibles', () 
 
   const lightContrast = ratio(color(css, '--color-primary'), color(css, '--color-surface'));
   const darkContrast = ratio(color(darkTheme, '--color-primary'), color(darkTheme, '--color-surface'));
+  const lightTextContrast = ratio(color(css, '--color-text'), color(css, '--color-surface'));
+  const darkTextContrast = ratio(color(darkTheme, '--color-text'), color(darkTheme, '--color-surface'));
+  const lightMutedContrast = ratio(color(css, '--color-muted-text'), color(css, '--color-surface'));
+  const darkMutedContrast = ratio(color(darkTheme, '--color-muted-text'), color(darkTheme, '--color-surface'));
   assert.ok(lightContrast >= 4.5, `contraste claro insuficiente: ${lightContrast}`);
   assert.ok(darkContrast >= 4.5, `contraste oscuro insuficiente: ${darkContrast}`);
+  assert.ok(lightTextContrast >= 4.5, `texto claro insuficiente: ${lightTextContrast}`);
+  assert.ok(darkTextContrast >= 4.5, `texto oscuro insuficiente: ${darkTextContrast}`);
+  assert.ok(lightMutedContrast >= 4.5, `texto secundario claro insuficiente: ${lightMutedContrast}`);
+  assert.ok(darkMutedContrast >= 4.5, `texto secundario oscuro insuficiente: ${darkMutedContrast}`);
   assert.match(html, /accent-color:\s*var\(--color-primary\)/);
   assert.match(html, /background:\s*var\(--color-surface\)/);
+  assert.match(html, /\.config-switch-label,\s*\.config-switch-state\s*\{\s*color:\s*var\(--color-text\)/);
+  assert.match(html, /\.config-permission-note\s*\{\s*color:\s*var\(--color-muted-text\)/);
   assert.match(html, /id="telegram-user-active"[^>]*aria-describedby="telegram-preference-state"/);
   assert.match(html, /id="telegram-preference-state"[^>]*>Desactivado/);
   assert.match(html, /input\.checked \? 'Activado' : 'Desactivado'/);
-  assert.match(html, /class="input-notif-state text-label-sm text-on-surface"/);
+  assert.match(html, /class="config-switch-state input-notif-state text-label-sm text-on-surface"/);
   assert.doesNotMatch(html, /id="firmware-ota-section"[^>]*data-admin-only/);
   assert.match(html, /id="firmware-permission-note"/);
   assert.match(html, /id="shadow-permission-note"/);
