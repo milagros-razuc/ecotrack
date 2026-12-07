@@ -123,20 +123,32 @@ async function desactivarPorChat(chatId) {
 }
 
 async function enviarAChat(chatId, texto) {
+  console.log('Telegram: envío intentado');
   for (let intento = 0; intento < 2; intento += 1) {
     try {
       await llamarApiTelegram('sendMessage', { chat_id: String(chatId), text: texto }, 6000);
+      console.log('Telegram: enviado correctamente');
       return true;
     } catch (error) {
-      if (intento === 0) await esperar(600);
-      else console.error(`No se pudo enviar notificación Telegram (código ${error.telegramCode || 'red'}).`);
+      if (intento === 0) {
+        await esperar(600);
+      } else {
+        console.error(`Telegram: fallo de envío (código ${error.telegramCode || 'red'}).`);
+      }
     }
   }
   return false;
 }
 
 async function enviarACliente(clienteId, texto) {
-  if (!TOKEN || !clienteId) return;
+  if (!TOKEN) {
+    console.log('Telegram: envío omitido (motivo: Telegram no configurado).');
+    return;
+  }
+  if (!clienteId) {
+    console.log('Telegram: envío omitido (motivo: cliente no disponible).');
+    return;
+  }
   const result = await pool.query(
     `SELECT tv.chat_id
      FROM telegram_vinculos tv
@@ -145,6 +157,10 @@ async function enviarACliente(clienteId, texto) {
        AND tv.activo = TRUE AND tv.chat_id IS NOT NULL`,
     [clienteId],
   );
+  if (result.rows.length === 0) {
+    console.log('Telegram: envío omitido (motivo: sin destinatarios activos).');
+    return;
+  }
   for (const { chat_id: chatId } of result.rows) {
     await enviarAChat(chatId, texto);
   }

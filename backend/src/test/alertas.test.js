@@ -8,10 +8,12 @@ const dispositivosPath = path.resolve(__dirname, '../services/dispositivos.servi
 const lecturasPath = path.resolve(__dirname, '../services/lecturas.service.js');
 const umbralesPath = path.resolve(__dirname, '../services/umbrales.service.js');
 const alertasPath = path.resolve(__dirname, '../services/alertas.service.js');
+const telegramPath = path.resolve(__dirname, '../services/telegram.service.js');
 
 const queries = [];
 const emittedActions = [];
 const actionRows = [];
+const telegramCalls = [];
 const alerts = new Map();
 const episodes = new Map();
 let nextAlertId = 1;
@@ -54,8 +56,10 @@ const fakeClient = {
           episode.alerta_id = params[2];
           episode.ultimo_valor = params[3];
           episode.cliente_id = params[4];
-        } else {
+        } else if (sql.includes('SET fuera_de_rango = FALSE')) {
           episode.fuera_de_rango = false;
+          episode.ultimo_valor = params[2];
+        } else {
           episode.ultimo_valor = params[2];
         }
       }
@@ -168,6 +172,16 @@ require.cache[umbralesPath] = {
     },
   },
 };
+require.cache[telegramPath] = {
+  id: telegramPath,
+  filename: telegramPath,
+  loaded: true,
+  exports: {
+    async enviarACliente(clienteId, texto) {
+      telegramCalls.push({ clienteId, texto });
+    },
+  },
+};
 const { procesarMensaje } = require('../mqtt/client');
 const fakeIo = {
   emitted: [],
@@ -182,6 +196,7 @@ function reset() {
   queries.length = 0;
   emittedActions.length = 0;
   actionRows.length = 0;
+  telegramCalls.length = 0;
   episodes.clear();
   savedReadings.length = 0;
   fakeIo.emitted.length = 0;
@@ -289,14 +304,48 @@ test('CP-RF09 no registra alertas para un dispositivo sin cliente', async () => 
       umbral_max: 30,
       notificaciones_activas: false,
     });
-    await procesarMensaje(
-      fakeIo,
-      'ecotrack/DEV-A/lecturas',
-      Buffer.from(JSON.stringify({ temperatura: 31, humedad: 50, luminosidad: 50 })),
-      new Date('2026-01-01T12:00:00.000Z')
-    );
+    const logs = [];
+    const originalLog = console.log;
+    console.log = (...args) => logs.push(args.join(' '));
+    try {
+      await procesarMensaje(
+        fakeIo,
+        'ecotrack/DEV-A/lecturas',
+        Buffer.from(JSON.stringify({ temperatura: 31, humedad: 50, luminosidad: 50 })),
+        new Date('2026-01-01T12:00:00.000Z')
+      );
+    } finally {
+      console.log = originalLog;
+    }
 
     assert.equal(alerts.size, 0);
+    assert.equal(fakeIo.emitted.filter(({ event }) => event === 'alerta').length, 0);
+    assert.ok(logs.some((line) => line.includes('Telegram: envío omitido (motivo: Telegram desactivado para el umbral).')));
+  });
+
+  test('CP-RF09 entrega Telegram sin notificaciones de plataforma y conserva deduplicación y recuperación', async () => {
+    reset();
+    thresholdByVariable.set('temperatura', {
+      umbral_min: 10,
+      umbral_max: 30,
+      notificaciones_activas: false,
+      telegram_activo: true,
+    });
+
+    for (const temperatura of [31, 32, 20]) {
+      await procesarMensaje(
+        fakeIo,
+        'ecotrack/DEV-A/lecturas',
+        Buffer.from(JSON.stringify({ temperatura, humedad: 50, luminosidad: 50 })),
+        new Date('2026-01-01T12:00:00.000Z')
+      );
+    }
+
+    assert.equal(alerts.size, 1);
+    assert.equal(telegramCalls.length, 2);
+    assert.equal(telegramCalls[0].clienteId, 10);
+    assert.match(telegramCalls[0].texto, /Alarma de umbral/);
+    assert.match(telegramCalls[1].texto, /Recuperación/);
     assert.equal(fakeIo.emitted.filter(({ event }) => event === 'alerta').length, 0);
   });
 

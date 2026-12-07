@@ -22,6 +22,7 @@
 3. Abrir el chat privado con el bot y enviar `/start` con el código del enlace. El código vence a los 10 minutos y se acepta una sola vez.
 4. Volver a Configuración y recargar la página. Activar **Recibir alarmas por Telegram**.
 5. Un administrador debe seleccionar un dispositivo, activar el switch **Telegram** del sensor deseado y guardar los cambios.
+6. La preferencia de usuario se guarda al instante. Los switches por sensor se guardan junto a los límites; Configuración indica **Cambios sin guardar** y confirma antes de descartar al salir o cambiar de dispositivo.
 
 ## Comportamiento esperado
 
@@ -30,6 +31,20 @@
 - Al volver al rango se rearma el episodio y se envía el aviso de recuperación a los destinatarios activos del momento.
 - Los comentarios y acciones para atender la alerta continúan en **Auditoría**. El aviso inicial enlaza al panel.
 - Si Telegram no está configurado, su sección aparece deshabilitada; la lectura MQTT y las alertas del panel siguen operando.
+- Un episodio ya abierto no vuelve a disparar el aviso; no se registra un intento Telegram para lecturas repetidas del mismo episodio.
+
+## Diagnóstico mediante logs saneados
+
+Buscar estas frases en los logs del backend:
+
+- `Telegram: envío intentado` y `Telegram: enviado correctamente`.
+- `Telegram: envío omitido (motivo: Telegram desactivado para el umbral)`.
+- `Telegram: envío omitido (motivo: alerta no disponible para el episodio)`.
+- `Telegram: envío omitido (motivo: sin destinatarios activos)`.
+- `Telegram: envío omitido (motivo: Telegram no configurado)`.
+- `Telegram: fallo de envío (código ...)`.
+
+Los mensajes no incluyen el token, el `chat_id` ni el contenido enviado. La omisión por falta de destinatarios también cubre chats sin vínculo o con la preferencia del usuario desactivada.
 
 ## Verificación pendiente
 

@@ -1,6 +1,6 @@
 # Plan: Alertas de umbral por Telegram (030)
 
-**Estado del plan:** Implementación parcial; cobertura y validación real pendientes.
+**Estado del plan:** Implementación automatizada completada en `main`; validación con Telegram real pendiente por requerir chat y autorización del usuario.
 
 ## Diseño propuesto
 
@@ -17,6 +17,14 @@
 11. Añadir cobertura automatizada del ciclo de episodio, aislamiento de usuario/cliente, vinculación y cliente HTTP simulado. La prueba contra Telegram real requiere chat vinculado por el usuario y autorización expresa.
 
 12. En local, preparar el esquema base y ejecutar migraciones pendientes como dependencia de Compose antes del backend. Producción ya ejecuta el runner numerado en el script de despliegue.
+
+## Ejecución confirmada de la Parte B
+
+13. Agregar una migración 027 idempotente que restaure `umbrales.telegram_activo` tras la eliminación en la migración 026; actualizar el runner y el contrato HTTP de umbrales sin reescribir migraciones aplicadas.
+14. Añadir selección de dispositivo al dashboard, elegir inicialmente el dispositivo activo con la lectura más reciente, filtrar eventos entrantes por código y marcar lecturas mayores de dos minutos como desactualizadas.
+15. Reordenar Configuración; incluir los switches por sensor en el guardado existente, con estado pendiente, aviso al salir/cambiar dispositivo y controles accesibles.
+16. Habilitar el envío Telegram según el control por umbral y la preferencia/vínculo del usuario, independientemente de las alertas de plataforma. No alterar la transacción ni las transiciones de episodio.
+17. Añadir logs saneados de intento, éxito, omisión y fallo; cubrir los contratos con pruebas unitarias simuladas y actualizar quickstart y trazabilidad desde resultados observados.
 
 ## Riesgos
 

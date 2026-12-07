@@ -1,6 +1,6 @@
 # Trazabilidad de pruebas unitarias
 
-Fecha de ejecución: 2026-10-31.
+Fecha de ejecución: 2026-12-07.
 
 Los estados de esta tabla reflejan únicamente la ejecución observada del
 subconjunto unitario trazable. Un CP-ID con al menos un `TODO` queda como
@@ -13,10 +13,10 @@ subconjunto unitario trazable. Un CP-ID con al menos un `TODO` queda como
 | CP-RF03 | El dispositivo transmite los datos automáticamente al backend por WiFi. | [pending-gaps.test.js](../backend/src/test/pending-gaps.test.js) | 1 | Pendiente |
 | CP-RF04 | El backend valida formato y coherencia de lo recibido y rechaza o registra lo que no cumple. | [schemas.test.js](../backend/src/test/schemas.test.js), [mqtt-handler.test.js](../backend/src/test/mqtt-handler.test.js) | 39 | Aprobado |
 | CP-RF05 | Almacenar los datos en base estructurada, asociados al cliente y al dispositivo. | [lecturas.test.js](../backend/src/test/lecturas.test.js), [mqtt-handler.test.js](../backend/src/test/mqtt-handler.test.js) | 8 | Aprobado |
-| CP-RF06 | Mostrar en tiempo real los valores actuales en un dashboard accesible desde cualquier navegador. | [pending-gaps.test.js](../backend/src/test/pending-gaps.test.js) | 1 | Pendiente |
+| CP-RF06 | Mostrar en tiempo real los valores actuales en un dashboard accesible desde cualquier navegador. | [dashboard-sensors.test.js](../frontend/shared/dashboard-sensors.test.js), [pending-gaps.test.js](../backend/src/test/pending-gaps.test.js) | 8 | Pendiente |
 | CP-RF07 | Consultar el historial por rango de fechas y por variable. | [lecturas.test.js](../backend/src/test/lecturas.test.js), [brechas-conocidas.test.js](../backend/src/test/brechas-conocidas.test.js) | 9 | Pendiente |
-| CP-RF08 | Configurar umbrales máximo y mínimo por variable. | [umbrales.test.js](../backend/src/test/umbrales.test.js) | 6 | Pendiente |
-| CP-RF09 | Generar alertas automáticas al superar o bajar de los umbrales. | [alertas.test.js](../backend/src/test/alertas.test.js) | 7 | Pendiente |
+| CP-RF08 | Configurar umbrales máximo y mínimo por variable. | [umbrales.test.js](../backend/src/test/umbrales.test.js), [config-dirty-state.test.js](../frontend/shared/config-dirty-state.test.js) | 9 | Pendiente |
+| CP-RF09 | Generar alertas automáticas al superar o bajar de los umbrales. | [alertas.test.js](../backend/src/test/alertas.test.js), [telegram-delivery.test.js](../backend/src/test/telegram-delivery.test.js) | 13 | Pendiente |
 | CP-RF10 | Notificar alertas activas con un pop-up dentro del dashboard. | [brechas-conocidas.test.js](../backend/src/test/brechas-conocidas.test.js) | 1 | Pendiente |
 | CP-RF11 | Registrar un log de alertas (variable, valor, umbral, fecha y hora) y permitir gestionar su estado. | [alertas.test.js](../backend/src/test/alertas.test.js) | 4 | Aprobado |
 | CP-RF12 | Gestionar dispositivos (alta, baja y modificación) asociados a un cliente. | [dispositivos.test.js](../backend/src/test/dispositivos.test.js) | 2 | Aprobado |
@@ -47,7 +47,7 @@ hallazgos.
 |---|---|---|---|
 | CP-RF01–CP-RF03 | PENDIENTE | Fuera de alcance | Requiere firmware, hardware o WiFi. |
 | CP-RF04–CP-RF05 | Describe/it con CP-ID | Unitaria | Casos observados aprobados. |
-| CP-RF06 | PENDIENTE | Fuera de alcance | Requiere UI y tiempo real integrado. |
+| CP-RF06 | 7 casos unitarios nuevos aprobados; queda el TODO existente | Unitaria parcial | Falta una validación integrada de navegador y Socket.IO. |
 | CP-RF07–CP-RF14 | Describe/it con CP-ID | Unitaria | Incluye TODOs explícitos donde corresponde. |
 | CP-RF15 | PENDIENTE | Fuera de alcance | Requiere portal cautivo y firmware. |
 | CP-RF16–CP-RF21 | Describe/it con CP-ID | Unitaria | Incluye TODOs explícitos donde corresponde. |
@@ -163,3 +163,34 @@ La lista manual/integración queda remitida a:
   requieren validación de dashboard, auditoría de API keys y API pública.
 - CP-RE01–CP-RE06, que no se aprueban con estas pruebas unitarias y requieren
   mediciones o pruebas de integración específicas.
+
+## Evidencia de ejecución de Parte B — 2026-12-07
+
+Pruebas enfocadas ejecutadas desde la raíz:
+
+```text
+node --test frontend/shared/dashboard-sensors.test.js frontend/shared/config-dirty-state.test.js frontend/device-ota.test.js
+```
+
+Resultado: 35 tests, 35 aprobados, 0 fallidos, 0 cancelados y 0 TODO.
+
+Prueba de integración de reset de contraseña ejecutada desde `backend/` con
+`NODE_ENV=test` y la base de pruebas en el puerto 5434:
+
+```text
+node --test --test-timeout=30000 --test-concurrency=1 src/test/password-reset.integration.test.js
+```
+
+Resultado: 13 tests, 13 aprobados, 0 fallidos y 0 cancelados; no se modificó el
+timeout.
+
+La primera corrida completa de `npm.cmd run test:ci` tuvo 629 tests: 595
+aprobados, 1 fallido, 1 cancelado y 32 TODO. El test `device-ota.test.js`
+esperaba el orden anterior del bloque al cambiar de dispositivo; se actualizó
+la aserción para comprobar que el polling se detiene dentro de esa rama. La
+suite de `password-reset.integration.test.js` también alcanzó el timeout de
+30 segundos durante esa corrida, pero pasó al ejecutarse aislada.
+
+Tras corregir la aserción estructural, se repitió `npm.cmd run test:ci` desde
+`backend/`: 629 tests, 597 aprobados, 0 fallidos, 0 cancelados, 0 omitidos y 32
+TODO. Duración observada: 212193.8 ms.

@@ -26,6 +26,7 @@ async function evaluarUmbral(io, dispositivoCodigo, variable, valor, clienteId) 
     clienteId,
     fueraDeRango,
     notificacionesActivas: umbral.notificaciones_activas !== false,
+    telegramActiva: umbral.telegram_activo === true,
   });
 
   if (episodio.nuevoEpisodio && episodio.alerta && umbral.notificaciones_activas !== false) {
@@ -40,16 +41,23 @@ async function evaluarUmbral(io, dispositivoCodigo, variable, valor, clienteId) 
     });
   }
 
-  if (umbral.notificaciones_activas !== false
-      && (episodio.nuevoEpisodio || episodio.recuperado)) {
-    const appUrl = process.env.TELEGRAM_APP_URL?.replace(/\/$/, '');
-    const hora = new Date().toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' });
-    const texto = episodio.recuperado
-      ? `EcoTrack · Recuperación\nDispositivo: ${dispositivoCodigo}\nVariable: ${variable}\nValor actual: ${valor}\nRango: ${umbral.umbral_min} a ${umbral.umbral_max}\nHora: ${hora}`
-      : `EcoTrack · Alarma de umbral\nDispositivo: ${dispositivoCodigo}\nVariable: ${variable}\nValor: ${valor}\nRango permitido: ${umbral.umbral_min} a ${umbral.umbral_max}\nHora: ${hora}${appUrl ? `\nAtender en EcoTrack: ${appUrl}/auditor.html` : ''}`;
-    void telegramService.enviarACliente(clienteId, texto).catch((error) => {
-      console.error(`No se pudo preparar el aviso Telegram para ${dispositivoCodigo}/${variable}: ${error.message}`);
-    });
+  if (episodio.nuevoEpisodio || episodio.recuperado) {
+    if (umbral.telegram_activo !== true) {
+      console.log('Telegram: envío omitido (motivo: Telegram desactivado para el umbral).');
+    } else if (!episodio.alerta) {
+      console.log('Telegram: envío omitido (motivo: alerta no disponible para el episodio).');
+    } else {
+      const appUrl = process.env.TELEGRAM_APP_URL?.replace(/\/$/, '');
+      const hora = new Date().toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' });
+      const texto = episodio.recuperado
+        ? `EcoTrack · Recuperación\nDispositivo: ${dispositivoCodigo}\nVariable: ${variable}\nValor actual: ${valor}\nRango: ${umbral.umbral_min} a ${umbral.umbral_max}\nHora: ${hora}`
+        : `EcoTrack · Alarma de umbral\nDispositivo: ${dispositivoCodigo}\nVariable: ${variable}\nValor: ${valor}\nRango permitido: ${umbral.umbral_min} a ${umbral.umbral_max}\nHora: ${hora}${appUrl ? `\nAtender en EcoTrack: ${appUrl}/auditor.html` : ''}`;
+      void telegramService.enviarACliente(clienteId, texto).catch((error) => {
+        console.error(
+          `No se pudo preparar notificación Telegram (código ${error.telegramCode || error.code || 'interno'}).`,
+        );
+      });
+    }
   }
 }
 
