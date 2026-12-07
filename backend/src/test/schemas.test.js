@@ -2,7 +2,20 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const path = require('node:path');
 
-const { lecturaMqttSchema } = require('../schemas');
+const { lecturaMqttSchema, umbralSchema } = require('../schemas');
+
+test('CP-RF08 valida el switch Telegram opcional de cada umbral', () => {
+  const base = {
+    dispositivoCodigo: 'DEV-A',
+    variable: 'temperatura',
+    umbralMin: 10,
+    umbralMax: 30,
+  };
+
+  assert.equal(umbralSchema.safeParse({ ...base, telegramActivo: true }).success, true);
+  assert.equal(umbralSchema.safeParse({ ...base, telegramActivo: false }).success, true);
+  assert.equal(umbralSchema.safeParse({ ...base, telegramActivo: 'true' }).success, false);
+});
 
 const servicePaths = {
   dispositivos: path.resolve(__dirname, '../services/dispositivos.service.js'),

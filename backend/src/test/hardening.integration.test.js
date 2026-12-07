@@ -172,7 +172,7 @@ test('desarrollo conserva defaults y producción no crea el usuario de prueba', 
   });
 });
 
-test('la migración es repetible y protege roles, estados y la FK de alertas', async (context) => {
+test('las migraciones son repetibles y restauran telegram_activo sin resetear su valor', async (context) => {
   if (!process.env.TEST_DATABASE_URL) {
     context.skip('Configure TEST_DATABASE_URL para ejecutar las pruebas de hardening');
     return;
@@ -208,6 +208,35 @@ test('la migración es repetible y protege roles, estados y la FK de alertas', a
         constraints.map((constraint) => constraint.conname),
         ['chk_alertas_estado', 'chk_usuarios_rol', 'fk_alertas_dispositivo']
       );
+
+      const { rows: telegramColumn } = await pool.query(`
+        SELECT column_default
+        FROM information_schema.columns
+        WHERE table_schema = current_schema()
+          AND table_name = 'umbrales'
+          AND column_name = 'telegram_activo'
+      `);
+      assert.equal(telegramColumn.length, 1);
+      assert.match(telegramColumn[0].column_default, /false/i);
+
+      const { rows: seededThreshold } = await pool.query(
+        'SELECT dispositivo_codigo, variable FROM umbrales ORDER BY dispositivo_codigo, variable LIMIT 1'
+      );
+      if (seededThreshold.length) {
+        await pool.query(
+          'UPDATE umbrales SET telegram_activo = TRUE WHERE dispositivo_codigo = $1 AND variable = $2',
+          [seededThreshold[0].dispositivo_codigo, seededThreshold[0].variable]
+        );
+        const repeatedMigration = runMigration(database, {
+          nodeEnv: 'production',
+        });
+        assert.strictEqual(repeatedMigration.status, 0, repeatedMigration.stderr);
+        const { rows: preserved } = await pool.query(
+          'SELECT telegram_activo FROM umbrales WHERE dispositivo_codigo = $1 AND variable = $2',
+          [seededThreshold[0].dispositivo_codigo, seededThreshold[0].variable]
+        );
+        assert.equal(preserved[0].telegram_activo, true);
+      }
 
       const { rows: cliente } = await pool.query(
         "SELECT id FROM clientes WHERE nombre = 'Cliente Principal' LIMIT 1"

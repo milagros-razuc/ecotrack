@@ -143,6 +143,7 @@ test('las migraciones desde 016 reflejan los nombres existentes sin inferir cont
     '024_device_ota.sql',
     '025_telegram_alerts.sql',
     '026_telegram_general.sql',
+    '027_telegram_threshold.sql',
   ]);
   for (const migration of ['014_factory_devices.sql', '015_firmware_version.sql']) {
     const committed = execFileSync('git', ['show', `HEAD:backend/migrations/${migration}`], {
@@ -189,7 +190,7 @@ test('el helper aplica la lista esperada sobre una base nueva inicializada por m
 
       const { rows: applied } = await migratedPool.query(
         'SELECT version FROM schema_migrations WHERE version = ANY($1::text[]) ORDER BY version',
-         [['016_platform_admin_role', '017_platform_client', '018_audit_actor', '019_platform_reading_index', '020_client_admin', '021_password_reset', '022_device_shadow', '023_lecturas_timestamp_estimado', '024_device_ota', '025_telegram_alerts', '026_telegram_general']],
+         [['016_platform_admin_role', '017_platform_client', '018_audit_actor', '019_platform_reading_index', '020_client_admin', '021_password_reset', '022_device_shadow', '023_lecturas_timestamp_estimado', '024_device_ota', '025_telegram_alerts', '026_telegram_general', '027_telegram_threshold']],
       );
       assert.deepEqual(applied.map((row) => row.version), [
         '016_platform_admin_role',
@@ -203,13 +204,14 @@ test('el helper aplica la lista esperada sobre una base nueva inicializada por m
         '024_device_ota',
         '025_telegram_alerts',
         '026_telegram_general',
+        '027_telegram_threshold',
       ]);
       const { rows: thresholdTelegramColumn } = await migratedPool.query(`
         SELECT column_name
         FROM information_schema.columns
         WHERE table_name = 'umbrales' AND column_name = 'telegram_activo'
       `);
-      assert.deepEqual(thresholdTelegramColumn, []);
+      assert.deepEqual(thresholdTelegramColumn, [{ column_name: 'telegram_activo' }]);
       const { rows: passwordColumns } = await migratedPool.query(`
         SELECT column_name, is_nullable, column_default
         FROM information_schema.columns

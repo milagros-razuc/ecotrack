@@ -71,6 +71,7 @@ const umbralSchema = z.object({
   umbralMin: z.number(),
   umbralMax: z.number(),
   notificacionesActivas: z.boolean().optional(),
+  telegramActivo: z.boolean().optional(),
 }).refine((data) => data.umbralMin < data.umbralMax, {
   message: 'umbralMin debe ser menor que umbralMax',
   path: ['umbralMin'],
