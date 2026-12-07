@@ -41,17 +41,64 @@ function capturarLogs(callback) {
     });
 }
 
+function respuestaTelegram(result = {}) {
+    return {
+      ok: true,
+      status: 200,
+      async json() {
+        return { ok: true, result };
+      },
+    };
+}
+
+async function iniciarBotDePrueba(service, enviarMensaje) {
+    const fetchOriginal = global.fetch;
+    let resolverActualizaciones;
+    let marcarActualizacionesIniciadas;
+    const actualizacionesIniciadas = new Promise((resolve) => {
+      marcarActualizacionesIniciadas = resolve;
+    });
+    global.fetch = async (url, options) => {
+      if (url.endsWith('/getWebhookInfo')) {
+        return respuestaTelegram({ url: '' });
+      }
+      if (url.endsWith('/getMe')) {
+        return respuestaTelegram({ username: 'ecotrack_test_bot' });
+      }
+      if (url.endsWith('/getUpdates')) {
+        marcarActualizacionesIniciadas();
+        return new Promise((resolve) => {
+          resolverActualizaciones = () => resolve(respuestaTelegram([]));
+        });
+      }
+      return enviarMensaje(url, options);
+    };
+    const detener = await service.iniciarRecepcion();
+    await actualizacionesIniciadas;
+
+    return async () => {
+      detener();
+      resolverActualizaciones();
+      await new Promise((resolve) => setImmediate(resolve));
+      global.fetch = fetchOriginal;
+    };
+}
+
 test('CP-RF09 omite Telegram sin destinatarios activos y registra el motivo', async () => {
   destinatarios = [];
   consultas = 0;
-  global.fetch = async () => {
+    const service = cargarServicio();
+    const cerrarBot = await iniciarBotDePrueba(service, async () => {
     throw new Error('No debe consultar Telegram');
-  };
+    });
+    try {
+      const logs = await capturarLogs(() => service.enviarACliente(10, 'mensaje de prueba'));
 
-  const logs = await capturarLogs(() => cargarServicio().enviarACliente(10, 'mensaje de prueba'));
-
-  assert.equal(consultas, 1);
-  assert.match(logs, /Telegram: envío omitido \(motivo: sin destinatarios activos\)/);
+      assert.equal(consultas, 1);
+      assert.match(logs, /Telegram: envío omitido \(motivo: sin destinatarios activos\)/);
+    } finally {
+      await cerrarBot();
+    }
 });
 
 test('CP-RF09 omite Telegram no configurado sin intentar una petición', async () => {
@@ -72,31 +119,60 @@ test('CP-RF09 omite Telegram no configurado sin intentar una petición', async (
   process.env.TELEGRAM_BOT_TOKEN = 'test-token-placeholder';
 });
 
-test('CP-RF09 registra intento y éxito sin exponer token, chat_id ni contenido', async () => {
-  const chatIdDePrueba = 'private-chat-id-placeholder';
-  destinatarios = [{ chat_id: chatIdDePrueba }];
-  global.fetch = async () => ({
-    ok: true,
-    status: 200,
-    async json() {
-      return { ok: true, result: {} };
-    },
-  });
+test('CP-RF09 omite Telegram si el bot todavía no se inicializó', async () => {
+  destinatarios = [{ chat_id: 'private-chat-id-placeholder' }];
+  consultas = 0;
+  let llamadasFetch = 0;
+  global.fetch = async () => {
+    llamadasFetch += 1;
+    throw new Error('No debe intentar enviar sin bot inicializado');
+  };
 
   const logs = await capturarLogs(() =>
-    cargarServicio().enviarACliente(10, 'contenido privado de la alerta')
+    cargarServicio().enviarACliente(10, 'contenido privado')
   );
 
-  assert.match(logs, /Telegram: envío intentado/);
-  assert.match(logs, /Telegram: enviado correctamente/);
-  assert.doesNotMatch(logs, /test-token-placeholder|private-chat-id-placeholder|contenido privado/);
+  assert.equal(consultas, 0);
+  assert.equal(llamadasFetch, 0);
+  assert.match(logs, /Telegram: envío omitido \(motivo: bot no inicializado\)/);
+  assert.doesNotMatch(logs, /private-chat-id-placeholder|contenido privado/);
+});
+
+test('CP-RF09 registra el intento con cantidad y éxito sin exponer secretos', async () => {
+  const chatIdDePrueba = 'private-chat-id-placeholder';
+  destinatarios = [
+    { chat_id: chatIdDePrueba },
+    { chat_id: 'second-private-chat-id-placeholder' },
+  ];
+  let envios = 0;
+  const service = cargarServicio();
+  const cerrarBot = await iniciarBotDePrueba(service, async () => {
+    envios += 1;
+    return respuestaTelegram({});
+  });
+  try {
+    const logs = await capturarLogs(() =>
+      service.enviarACliente(10, 'contenido privado de la alerta')
+    );
+
+    assert.equal(envios, 2);
+    assert.match(logs, /Telegram: envío intentado \(destinatarios: 2\)/);
+    assert.match(logs, /Telegram: enviado correctamente/);
+    assert.doesNotMatch(
+      logs,
+      /test-token-placeholder|private-chat-id-placeholder|second-private-chat-id-placeholder|contenido privado/,
+    );
+  } finally {
+    await cerrarBot();
+  }
 });
 
 test('CP-RF09 registra fallo con código después de reintentar sin exponer datos del chat', async () => {
   const chatIdDePrueba = 'failed-chat-id-placeholder';
   let llamadasFetch = 0;
   destinatarios = [{ chat_id: chatIdDePrueba }];
-  global.fetch = async () => {
+  const service = cargarServicio();
+  const cerrarBot = await iniciarBotDePrueba(service, async () => {
     llamadasFetch += 1;
     return {
       ok: false,
@@ -105,16 +181,19 @@ test('CP-RF09 registra fallo con código después de reintentar sin exponer dato
         return { ok: false, error_code: 429 };
       },
     };
-  };
+  });
+  try {
+    const logs = await capturarLogs(() =>
+      service.enviarACliente(10, 'contenido privado de la alerta')
+    );
 
-  const logs = await capturarLogs(() =>
-    cargarServicio().enviarACliente(10, 'contenido privado de la alerta')
-  );
-
-  assert.equal(llamadasFetch, 2);
-  assert.match(logs, /Telegram: envío intentado/);
-  assert.match(logs, /Telegram: fallo de envío \(código 429\)/);
-  assert.doesNotMatch(logs, /test-token-placeholder|failed-chat-id-placeholder|contenido privado/);
+    assert.equal(llamadasFetch, 2);
+    assert.match(logs, /Telegram: envío intentado \(destinatarios: 1\)/);
+    assert.match(logs, /Telegram: fallo de envío \(código 429\)/);
+    assert.doesNotMatch(logs, /test-token-placeholder|failed-chat-id-placeholder|contenido privado/);
+  } finally {
+    await cerrarBot();
+  }
 });
 
 test('CP-RF09 registra la falta de contexto de cliente como omisión', async () => {
