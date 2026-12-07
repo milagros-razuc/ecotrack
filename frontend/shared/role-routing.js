@@ -15,6 +15,9 @@
     if (!['plataforma', 'clientes'].includes(pagina) && rol === 'platform_admin') {
       return { permitido: false, destino: 'plataforma.html' };
     }
+    if (['usuarios', 'api-keys'].includes(pagina) && rol !== 'admin') {
+      return { permitido: false, destino: 'index.html' };
+    }
     return { permitido: true };
   }
 

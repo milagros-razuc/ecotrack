@@ -3,7 +3,11 @@ const alertasService = require('../services/alertas.service');
 const alertaAccionesService = require('../services/alerta-acciones.service');
 const auditoriaService = require('../services/auditoria.service');
 const validar = require('../middleware/validar');
-const { actualizarEstadoAlertaSchema } = require('../schemas');
+const verificarRol = require('../middleware/rol');
+const {
+  agregarComentarioAlertaSchema,
+  actualizarEstadoAlertaSchema,
+} = require('../schemas');
 
 const router = express.Router();
 
@@ -49,7 +53,30 @@ async function obtenerHistorial(req, res, next) {
 router.get('/:id/historial', obtenerHistorial);
 router.get('/:id/acciones', obtenerHistorial);
 
-router.patch('/:id', validar(actualizarEstadoAlertaSchema), async (req, res, next) => {
+router.post(
+  '/:id/comentarios',
+  verificarRol('admin', 'comun'),
+  validar(agregarComentarioAlertaSchema),
+  async (req, res, next) => {
+    try {
+      const accion = await alertasService.agregarComentario({
+        id: req.params.id,
+        clienteId: req.clienteId,
+        comentario: req.body.comentario,
+        usuarioId: req.usuario.sub,
+        usuarioUsername: req.usuario.username,
+      });
+      if (!accion) {
+        return res.status(404).json({ error: 'Alerta no encontrada' });
+      }
+      return res.status(201).json(accion);
+    } catch (err) {
+      return next(err);
+    }
+  },
+);
+
+router.patch('/:id', verificarRol('admin'), validar(actualizarEstadoAlertaSchema), async (req, res, next) => {
   try {
     const { estado, comentario } = req.body;
     const resultado = await alertasService.actualizarEstado({

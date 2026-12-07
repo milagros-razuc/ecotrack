@@ -242,6 +242,40 @@ async function obtenerPorId(id, clienteId) {
   return result.rows[0] || null;
 }
 
+async function agregarComentario({ id, clienteId, comentario, usuarioId, usuarioUsername }) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await client.query(
+      `SELECT id, cliente_id FROM alertas
+       WHERE id = $1 AND cliente_id = $2
+       FOR UPDATE`,
+      [id, clienteId],
+    );
+    if (result.rowCount === 0) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+
+    const accion = await alertaAccionesService.insertar(client, {
+      alertaId: result.rows[0].id,
+      clienteId: result.rows[0].cliente_id,
+      usuarioId,
+      usuarioUsername,
+      accion: 'agregar_comentario',
+      detalle: comentario,
+    });
+    await client.query('COMMIT');
+    emitirAccion(accion);
+    return accion;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 // Solo actualiza si la alerta pertenece al cliente logueado
 async function actualizarEstado({ id, estado, clienteId, comentario, usuarioId, usuarioUsername }) {
   const client = await pool.connect();
@@ -324,4 +358,12 @@ async function distribucionPorVariable({ dispositivo, clienteId } = {}) {
   return result.rows;
 }
 
-module.exports = { registrar, evaluarEpisodio, listar, obtenerPorId, actualizarEstado, distribucionPorVariable };
+module.exports = {
+  registrar,
+  evaluarEpisodio,
+  listar,
+  obtenerPorId,
+  agregarComentario,
+  actualizarEstado,
+  distribucionPorVariable,
+};

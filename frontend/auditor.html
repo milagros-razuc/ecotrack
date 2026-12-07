@@ -35,6 +35,19 @@
   </div>
 </div>
 
+<div id="modal-comentario" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-labelledby="modal-comentario-titulo">
+  <div class="bg-surface rounded p-stack-lg w-full max-w-md mx-4 flex flex-col gap-stack-md">
+    <h3 id="modal-comentario-titulo" class="font-headline-md text-on-secondary-container">Agregar comentario</h3>
+    <label for="modal-comentario-texto" class="text-label-bold text-on-surface-variant">Comentario</label>
+    <textarea id="modal-comentario-texto" rows="3" minlength="3" maxlength="500" required class="min-h-24 px-3 py-2 border border-outline-variant rounded-lg text-body-sm outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" placeholder="Escribí entre 3 y 500 caracteres"></textarea>
+    <p id="modal-comentario-error" class="hidden text-body-sm text-error" role="alert"></p>
+    <div class="flex justify-end gap-2">
+      <button type="button" onclick="cerrarModalComentario()" class="min-h-11 px-4 py-2 text-on-surface-variant font-label-bold text-label-bold rounded hover:bg-surface-container-low focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">Cancelar</button>
+      <button id="modal-comentario-confirmar" type="button" onclick="confirmarComentario()" disabled class="min-h-11 px-4 py-2 bg-primary text-on-primary font-label-bold text-label-bold rounded hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-40 disabled:cursor-not-allowed">Guardar comentario</button>
+    </div>
+  </div>
+</div>
+
 <!-- Modal de historial de acciones, solo lectura -->
 <div id="modal-historial-alerta" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-labelledby="modal-historial-titulo">
   <div class="bg-surface rounded p-stack-lg w-full max-w-2xl mx-4 flex flex-col gap-stack-md max-h-[90vh] overflow-y-auto">
@@ -214,6 +227,7 @@ let paginaActual = 1;
 const LIMITE = 10;
 let chartDistribucion;
 let alertaEnGestion = null; // { id, estadoActual }
+let alertaParaComentar = null;
 
 // ─── Pestañas ────────────────────────────────────────────────────────────
 function cambiarTab(tab) {
@@ -322,10 +336,15 @@ async function cargarAlertas() {
       </td>
       <td class="px-6 py-4 text-center">
         <div class="flex flex-col items-center gap-1">
-          <button onclick='abrirModalGestionar(${a.id}, "${a.estado}")' class="text-primary hover:underline font-label-bold uppercase text-[12px]">
-            ${a.estado === 'atendida' ? 'Reabrir' : 'Gestionar'}
+          ${esAdmin
+            ? `<button type="button" onclick='abrirModalGestionar(${a.id}, "${a.estado}")' class="min-h-11 px-3 text-primary hover:underline font-label-bold uppercase text-[12px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+                ${a.estado === 'atendida' ? 'Reabrir' : 'Gestionar'}
+              </button>`
+            : ''}
+          <button type="button" onclick="abrirModalComentario(${a.id})" aria-label="Agregar comentario a alerta ${a.id}" class="min-h-11 px-3 text-primary hover:underline font-label-bold uppercase text-[12px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+            Comentar
           </button>
-          <button onclick="abrirHistorialAlerta(${a.id})" class="text-on-surface-variant hover:underline font-label-bold uppercase text-[12px]">
+          <button type="button" onclick="abrirHistorialAlerta(${a.id})" class="min-h-11 px-3 text-on-surface-variant hover:underline font-label-bold uppercase text-[12px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
             Historial
           </button>
         </div>
@@ -364,6 +383,7 @@ function etiquetaAccion(accion) {
     generar_alerta: 'Generación',
     marcar_atendida: 'Marcada como atendida',
     reabrir_alerta: 'Reabierta',
+    agregar_comentario: 'Comentario agregado',
   }[accion] || accion;
 }
 
@@ -459,6 +479,58 @@ function actualizarValidezComentario() {
     comentario.length < 3 || comentario.length > 500;
 }
 
+function abrirModalComentario(id) {
+  alertaParaComentar = id;
+  document.getElementById('modal-comentario-texto').value = '';
+  document.getElementById('modal-comentario-error').classList.add('hidden');
+  actualizarValidezNuevoComentario();
+  document.getElementById('modal-comentario').classList.remove('hidden');
+  document.getElementById('modal-comentario-texto').focus();
+}
+
+function cerrarModalComentario() {
+  alertaParaComentar = null;
+  document.getElementById('modal-comentario-texto').value = '';
+  document.getElementById('modal-comentario-error').classList.add('hidden');
+  document.getElementById('modal-comentario-confirmar').disabled = true;
+  document.getElementById('modal-comentario').classList.add('hidden');
+}
+
+function actualizarValidezNuevoComentario() {
+  const comentario = document.getElementById('modal-comentario-texto').value.trim();
+  document.getElementById('modal-comentario-confirmar').disabled =
+    comentario.length < 3 || comentario.length > 500;
+}
+
+async function confirmarComentario() {
+  if (alertaParaComentar === null) return;
+  const comentario = document.getElementById('modal-comentario-texto').value.trim();
+  if (comentario.length < 3 || comentario.length > 500) return;
+
+  const alertaId = alertaParaComentar;
+  const boton = document.getElementById('modal-comentario-confirmar');
+  boton.disabled = true;
+  try {
+    const res = await fetch(`${API}/api/alertas/${alertaId}/comentarios`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: token },
+      body: JSON.stringify({ comentario }),
+    });
+    if (res.status === 401) return manejarNoAutorizado();
+    const resultado = await res.json();
+    if (!res.ok) throw new Error(resultado.error || 'No se pudo guardar el comentario');
+    cerrarModalComentario();
+    cargarAlertas();
+    if (historialAlertaId === alertaId) cargarHistorialAlerta();
+  } catch (error) {
+    console.error('Error guardando comentario de alerta:', error);
+    const mensaje = document.getElementById('modal-comentario-error');
+    mensaje.textContent = error.message;
+    mensaje.classList.remove('hidden');
+    actualizarValidezNuevoComentario();
+  }
+}
+
 async function confirmarGestion() {
   if (!alertaEnGestion) return;
   const nuevoEstado = alertaEnGestion.estadoActual === 'atendida' ? 'pendiente' : 'atendida';
@@ -490,6 +562,8 @@ async function confirmarGestion() {
 
 document.getElementById('modal-gestionar-comentario')
   .addEventListener('input', actualizarValidezComentario);
+document.getElementById('modal-comentario-texto')
+  .addEventListener('input', actualizarValidezNuevoComentario);
 
 async function cargarDistribucion() {
   const dispositivo = document.getElementById('filtro-dispositivo').value;

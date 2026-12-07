@@ -83,6 +83,10 @@ const actualizarEstadoAlertaSchema = z.object({
   comentario: z.string().trim().min(3).max(500),
 });
 
+const agregarComentarioAlertaSchema = z.object({
+  comentario: z.string().trim().min(3).max(500),
+}).strict();
+
 // Para el mensaje MQTT entrante en ecotrack/<codigo>/lecturas (RF04/RNF03).
 // Era el único canal de ingesta sin validar: un payload con campos
 // faltantes, de tipo incorrecto o fuera de rango físico se descarta antes
@@ -226,6 +230,7 @@ module.exports = {
   enrolamientoSchema,
   umbralSchema,
   actualizarEstadoAlertaSchema,
+  agregarComentarioAlertaSchema,
   crearUsuarioSchema,
   actualizarUsuarioSchema,
   lecturaMqttSchema,
