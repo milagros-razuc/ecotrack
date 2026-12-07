@@ -34,14 +34,14 @@
     <div class="flex flex-wrap items-center gap-3">
       <div class="flex items-center gap-2">
         <label for="filtro-desde" class="text-label-bold text-on-surface-variant uppercase">Desde</label>
-        <input type="date" id="filtro-desde" onchange="onCambiarFiltro()" class="filtro-fecha text-body-sm border border-outline-variant rounded-lg px-3 py-2 bg-surface-container-low outline-none transition"/>
+        <input type="date" id="filtro-desde" onchange="onCambiarFiltro()" class="filtro-fecha min-h-11 text-body-sm border border-outline-variant rounded-lg px-3 py-2 bg-surface-container-low outline-none transition"/>
       </div>
       <div class="flex items-center gap-2">
         <label for="filtro-hasta" class="text-label-bold text-on-surface-variant uppercase">Hasta</label>
-        <input type="date" id="filtro-hasta" onchange="onCambiarFiltro()" class="filtro-fecha text-body-sm border border-outline-variant rounded-lg px-3 py-2 bg-surface-container-low outline-none transition"/>
+        <input type="date" id="filtro-hasta" onchange="onCambiarFiltro()" class="filtro-fecha min-h-11 text-body-sm border border-outline-variant rounded-lg px-3 py-2 bg-surface-container-low outline-none transition"/>
       </div>
-      <button onclick="limpiarFiltroFechas()" class="text-body-sm text-on-surface-variant hover:text-primary hover:underline transition-colors">Limpiar fechas</button>
-      <select id="select-dispositivo" onchange="onCambiarDispositivo()" class="filtro-select text-body-sm border border-outline-variant rounded-lg px-3 py-2 bg-surface-container-low outline-none transition">
+      <button onclick="limpiarFiltroFechas()" class="min-h-11 px-2 text-body-sm text-on-surface-variant hover:text-primary hover:underline transition-colors">Limpiar fechas</button>
+      <select id="select-dispositivo" onchange="onCambiarDispositivo()" class="filtro-select min-h-11 text-body-sm border border-outline-variant rounded-lg px-3 py-2 bg-surface-container-low outline-none transition">
         <option value="">Todos los dispositivos</option>
       </select>
       <button onclick="toggleDark()" id="btn-dark" class="p-2 text-on-surface-variant hover:bg-surface-container-high rounded-full transition-colors" title="Modo oscuro">
@@ -57,12 +57,12 @@
       <section class="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 class="font-headline-md text-on-secondary-container">Resumen de mediciones</h2>
-          <p class="text-body-sm text-on-surface-variant mt-1"><span id="periodo-label">semanal</span> · <span id="rango-label">Todos los registros disponibles</span></p>
+          <p class="text-body-sm text-on-surface-variant mt-1"><span id="periodo-label">por día</span> · <span id="rango-label">Últimos 7 días</span></p>
         </div>
         <div class="flex items-center gap-1 p-1 bg-surface-container-low border border-outline-variant rounded-lg">
-          <button id="btn-dia" onclick="setPeriodo('dia')" class="btn-periodo px-4 py-2 rounded-md text-body-sm font-label-bold border border-transparent transition-colors">Día</button>
-          <button id="btn-semana" onclick="setPeriodo('semana')" class="btn-periodo active px-4 py-2 rounded-md text-body-sm font-label-bold border border-transparent transition-colors">Semana</button>
-          <button id="btn-mes" onclick="setPeriodo('mes')" class="btn-periodo px-4 py-2 rounded-md text-body-sm font-label-bold border border-transparent transition-colors">Mes</button>
+          <button id="btn-dia" onclick="setPeriodo('dia')" class="btn-periodo min-h-11 px-4 rounded-md text-body-sm font-label-bold border border-transparent transition-colors">Día</button>
+          <button id="btn-semana" onclick="setPeriodo('semana')" class="btn-periodo active min-h-11 px-4 rounded-md text-body-sm font-label-bold border border-transparent transition-colors">Semana</button>
+          <button id="btn-mes" onclick="setPeriodo('mes')" class="btn-periodo min-h-11 px-4 rounded-md text-body-sm font-label-bold border border-transparent transition-colors">Mes</button>
         </div>
       </section>
 
@@ -144,10 +144,10 @@
         <div class="px-6 py-4 flex justify-between items-center bg-white border-t border-outline-variant">
           <span id="info-paginacion-registros" class="text-body-sm text-on-surface-variant">—</span>
           <div class="flex gap-2">
-            <button id="btn-registros-prev" onclick="cambiarPaginaRegistros(-1)" class="p-2 border border-outline-variant hover:bg-surface-container transition-colors disabled:opacity-40 rounded" disabled title="Página anterior">
+            <button id="btn-registros-prev" onclick="cambiarPaginaRegistros(-1)" class="min-h-11 min-w-11 p-2 border border-outline-variant hover:bg-surface-container transition-colors disabled:opacity-40 rounded" disabled title="Página anterior">
               <span class="material-symbols-outlined">chevron_left</span>
             </button>
-            <button id="btn-registros-next" onclick="cambiarPaginaRegistros(1)" class="p-2 border border-outline-variant hover:bg-surface-container transition-colors disabled:opacity-40 rounded" disabled title="Página siguiente">
+            <button id="btn-registros-next" onclick="cambiarPaginaRegistros(1)" class="min-h-11 min-w-11 p-2 border border-outline-variant hover:bg-surface-container transition-colors disabled:opacity-40 rounded" disabled title="Página siguiente">
               <span class="material-symbols-outlined">chevron_right</span>
             </button>
           </div>
@@ -171,10 +171,29 @@ let dispositivoActual = '';
 let chartTemp, chartHum, chartLux;
 let paginaRegistros = 1;
 const LIMITE_REGISTROS = 15;
+let zonaHorariaHistorico = 'America/Argentina/Buenos_Aires';
+let consultaHistoricoId = 0;
+let consultaRegistrosId = 0;
 
-function actualizarLabelPeriodo() {
-  const labels = { dia: 'diaria', semana: 'semanal', mes: 'mensual' };
-  document.getElementById('periodo-label').textContent = labels[periodoActual];
+function actualizarLabelPeriodo(unidad) {
+  const labels = { hour: 'por hora', day: 'por día', week: 'por semana' };
+  document.getElementById('periodo-label').textContent = labels[unidad] || 'por día';
+}
+
+function fechaEnZona(date = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: zonaHorariaHistorico,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).formatToParts(date);
+  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  return `${values.year}-${values.month}-${values.day}`;
+}
+
+function desplazarFechaCivil(fecha, dias) {
+  const [year, month, day] = fecha.split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1, day + dias)).toISOString().slice(0, 10);
 }
 
 function validarRangoFechas() {
@@ -201,6 +220,9 @@ function limpiarFiltroFechas() {
   document.getElementById('filtro-desde').value = '';
   document.getElementById('filtro-hasta').value = '';
   document.getElementById('filtro-hasta').setCustomValidity('');
+  periodoActual = 'semana';
+  document.querySelectorAll('.btn-periodo').forEach(button => button.classList.remove('active'));
+  document.getElementById('btn-semana').classList.add('active');
   paginaRegistros = 1;
   actualizarLabelRango();
   cargarHistorico();
@@ -212,10 +234,13 @@ function actualizarLabelRango() {
   const hasta = document.getElementById('filtro-hasta').value;
   const el = document.getElementById('rango-label');
   if (!desde && !hasta) {
-    el.textContent = 'Todos los registros disponibles';
+    el.textContent = 'Últimos 7 días';
     return;
   }
-  const formato = value => new Date(value + 'T00:00:00').toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  const formato = value => {
+    const [year, month, day] = value.split('-');
+    return `${day}/${month}/${year}`;
+  };
   el.textContent = desde && hasta
     ? `${formato(desde)} — ${formato(hasta)}`
     : desde
@@ -223,18 +248,27 @@ function actualizarLabelRango() {
       : `Hasta ${formato(hasta)}`;
 }
 
+function aplicarRangoRespuesta(resultado) {
+  if (resultado.zonaHoraria) zonaHorariaHistorico = resultado.zonaHoraria;
+  const desde = document.getElementById('filtro-desde');
+  const hasta = document.getElementById('filtro-hasta');
+  if (!desde.value && resultado.fechaDesde) desde.value = resultado.fechaDesde;
+  if (!hasta.value && resultado.fechaHasta) hasta.value = resultado.fechaHasta;
+  actualizarLabelRango();
+}
+
 function cambiarPaginaRegistros(delta) {
-  paginaRegistros += delta;
+  paginaRegistros = Math.max(1, paginaRegistros + delta);
   cargarRegistros();
 }
 
 function initCharts() {
   const colors = coloresTema();
-  const base = {
+  const crearOpciones = () => ({
     responsive: true,
     maintainAspectRatio: true,
     plugins: {
-      legend: { display: false },
+      legend: { display: true },
       tooltip: { backgroundColor: colors.surface, titleColor: colors.text, bodyColor: colors.text, borderColor: colors.border, borderWidth: 1 }
     },
     interaction: { mode: 'index', intersect: false },
@@ -242,41 +276,59 @@ function initCharts() {
       x: { grid: { display: false, color: colors.grid }, ticks: { color: colors.mutedText, maxTicksLimit: 8, font: { size: 11 } } },
       y: { beginAtZero: false, grid: { color: colors.grid }, ticks: { color: colors.mutedText, font: { size: 11 } } }
     }
-  };
+  });
 
   chartTemp = new Chart(document.getElementById('chart-temp').getContext('2d'), {
     type: 'line',
     data: { labels: [], datasets: [{ label: 'Temperatura (°C)', data: [], borderColor: colors.primary, backgroundColor: colors.primaryFill, tension: 0.35, pointRadius: 2, pointHoverRadius: 4, fill: true }] },
-    options: base
+    options: crearOpciones()
   });
 
   chartHum = new Chart(document.getElementById('chart-hum').getContext('2d'), {
     type: 'bar',
     data: { labels: [], datasets: [{ label: 'Humedad (%)', data: [], backgroundColor: colors.secondary, borderRadius: 3, maxBarThickness: 32 }] },
-    options: base
+    options: crearOpciones()
   });
 
   chartLux = new Chart(document.getElementById('chart-lux').getContext('2d'), {
     type: 'line',
     data: { labels: [], datasets: [{ label: 'Luminosidad (%)', data: [], borderColor: colors.tertiary, backgroundColor: colors.tertiaryFill, tension: 0.35, pointRadius: 2, pointHoverRadius: 4, fill: true }] },
-    options: base
+    options: crearOpciones()
   });
+
+  chartHum.options.scales.y.beginAtZero = true;
+  chartHum.options.scales.y.min = 0;
+  chartLux.options.scales.y.beginAtZero = true;
+  chartLux.options.scales.y.min = 0;
 }
 
 function actualizarColoresGraficos() {
   if (!chartTemp || !chartHum || !chartLux) return;
   const colors = coloresTema();
+  const palette = [
+    { border: colors.primary, fill: colors.primaryFill },
+    { border: colors.secondary, fill: colors.secondary },
+    { border: colors.tertiary, fill: colors.tertiaryFill }
+  ];
   [chartTemp, chartHum, chartLux].forEach(chart => {
     chart.options.scales.x.ticks.color = colors.mutedText;
     chart.options.scales.y.ticks.color = colors.mutedText;
     chart.options.scales.x.grid.color = colors.grid;
     chart.options.scales.y.grid.color = colors.grid;
   });
-  chartTemp.data.datasets[0].borderColor = colors.primary;
-  chartTemp.data.datasets[0].backgroundColor = colors.primaryFill;
-  chartHum.data.datasets[0].backgroundColor = colors.secondary;
-  chartLux.data.datasets[0].borderColor = colors.tertiary;
-  chartLux.data.datasets[0].backgroundColor = colors.tertiaryFill;
+  chartTemp.data.datasets.forEach((dataset, index) => {
+    const color = palette[index % palette.length];
+    dataset.borderColor = color.border;
+    dataset.backgroundColor = color.fill;
+  });
+  chartHum.data.datasets.forEach((dataset, index) => {
+    dataset.backgroundColor = palette[index % palette.length].border;
+  });
+  chartLux.data.datasets.forEach((dataset, index) => {
+    const color = palette[index % palette.length];
+    dataset.borderColor = color.border;
+    dataset.backgroundColor = color.fill;
+  });
   [chartTemp, chartHum, chartLux].forEach(chart => {
     chart.options.plugins.tooltip.backgroundColor = colors.surface;
     chart.options.plugins.tooltip.titleColor = colors.text;
@@ -308,18 +360,64 @@ function setPeriodo(p) {
   periodoActual = p;
   document.querySelectorAll('.btn-periodo').forEach(b => b.classList.remove('active'));
   document.getElementById('btn-' + p).classList.add('active');
-  actualizarLabelPeriodo();
+  const diasPorPeriodo = { dia: 1, semana: 7, mes: 30 };
+  const hasta = fechaEnZona();
+  const desde = desplazarFechaCivil(hasta, 1 - diasPorPeriodo[p]);
+  document.getElementById('filtro-desde').value = desde;
+  document.getElementById('filtro-hasta').value = hasta;
+  paginaRegistros = 1;
+  actualizarLabelRango();
   cargarHistorico();
+  cargarRegistros();
 }
 
-function formatearLabel(periodoISO) {
-  const fecha = new Date(periodoISO);
-  return periodoActual === 'dia'
-    ? fecha.toLocaleTimeString('es-AR', { hour: '2-digit' })
-    : fecha.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' });
+function formatearLabel(periodo, unidad) {
+  const [fecha, hora] = periodo.split(' ');
+  const [year, month, day] = fecha.split('-');
+  return unidad === 'hour'
+    ? `${hora.slice(0, 5)} ${day}/${month}`
+    : `${day}/${month}/${year}`;
+}
+
+function actualizarGrafico(chart, datos, campo, unidad) {
+  const periodos = [...new Set(datos.map(dato => dato.periodo))].sort();
+  const dispositivos = [...new Set(datos.map(dato => dato.dispositivo_codigo))].sort();
+  const colors = coloresTema();
+  const palette = [
+    { border: colors.primary, fill: colors.primaryFill },
+    { border: colors.secondary, fill: colors.secondary },
+    { border: colors.tertiary, fill: colors.tertiaryFill }
+  ];
+
+  chart.data.labels = periodos.map(periodo => formatearLabel(periodo, unidad));
+  chart.data.datasets = dispositivos.map((codigo, index) => {
+    const color = palette[index % palette.length];
+    const porPeriodo = new Map(
+      datos
+        .filter(dato => dato.dispositivo_codigo === codigo)
+        .map(dato => [dato.periodo, Number(dato[campo])])
+    );
+    const dataset = {
+      label: codigo,
+      data: periodos.map(periodo => porPeriodo.has(periodo) ? porPeriodo.get(periodo) : null),
+      borderColor: color.border,
+      backgroundColor: chart.config.type === 'bar' ? color.border : color.fill,
+      tension: 0.35,
+      pointRadius: 2,
+      pointHoverRadius: 4,
+      fill: chart.config.type === 'line'
+    };
+    if (chart.config.type === 'bar') {
+      dataset.borderRadius = 3;
+      dataset.maxBarThickness = 32;
+    }
+    return dataset;
+  });
+  chart.update('none');
 }
 
 async function cargarHistorico() {
+  const consultaId = ++consultaHistoricoId;
   const h = { Authorization: token };
   try {
     const desde = document.getElementById('filtro-desde').value;
@@ -330,52 +428,53 @@ async function cargarHistorico() {
     if (hasta) params.set('fechaHasta', hasta);
 
     const res = await fetch(`${API}/api/lecturas/agregado?${params}`, { headers: h });
+    if (consultaId !== consultaHistoricoId) return;
     if (res.status === 401) return manejarNoAutorizado();
-    const datos = await res.json();
-    if (!Array.isArray(datos)) throw new Error('Respuesta inesperada del endpoint de histórico');
+    if (!res.ok) throw new Error(`No se pudo cargar el histórico (HTTP ${res.status})`);
+    const resultado = await res.json();
+    if (consultaId !== consultaHistoricoId) return;
+    if (!resultado || !Array.isArray(resultado.data) || !resultado.unidad) {
+      throw new Error('Respuesta inesperada del endpoint de histórico');
+    }
+    const datos = resultado.data;
+    aplicarRangoRespuesta(resultado);
+    actualizarLabelPeriodo(resultado.unidad);
 
-    const labels = datos.map(d => formatearLabel(d.periodo));
+    actualizarGrafico(chartTemp, datos, 'temperatura_avg', resultado.unidad);
+    actualizarGrafico(chartHum, datos, 'humedad_avg', resultado.unidad);
+    actualizarGrafico(chartLux, datos, 'luminosidad_avg', resultado.unidad);
 
-    chartTemp.data.labels = labels;
-    chartTemp.data.datasets[0].data = datos.map(d => parseFloat(d.temperatura_avg));
-    chartTemp.update('none');
-
-    chartHum.data.labels = labels;
-    chartHum.data.datasets[0].data = datos.map(d => parseFloat(d.humedad_avg));
-    chartHum.update('none');
-
-    chartLux.data.labels = labels;
-    chartLux.data.datasets[0].data = datos.map(d => parseFloat(d.luminosidad_avg));
-    chartLux.update('none');
-
-    const tempsMin = datos.map(d => parseFloat(d.temperatura_min)).filter(n => !isNaN(n));
-    const tempsMax = datos.map(d => parseFloat(d.temperatura_max)).filter(n => !isNaN(n));
+    const valor = campo => datos.map(d => Number(d[campo])).filter(Number.isFinite);
+    const tempsMin = valor('temperatura_min');
+    const tempsMax = valor('temperatura_max');
     document.getElementById('stats-temp').textContent = tempsMin.length
       ? `Mín ${Math.min(...tempsMin).toFixed(1)}°C · Máx ${Math.max(...tempsMax).toFixed(1)}°C` : 'Sin datos';
 
-    const humsMin = datos.map(d => parseFloat(d.humedad_min)).filter(n => !isNaN(n));
-    const humsMax = datos.map(d => parseFloat(d.humedad_max)).filter(n => !isNaN(n));
+    const humsMin = valor('humedad_min');
+    const humsMax = valor('humedad_max');
     document.getElementById('stats-hum').textContent = humsMin.length
       ? `Mín ${Math.min(...humsMin).toFixed(0)}% · Máx ${Math.max(...humsMax).toFixed(0)}%` : 'Sin datos';
 
-    const luxMax = datos.map(d => parseFloat(d.luminosidad_max)).filter(n => !isNaN(n));
+    const luxMax = valor('luminosidad_max');
     document.getElementById('stats-lux').textContent = luxMax.length
       ? `Pico: ${Math.max(...luxMax)}%` : 'Sin datos';
   } catch (e) {
+    if (consultaId !== consultaHistoricoId) return;
     console.error(e);
     [chartTemp, chartHum, chartLux].forEach(chart => {
       if (!chart) return;
       chart.data.labels = [];
-      chart.data.datasets[0].data = [];
+      chart.data.datasets = [];
       chart.update('none');
     });
-    document.getElementById('stats-temp').textContent = 'Sin datos';
-    document.getElementById('stats-hum').textContent = 'Sin datos';
-    document.getElementById('stats-lux').textContent = 'Sin datos';
+    document.getElementById('stats-temp').textContent = 'Error al cargar';
+    document.getElementById('stats-hum').textContent = 'Error al cargar';
+    document.getElementById('stats-lux').textContent = 'Error al cargar';
   }
 }
 
 async function cargarRegistros() {
+  const consultaId = ++consultaRegistrosId;
   const h = { Authorization: token };
   const desde = document.getElementById('filtro-desde').value;
   const hasta = document.getElementById('filtro-hasta').value;
@@ -387,36 +486,42 @@ async function cargarRegistros() {
 
   try {
     const res = await fetch(`${API}/api/lecturas?${params}`, { headers: h });
+    if (consultaId !== consultaRegistrosId) return;
     if (res.status === 401) return manejarNoAutorizado();
+    if (!res.ok) throw new Error(`No se pudieron cargar las lecturas (HTTP ${res.status})`);
     const resultado = await res.json();
-
-    const lecturas = Array.isArray(resultado) ? resultado : resultado.data;
-    renderTabla(lecturas || []);
-
-    if (!Array.isArray(resultado)) {
-      const desdeFila = lecturas.length ? (resultado.pagina - 1) * resultado.limite + 1 : 0;
-      const hastaFila = (resultado.pagina - 1) * resultado.limite + lecturas.length;
-      document.getElementById('info-paginacion-registros').textContent =
-        `Mostrando ${desdeFila}-${hastaFila} de ${resultado.total} registros`;
-      document.getElementById('total-registros').textContent = `${resultado.total} registros`;
-      document.getElementById('btn-registros-prev').disabled = resultado.pagina <= 1;
-      document.getElementById('btn-registros-next').disabled = resultado.pagina >= resultado.totalPaginas;
-    } else {
-      document.getElementById('info-paginacion-registros').textContent = `${lecturas.length} registros`;
-      document.getElementById('total-registros').textContent = `${lecturas.length} registros`;
-      document.getElementById('btn-registros-prev').disabled = true;
-      document.getElementById('btn-registros-next').disabled = true;
+    if (consultaId !== consultaRegistrosId) return;
+    if (!resultado || !Array.isArray(resultado.data) || !Number.isInteger(resultado.total)) {
+      throw new Error('Respuesta inesperada del endpoint de lecturas');
     }
+    aplicarRangoRespuesta(resultado);
+    renderTabla(resultado.data);
+
+    const desdeFila = resultado.data.length
+      ? (resultado.pagina - 1) * resultado.limite + 1
+      : 0;
+    const hastaFila = (resultado.pagina - 1) * resultado.limite + resultado.data.length;
+    document.getElementById('info-paginacion-registros').textContent =
+      `Mostrando ${desdeFila}-${hastaFila} de ${resultado.total} registros`;
+    document.getElementById('total-registros').textContent = `${resultado.total} registros`;
+    document.getElementById('btn-registros-prev').disabled = resultado.pagina <= 1;
+    document.getElementById('btn-registros-next').disabled = resultado.pagina >= resultado.totalPaginas;
   } catch (e) {
+    if (consultaId !== consultaRegistrosId) return;
     console.error(e);
     document.getElementById('tabla-registros').innerHTML = '<tr><td colspan="5" class="px-6 py-6 text-center text-on-surface-variant">No se pudieron cargar los registros.</td></tr>';
   }
 }
 
 function renderTabla(lecturas) {
+  const timestampFormatter = new Intl.DateTimeFormat('es-AR', {
+    timeZone: zonaHorariaHistorico,
+    dateStyle: 'short',
+    timeStyle: 'short'
+  });
   document.getElementById('tabla-registros').innerHTML = lecturas.map(l => `
     <tr class="bg-white border-b border-outline-variant hover:bg-primary-container/10 transition-colors">
-      <td class="px-6 py-4 text-on-surface-variant whitespace-nowrap font-data-mono">${new Date(l.timestamp).toLocaleString('es-AR')}</td>
+      <td class="px-6 py-4 text-on-surface-variant whitespace-nowrap font-data-mono">${timestampFormatter.format(new Date(l.timestamp))}</td>
       <td class="px-6 py-4 font-bold text-on-surface">${l.dispositivo_codigo}</td>
       <td class="px-6 py-4 text-right font-data-mono">${parseFloat(l.temperatura).toFixed(1)}°C</td>
       <td class="px-6 py-4 text-right font-data-mono">${parseFloat(l.humedad).toFixed(1)}%</td>

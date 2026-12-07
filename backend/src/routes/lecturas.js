@@ -7,11 +7,11 @@ const router = express.Router();
 
 router.get('/', validar.validarQuery(rangoFechasLecturasSchema), async (req, res, next) => {
   try {
-    const { dispositivo, limite, fechaDesde, fechaHasta } = req.query;
-    const lecturas = await lecturasService.listar({
-      dispositivo, limite, fechaDesde, fechaHasta, clienteId: req.clienteId,
+    const { dispositivo, pagina, limite, fechaDesde, fechaHasta } = req.query;
+    const resultado = await lecturasService.listar({
+      dispositivo, pagina, limite, fechaDesde, fechaHasta, clienteId: req.clienteId,
     });
-    res.json(lecturas);
+    res.json(pagina === undefined ? resultado.data : resultado);
   } catch (err) {
     next(err);
   }
@@ -26,13 +26,11 @@ router.get('/ultima', async (req, res, next) => {
   }
 });
 
-// Series agregadas para historico.html: ?periodo=dia|semana|mes
 router.get('/agregado', validar.validarQuery(rangoFechasLecturasSchema), async (req, res, next) => {
   try {
     const { dispositivo, periodo, fechaDesde, fechaHasta } = req.query;
-    const periodoValido = ['dia', 'semana', 'mes'].includes(periodo) ? periodo : 'semana';
     const datos = await lecturasService.listarAgregado({
-      dispositivo, periodo: periodoValido, fechaDesde, fechaHasta, clienteId: req.clienteId,
+      dispositivo, periodo, fechaDesde, fechaHasta, clienteId: req.clienteId,
     });
     res.json(datos);
   } catch (err) {

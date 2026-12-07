@@ -17,6 +17,8 @@ const fechaLecturaSchema = z.string()
 const rangoFechasLecturasSchema = z.object({
   fechaDesde: fechaLecturaSchema.optional(),
   fechaHasta: fechaLecturaSchema.optional(),
+  pagina: z.coerce.number().int().min(1).max(2147483647).optional(),
+  limite: z.coerce.number().int().min(1).max(1000).optional(),
 }).passthrough().superRefine((data, context) => {
   if (!data.fechaDesde || !data.fechaHasta) return;
 

@@ -1,4 +1,54 @@
 const pool = require('../config/db');
+const DAY_MS = 24 * 60 * 60 * 1000;
+const TIME_ZONE = process.env.HISTORICO_TIME_ZONE || 'America/Argentina/Buenos_Aires';
+const dateFormatter = new Intl.DateTimeFormat('en-US', {
+  timeZone: TIME_ZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+function fechaEnZona(date = new Date()) {
+  const parts = dateFormatter.formatToParts(date);
+  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  return `${values.year}-${values.month}-${values.day}`;
+}
+
+function desplazarFecha(fecha, dias) {
+  const [year, month, day] = fecha.split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1, day + dias)).toISOString().slice(0, 10);
+}
+
+function rangoEfectivo(fechaDesde, fechaHasta, periodo) {
+  if (fechaDesde || fechaHasta) {
+    return { fechaDesde, fechaHasta };
+  }
+
+  const diasPorPeriodo = { dia: 1, semana: 7, mes: 30 };
+  const cantidadDias = diasPorPeriodo[periodo] || 7;
+  const hasta = fechaEnZona();
+  return {
+    fechaDesde: desplazarFecha(hasta, 1 - cantidadDias),
+    fechaHasta: hasta,
+  };
+}
+
+function unidadAgregacion(fechaDesde, fechaHasta) {
+  if (!fechaDesde) return 'week';
+
+  const hasta = fechaHasta || fechaEnZona();
+  const [desdeYear, desdeMonth, desdeDay] = fechaDesde.split('-').map(Number);
+  const [hastaYear, hastaMonth, hastaDay] = hasta.split('-').map(Number);
+  const dias = Math.max(
+    1,
+    (Date.UTC(hastaYear, hastaMonth - 1, hastaDay)
+      - Date.UTC(desdeYear, desdeMonth - 1, desdeDay)) / DAY_MS + 1
+  );
+
+  if (dias <= 1) return 'hour';
+  if (dias <= 31) return 'day';
+  return 'week';
+}
 
 // Ingesta MQTT: no depende de un usuario logueado.
 // cliente_id se toma del dueño del dispositivo en este instante (RNF18), de
@@ -25,15 +75,25 @@ async function guardar({
 function agregarFiltroFechas(condiciones, params, fechaDesde, fechaHasta, alias) {
   if (fechaDesde) {
     params.push(fechaDesde);
-    condiciones.push(`${alias}.timestamp >= $${params.length}::date`);
+    const dateParam = params.length;
+    params.push(TIME_ZONE);
+    condiciones.push(`${alias}.timestamp >= ($${dateParam}::date::timestamp AT TIME ZONE $${params.length})`);
   }
   if (fechaHasta) {
     params.push(fechaHasta);
-    condiciones.push(`${alias}.timestamp < ($${params.length}::date + INTERVAL '1 day')`);
+    const dateParam = params.length;
+    params.push(TIME_ZONE);
+    condiciones.push(
+      `${alias}.timestamp < (($${dateParam}::date + INTERVAL '1 day')::timestamp AT TIME ZONE $${params.length})`
+    );
   }
 }
 
-async function listar({ dispositivo, limite, fechaDesde, fechaHasta, clienteId }) {
+async function listar({ dispositivo, pagina, limite, fechaDesde, fechaHasta, clienteId }) {
+  const rango = !fechaDesde && !fechaHasta && pagina === undefined
+    ? { fechaDesde, fechaHasta }
+    : rangoEfectivo(fechaDesde, fechaHasta);
+  const paginaSegura = Math.max(parseInt(pagina, 10) || 1, 1);
   const limiteSeguro = Math.min(Math.max(parseInt(limite, 10) || 100, 1), 1000);
 
   const condiciones = ['l.cliente_id = $1'];
@@ -43,17 +103,50 @@ async function listar({ dispositivo, limite, fechaDesde, fechaHasta, clienteId }
     params.push(dispositivo);
     condiciones.push(`l.dispositivo_codigo = $${params.length}`);
   }
-  agregarFiltroFechas(condiciones, params, fechaDesde, fechaHasta, 'l');
+  agregarFiltroFechas(condiciones, params, rango.fechaDesde, rango.fechaHasta, 'l');
 
-  const query = `
-    SELECT l.*, d.nombre, d.ubicacion
-    FROM lecturas l
-    LEFT JOIN dispositivos d ON l.dispositivo_codigo = d.codigo
-    WHERE ${condiciones.join(' AND ')}
-  `;
+  params.push(limiteSeguro);
+  const limiteParam = params.length;
+  params.push((paginaSegura - 1) * limiteSeguro);
+  const offsetParam = params.length;
 
-  const result = await pool.query(`${query} ORDER BY l.timestamp DESC LIMIT ${limiteSeguro}`, params);
-  return result.rows;
+  const result = await pool.query(
+    `WITH filtradas AS (
+       SELECT l.*, d.nombre, d.ubicacion
+       FROM lecturas l
+       LEFT JOIN dispositivos d
+         ON l.dispositivo_codigo = d.codigo AND l.cliente_id = d.cliente_id
+       WHERE ${condiciones.join(' AND ')}
+     ),
+     conteo AS (
+       SELECT COUNT(*)::int AS total FROM filtradas
+     )
+     SELECT pagina.*, conteo.total
+     FROM conteo
+     LEFT JOIN LATERAL (
+       SELECT *
+       FROM filtradas
+       ORDER BY timestamp DESC, dispositivo_codigo ASC, id DESC
+       LIMIT $${limiteParam} OFFSET $${offsetParam}
+     ) pagina ON TRUE`,
+    params
+  );
+
+  const total = Number(result.rows[0] && result.rows[0].total) || 0;
+  const data = result.rows
+    .filter((row) => row.id !== null)
+    .map(({ total: _total, ...lectura }) => lectura);
+
+  return {
+    data,
+    pagina: paginaSegura,
+    limite: limiteSeguro,
+    total,
+    totalPaginas: Math.ceil(total / limiteSeguro),
+    zonaHoraria: TIME_ZONE,
+    fechaDesde: rango.fechaDesde || null,
+    fechaHasta: rango.fechaHasta || null,
+  };
 }
 
 async function ultimaPorDispositivo(clienteId) {
@@ -61,7 +154,8 @@ async function ultimaPorDispositivo(clienteId) {
     `SELECT DISTINCT ON (l.dispositivo_codigo)
       l.*, d.nombre, d.ubicacion
     FROM lecturas l
-    LEFT JOIN dispositivos d ON l.dispositivo_codigo = d.codigo
+    LEFT JOIN dispositivos d
+      ON l.dispositivo_codigo = d.codigo AND l.cliente_id = d.cliente_id
     WHERE l.cliente_id = $1
     ORDER BY l.dispositivo_codigo, l.timestamp DESC`,
     [clienteId]
@@ -69,24 +163,12 @@ async function ultimaPorDispositivo(clienteId) {
   return result.rows;
 }
 
-// Series agregadas para la página de Histórico. "dia" agrupa por hora
-// (útil para ver el detalle de las últimas 24hs), "semana" y "mes" agrupan
-// por día. `periodo` ya viene validado desde la ruta (dia|semana|mes),
-// así que es seguro interpolarlo en el SQL de date_trunc.
 async function listarAgregado({ dispositivo, periodo, fechaDesde, fechaHasta, clienteId }) {
-  const unidadMap = { dia: 'hour', semana: 'day', mes: 'day' };
-  const intervaloMap = { dia: '1 day', semana: '7 days', mes: '30 days' };
-
-  const unidad = unidadMap[periodo] || 'day';
-  const intervalo = intervaloMap[periodo] || '7 days';
-
-  const params = [clienteId];
-  const condiciones = [`l.cliente_id = $1`];
-  if (!fechaDesde && !fechaHasta) {
-    condiciones.push(`l.timestamp >= NOW() - INTERVAL '${intervalo}'`);
-  } else {
-    agregarFiltroFechas(condiciones, params, fechaDesde, fechaHasta, 'l');
-  }
+  const rango = rangoEfectivo(fechaDesde, fechaHasta, periodo);
+  const unidad = unidadAgregacion(rango.fechaDesde, rango.fechaHasta);
+  const params = [clienteId, unidad, TIME_ZONE];
+  const condiciones = ['l.cliente_id = $1'];
+  agregarFiltroFechas(condiciones, params, rango.fechaDesde, rango.fechaHasta, 'l');
   if (dispositivo) {
     params.push(dispositivo);
     condiciones.push(`l.dispositivo_codigo = $${params.length}`);
@@ -94,7 +176,8 @@ async function listarAgregado({ dispositivo, periodo, fechaDesde, fechaHasta, cl
 
   const result = await pool.query(
     `SELECT
-       date_trunc('${unidad}', l.timestamp) AS periodo,
+       to_char(date_trunc($2, l.timestamp AT TIME ZONE $3), 'YYYY-MM-DD HH24:MI:SS') AS periodo,
+       l.dispositivo_codigo,
        AVG(l.temperatura)::numeric(5,2) AS temperatura_avg,
        MIN(l.temperatura)::numeric(5,2) AS temperatura_min,
        MAX(l.temperatura)::numeric(5,2) AS temperatura_max,
@@ -104,12 +187,18 @@ async function listarAgregado({ dispositivo, periodo, fechaDesde, fechaHasta, cl
        AVG(l.luminosidad)::numeric(8,2) AS luminosidad_avg,
        MAX(l.luminosidad) AS luminosidad_max
      FROM lecturas l
-       WHERE ${condiciones.join(' AND ')}
-     GROUP BY periodo
-     ORDER BY periodo ASC`,
+     WHERE ${condiciones.join(' AND ')}
+     GROUP BY l.dispositivo_codigo, date_trunc($2, l.timestamp AT TIME ZONE $3)
+     ORDER BY date_trunc($2, l.timestamp AT TIME ZONE $3), l.dispositivo_codigo`,
     params
   );
-  return result.rows;
+  return {
+    data: result.rows,
+    unidad,
+    zonaHoraria: TIME_ZONE,
+    fechaDesde: rango.fechaDesde || null,
+    fechaHasta: rango.fechaHasta || null,
+  };
 }
 
 module.exports = {

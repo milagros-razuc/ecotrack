@@ -591,7 +591,7 @@ test('rechaza rotar un dispositivo con dueño sin cambiar su estado', async (con
       )).rowCount, 0);
       assert.deepStrictEqual(emitted, []);
       assert.deepStrictEqual(
-        await lecturasService.listar({ dispositivo: codigo, clienteId: null }),
+        (await lecturasService.listar({ dispositivo: codigo, clienteId: null })).data,
         []
       );
       assert.strictEqual(

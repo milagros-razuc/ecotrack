@@ -25,8 +25,8 @@ router.get('/dispositivos', async (req, res, next) => {
 router.get('/lecturas', async (req, res, next) => {
   try {
     const { dispositivo, limite } = req.query;
-    const lecturas = await lecturasService.listar({ dispositivo, limite, clienteId: req.clienteId });
-    res.json(lecturas);
+    const resultado = await lecturasService.listar({ dispositivo, limite, clienteId: req.clienteId });
+    res.json(resultado.data);
   } catch (err) {
     next(err);
   }
