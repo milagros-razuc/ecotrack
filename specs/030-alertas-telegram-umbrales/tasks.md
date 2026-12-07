@@ -12,7 +12,7 @@
 - [X] T010 Implementar flujo seguro para vincular/desvincular un chat privado por usuario y preferencia propia.
 - [X] T011 Persistir el ciclo de episodios fuera/dentro de rango independientemente de la preferencia Telegram del usuario.
 - [X] T012 Entregar todos los episodios a usuarios activos del cliente, independientemente de `notificaciones_activas`, sin alterar aislamiento ni lecturas diferidas.
-- [ ] T013 Mostrar vínculo y preferencia Telegram a nivel de usuario en “Mi cuenta · Canales de notificación”.
+- [X] T013 Mostrar vínculo y preferencia Telegram a nivel de usuario en “Mi cuenta · Canales de notificación”.
 - [X] T014 Agregar cobertura de permisos, aislamiento multi cliente, episodios y API Telegram simulada para la política D1/D2.
 - [X] T015 Actualizar guía de configuración y escenarios de prueba local.
 - [ ] T016 Validar con el chat Telegram vinculado por el usuario y documentar evidencia.
@@ -30,6 +30,6 @@
 ## Ajustes aprobados D1–D4
 
 - [X] T024 Quitar Telegram por sensor del frontend, contrato y guardado; `notificaciones_activas` controla solo las alertas de plataforma.
-- [ ] T025 Restaurar la expiración del vínculo pendiente en GET `/api/telegram/me`, sin devolver token ni hash, y probar cuenta regresiva/estados.
+- [X] T025 Restaurar la expiración del vínculo pendiente en GET `/api/telegram/me`, sin devolver token ni hash, y probar cuenta regresiva/estados.
 - [ ] T026 Cambiar el texto de lectura vieja a “Sin datos recientes” y recordar la selección activa del dashboard.
 - [ ] T027 Mantener pendiente el botón opcional “Enviar mensaje de prueba”; no implementarlo sin aprobación expresa.

@@ -16,7 +16,7 @@ subconjunto unitario trazable. Un CP-ID con al menos un `TODO` queda como
 | CP-RF06 | Mostrar en tiempo real los valores actuales en un dashboard accesible desde cualquier navegador. | [dashboard-sensors.test.js](../frontend/shared/dashboard-sensors.test.js), [pending-gaps.test.js](../backend/src/test/pending-gaps.test.js) | 8 | Pendiente |
 | CP-RF07 | Consultar el historial por rango de fechas y por variable. | [lecturas.test.js](../backend/src/test/lecturas.test.js), [brechas-conocidas.test.js](../backend/src/test/brechas-conocidas.test.js) | 9 | Pendiente |
 | CP-RF08 | Configurar umbrales máximo y mínimo por variable. | [umbrales.test.js](../backend/src/test/umbrales.test.js), [config-dirty-state.test.js](../frontend/shared/config-dirty-state.test.js) | 9 | Pendiente |
-| CP-RF09 | Generar alertas automáticas al superar o bajar de los umbrales. | [alertas.test.js](../backend/src/test/alertas.test.js), [telegram-delivery.test.js](../backend/src/test/telegram-delivery.test.js) | 17 | Pendiente |
+| CP-RF09 | Generar alertas automáticas al superar o bajar de los umbrales. | [alertas.test.js](../backend/src/test/alertas.test.js), [telegram-delivery.test.js](../backend/src/test/telegram-delivery.test.js), [telegram-config.test.js](../backend/src/test/telegram-config.test.js), [telegram-link-status.test.js](../frontend/shared/telegram-link-status.test.js), [config-dirty-state.test.js](../frontend/shared/config-dirty-state.test.js) | 23 | Pendiente |
 | CP-RF10 | Notificar alertas activas con un pop-up dentro del dashboard. | [brechas-conocidas.test.js](../backend/src/test/brechas-conocidas.test.js) | 1 | Pendiente |
 | CP-RF11 | Registrar un log de alertas (variable, valor, umbral, fecha y hora) y permitir gestionar su estado. | [alertas.test.js](../backend/src/test/alertas.test.js) | 4 | Aprobado |
 | CP-RF12 | Gestionar dispositivos (alta, baja y modificación) asociados a un cliente. | [dispositivos.test.js](../backend/src/test/dispositivos.test.js) | 2 | Aprobado |
@@ -222,3 +222,17 @@ Resultado observado: 3 tests, 3 aprobados, 0 fallidos, 0 cancelados y 0 TODO.
 La prueba contractual verifica las pestañas, el banner de conexión/última
 lectura, la barra oculta hasta cambios pendientes, las acciones Descartar y
 Guardar, y el aviso `beforeunload`.
+
+### Canales de notificación y expiración Telegram — 2026-12-07
+
+Comando ejecutado desde la raíz, con la variable de base de pruebas en el
+puerto 5434:
+
+```text
+node --test --test-timeout=30000 --test-concurrency=1 backend/src/test/telegram-config.test.js frontend/shared/telegram-link-status.test.js frontend/shared/config-dirty-state.test.js
+```
+
+Resultado observado: 9 tests, 9 aprobados, 0 fallidos, 0 cancelados y 0 TODO.
+Se verificaron los estados Sin vincular/Esperando /start/Vinculado, los 600
+segundos iniciales, la omisión de token/hash/chat en GET, y el guardado
+automático de la preferencia del usuario.

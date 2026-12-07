@@ -78,3 +78,21 @@ test('CP-RF08 Configuración organiza pestañas y barra fija de cambios pendient
   assert.match(inlineScript, /mostrarToast\(\s*'Umbrales guardados correctamente'/);
   assert.doesNotThrow(() => new vm.Script(inlineScript));
 });
+
+test('CP-RF09 Configuración muestra estados Telegram y aclara el guardado automático', () => {
+  const htmlPath = path.resolve(__dirname, '../configuracion.html');
+  const html = fs.readFileSync(htmlPath, 'utf8');
+  const inlineScript = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]
+    .map((match) => match[1])
+    .join('\n');
+
+  assert.match(html, /Mi cuenta · Canales de notificación/);
+  assert.match(html, /id="telegram-link-state"[^>]*role="status"/);
+  assert.match(html, /id="telegram-link-countdown"/);
+  assert.match(html, /id="telegram-preference-state"[^>]*role="status"/);
+  assert.match(html, /La preferencia se guarda automáticamente/);
+  assert.match(inlineScript, /obtenerEstadoVinculacion/);
+  assert.match(inlineScript, /vinculacionExpiraEn: result\.vinculacionExpiraEn/);
+  assert.match(inlineScript, /method: 'PATCH'/);
+  assert.match(inlineScript, /\/api\/telegram\/me/);
+});

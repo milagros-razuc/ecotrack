@@ -30,7 +30,14 @@ async function llamarApiTelegram(metodo, payload = {}, timeoutMs = 8000) {
 
 async function obtenerConfiguracion(usuarioId) {
   const result = await pool.query(
-    `SELECT chat_id, activo FROM telegram_vinculos WHERE usuario_id = $1`,
+    `SELECT chat_id, activo,
+       CASE
+         WHEN token_vinculacion_hash IS NOT NULL
+           AND token_vinculacion_expira > NOW()
+           THEN token_vinculacion_expira
+         ELSE NULL
+       END AS vinculacion_expira_en
+     FROM telegram_vinculos WHERE usuario_id = $1`,
     [usuarioId],
   );
   const row = result.rows[0];
@@ -39,6 +46,9 @@ async function obtenerConfiguracion(usuarioId) {
     vinculado: Boolean(row?.chat_id),
     activo: Boolean(row?.chat_id && row.activo),
     botUsername: botUsername || null,
+    vinculacionExpiraEn: row?.vinculacion_expira_en
+      ? new Date(row.vinculacion_expira_en).toISOString()
+      : null,
   };
 }
 
@@ -49,19 +59,25 @@ async function crearEnlaceVinculacion(usuarioId, clienteId) {
   if (!clienteId) throw new Error('La vinculación Telegram requiere un usuario de cliente');
   const token = crypto.randomBytes(24).toString('base64url');
   const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
-  await pool.query(
+  const result = await pool.query(
     `INSERT INTO telegram_vinculos
        (usuario_id, token_vinculacion_hash, token_vinculacion_expira, actualizado_en)
      VALUES ($1, $2, NOW() + INTERVAL '10 minutes', NOW())
      ON CONFLICT (usuario_id) DO UPDATE
        SET token_vinculacion_hash = EXCLUDED.token_vinculacion_hash,
            token_vinculacion_expira = EXCLUDED.token_vinculacion_expira,
-           actualizado_en = NOW()`,
+           actualizado_en = NOW()
+     RETURNING token_vinculacion_expira`,
     [usuarioId, tokenHash],
   );
+  const vinculacionExpiraEn = result.rows[0]?.token_vinculacion_expira;
+  if (!vinculacionExpiraEn) {
+    throw new Error('No se pudo determinar el vencimiento del enlace Telegram');
+  }
   return {
     url: `https://t.me/${botUsername}?start=${token}`,
     venceEnSegundos: 600,
+    vinculacionExpiraEn: new Date(vinculacionExpiraEn).toISOString(),
   };
 }
 
