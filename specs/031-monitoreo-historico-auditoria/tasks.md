@@ -161,9 +161,9 @@ consistent, streamed, and auditable without storing exported content.
 **Purpose**: Record final approved behavior, role exceptions, CSV contract, and
 actual test evidence before the separately gated startup fix.
 
-- [ ] T036 [P] Update `specs/031-monitoreo-historico-auditoria/spec.md`, `specs/031-monitoreo-historico-auditoria/contracts/api-and-ui.md`, and affected docs to match implemented R1–R3, D1–D6, final permission matrix, and CSV behavior.
-- [ ] T037 Update `docs/trazabilidad-unitarias.md` with the actual test date, commands, totals, affected/new test cases by file, and any verification limitations; do not record unrun tests as passing.
-- [ ] T038 Run focused tests first and `npm.cmd run test:ci` from `backend/`, record actual totals, verify the two protected firmware files remain absent from `git status`, then commit point 7 with only documentation and traceability paths.
+- [X] T036 [P] Update `specs/031-monitoreo-historico-auditoria/spec.md`, `specs/031-monitoreo-historico-auditoria/contracts/api-and-ui.md`, and affected docs to match implemented R1–R3, D1–D6, final permission matrix, and CSV behavior.
+- [X] T037 Update `docs/trazabilidad-unitarias.md` with the actual test date, commands, totals, affected/new test cases by file, and any verification limitations; do not record unrun tests as passing.
+- [X] T038 Run focused tests first and `npm.cmd run test:ci` from `backend/`, record actual totals, verify the two protected firmware files remain absent from `git status`, then commit point 7 with only documentation and traceability paths.
 
 ## Phase 9: User Story 6 - Iniciar en una base sin migraciones OTA (Priority: P2, final gated change)
 

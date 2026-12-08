@@ -300,3 +300,52 @@ Resultado observado: 669 tests, 638 aprobados, 0 fallidos, 0 cancelados,
 0 omitidos y 31 TODO. Esta ejecución cubre hasta el punto 5; debe repetirse
 después de completar CSV y documentación. La migración 029 solo fue verificada
 por la suite contra la base de pruebas; no se aplicó a bases reales.
+
+### Exportaciones CSV y validación final de puntos 6–7 — 2026-12-07
+
+Pruebas enfocadas ejecutadas desde `backend/`, con `NODE_ENV=test` y
+`TEST_DATABASE_URL` limitado a la base aislada del puerto 5434:
+
+```text
+node --test --test-timeout=30000 --test-concurrency=1 src/test/exportaciones-csv.integration.test.js
+node --test --test-timeout=30000 --test-concurrency=1 ..\frontend\shared\export-controls.test.js
+```
+
+Resultado: `exportaciones-csv.integration.test.js`, 7 tests aprobados, 0
+fallidos, 0 cancelados y 0 TODO; `export-controls.test.js`, 3 aprobados,
+0 fallidos, 0 cancelados y 0 TODO. Los casos cubren roles y 403, rango
+obligatorio, formatos y BOM, offset horario, filtros e aislamiento por tenant,
+neutralización de los cuatro prefijos de fórmula, máximo fijo de 200000,
+rechazo 422 sin bytes parciales, límite de cinco solicitudes por usuario y
+registro de metadatos sin contenido CSV.
+
+Regresiones relacionadas ejecutadas en serie, con la misma configuración de
+test:
+
+```text
+node --test --test-timeout=30000 --test-concurrency=1 src/test/lecturas.test.js
+node --test --test-timeout=30000 --test-concurrency=1 src/test/alertas.test.js
+node --test --test-timeout=30000 --test-concurrency=1 src/test/auditoria.test.js
+node --test --test-timeout=30000 --test-concurrency=1 src/test/historico-fechas.integration.test.js
+node --test --test-timeout=30000 --test-concurrency=1 src/test/trazabilidad-alertas.integration.test.js
+node --test --test-timeout=30000 --test-concurrency=1 ..\frontend\shared\historico-dashboard.test.js
+node --test --test-timeout=30000 --test-concurrency=1 ..\frontend\shared\audit-alerts.test.js
+```
+
+Resultado conjunto: 65 tests, 59 aprobados, 0 fallidos, 0 cancelados,
+0 omitidos y 6 TODO existentes. Por archivo: lecturas 17 (12 aprobados, 5
+TODO), alertas 14 (13 aprobados, 1 TODO), auditoría 6 aprobados, histórico
+fechas 9 aprobados, trazabilidad de alertas 15 aprobados, dashboard histórico
+1 aprobado y alertas de auditoría 3 aprobados.
+
+Suite completa ejecutada después de los cambios, desde `backend/`, con
+`NODE_ENV=test` y la base aislada en `127.0.0.1:5434/ecotrack_test`:
+
+```text
+npm.cmd run test:ci
+```
+
+Resultado final observado: 679 tests, 648 aprobados, 0 fallidos, 0 cancelados,
+0 omitidos y 31 TODO. Duración: 237402.6 ms. Esta ejecución valida el código
+hasta el punto 6; el punto 7 solo modifica documentación. No se usaron bases
+reales ni Docker y no se tocaron los archivos de firmware protegidos.
