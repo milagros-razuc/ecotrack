@@ -9,6 +9,34 @@ Este documento define comprobaciones para cuando se apruebe la implementación. 
 - No imprimir `TEST_DATABASE_URL` ni guardar su usuario/contraseña en documentación, logs o evidencia.
 - La base no contiene datos reales. Usar fixtures con clientes A y B y códigos de dispositivo distinguibles.
 
+## Evidencia de versiones y auditoría — T005
+
+Datos verificados el 2026-12-08 consultando el campo `time[versión]` de npm:
+
+| Paquete | Versión evaluada | Publicación UTC | Antigüedad completa |
+|---|---:|---|---:|
+| `@modelcontextprotocol/server` | `2.4.0` | 2026-10-23 18:20:13Z | 45 días |
+| `@modelcontextprotocol/express` | `2.0.2` | 2026-10-02 17:44:28Z | 66 días |
+| `@modelcontextprotocol/node` | `2.1.2` | 2026-10-23 18:19:50Z | 45 días |
+| `zod4` (alias npm de `zod`) | `4.6.7` | 2026-10-12 16:29:37Z | 56 días |
+| `hono` (override transitivo) | `4.13.16` | 2026-11-01 03:04:37Z | 37 días |
+| `@hono/node-server` (override transitivo) | `2.1.6` | 2026-11-02 10:22:05Z | 36 días |
+
+Las versiones MCP satisfacen la antigüedad mínima de 14 días. La [guía oficial de Express](https://ts.sdk.modelcontextprotocol.io/v2/serving/express.md) instala los tres paquetes y usa `toNodeHandler` de `@modelcontextprotocol/node` para adaptar el handler MCP a `(req, res)` de Express; por eso este proyecto sí lo incluye. El adaptador trae rangos transitivos de Hono y `@hono/node-server` cuyos mínimos auditados tienen avisos; se fijan en el lockfile mediante overrides a las versiones corregidas indicadas arriba, ambas con más de 14 días.
+
+No usar `zod4@4.2.0`: el aviso [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5) marca como vulnerables las versiones de Zod anteriores a 4.6.6. El alias queda fijado exactamente en 4.6.7; `zod` compartido permanece sin cambios.
+
+Auditoría **antes** de T005, sobre el lockfile existente, ejecutada desde `backend/`:
+
+```text
+npm.cmd audit --json
+exit code: 1
+high: 6; critical: 0; moderate: 0; low: 0
+hallazgos: zod y la cadena socket.io/engine.io/ws
+```
+
+Estos hallazgos preexistentes no se corrigen ni se silencian como parte de T005. Después de actualizar el manifest y lockfile se ejecutará el mismo comando y se registrará el resultado real; el criterio es que el cambio MCP no agregue hallazgos o severidad a la línea base, no que el audit total pase a cero.
+
 ## Comandos focalizados previstos
 
 Desde `backend/`, definir `TEST_DATABASE_URL` en el entorno local sin imprimirlo y ejecutar:

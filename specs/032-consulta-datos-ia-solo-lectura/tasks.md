@@ -6,6 +6,8 @@
 
 **Pruebas**: Cada tarea nombra su prueba asociada. Las pruebas PostgreSQL se ejecutan solo contra la base aislada del puerto 5434 y se limpian por caso. No usar Docker ni bases reales.
 
+**Alcance aprobado para esta ejecución**: T001-T003 y T005-T010. T004 (pantalla de Mi cuenta) y T011 (conexión real desde Claude) quedan pendientes y no se ejecutan en esta fase.
+
 **Orden de entrega**: entregar primero credenciales personales y el esqueleto MCP de una sola herramienta (`estado_dispositivos`), incluyendo auth, aislamiento, rate limit y auditoría estricta. Verificar conexión real desde Claude. No empezar otras herramientas hasta aprobar ese gate.
 
 ## Fase 1: MVP de credencial y conexión (US1 y US2)
@@ -18,8 +20,8 @@
 - [ ] T002 [US1] Añadir la migración repetible `backend/migrations/030_mcp_credentials.sql` para credenciales personales; asociar y comprobar idempotencia, índices, claves foráneas y ausencia de CHECK restrictivo en `auditoria.actor_tipo` con `backend/src/test/mcp-credentials-migration.test.js`.
 - [ ] T003 [US1] Implementar servicio y rutas autenticadas de Mi cuenta para crear, listar y revocar solo credenciales propias; satisfacer los casos de `backend/src/test/mcp-credentials.integration.test.js`, incluidas transacción para el máximo de dos y devolución única del secreto.
 - [ ] T004 [US1] Añadir la gestión MCP a Mi cuenta y el aviso de privacidad previo a crear credencial en `frontend/configuracion.html`; probar que el secreto no se muestra después ni se almacena en la UI en `frontend/shared/mcp-credentials-ui.test.js`.
-- [ ] T005 [US2] Añadir versiones exactas de `@modelcontextprotocol/server@2.4.0`, `@modelcontextprotocol/express@2.0.2`, `@modelcontextprotocol/node@2.1.2` y alias aislado `zod4: npm:zod@4.2.0` en `backend/package.json`/`backend/package-lock.json`; comprobar edad mínima de 14 días y `npm audit` en el registro de aceptación de `specs/032-consulta-datos-ia-solo-lectura/quickstart.md`.
-- [ ] T006 [US2] Comprobar que la dependencia compartida `zod` permanece en 3.x y el alias MCP resuelve 4.2.0 sin romper esquemas existentes en `backend/src/test/mcp-zod-compatibility.test.js`; ejecutar también `backend/src/test/schemas.test.js`.
+- [ ] T005 [US2] Añadir versiones exactas de `@modelcontextprotocol/server@2.4.0`, `@modelcontextprotocol/express@2.0.2`, `@modelcontextprotocol/node@2.1.2` y alias aislado `zod4: npm:zod@4.6.7` en `backend/package.json`/`backend/package-lock.json`; fijar `hono@4.13.16` y `@hono/node-server@2.1.6` mediante overrides. Registrar fechas, antigüedad y comparación de `npm audit` antes/después en `specs/032-consulta-datos-ia-solo-lectura/quickstart.md`.
+- [ ] T006 [US2] Comprobar que la dependencia compartida `zod` no cambia y el alias MCP resuelve exactamente 4.6.7 sin romper esquemas existentes en `backend/src/test/mcp-zod-compatibility.test.js`; ejecutar también `backend/src/test/schemas.test.js`.
 - [ ] T007 [US2] Añadir pruebas del endpoint Streamable HTTP para autenticación, herramienta única de estado, metadatos, límites, roles y auditoría fail-closed en `backend/src/test/mcp-readonly.integration.test.js`; probar además cliente A contra dispositivo B y `platform_admin`.
 - [ ] T008 [US2] Implementar handler MCP autenticado que registre exclusivamente `estado_dispositivos` y reutilice el servicio de estado con proyección permitida en `backend/src/routes/mcp.routes.js` y `backend/src/services/mcp-readonly.service.js`; satisfacer `backend/src/test/mcp-readonly.integration.test.js`.
 - [ ] T009 [US2] Configurar límites de 100 solicitudes/5 min por credencial y 300/5 min por IP en la ruta MCP sin aplicar el limitador de cliente de la API Pública; comprobar reinicio/aislamiento de contadores y respuestas 429 en `backend/src/test/mcp-readonly.integration.test.js`.
