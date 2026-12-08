@@ -40,6 +40,18 @@ does not grant or replace backend authorization.
 - Preserve existing admin workflow and history/audit recording.
 - Tenant mismatch remains non-disclosing (404).
 
+### `GET /api/alertas`
+
+- Tenant identity is resolved from authentication.
+- Optional `variable` filters to one supported sensor variable.
+- Optional `busqueda` is trimmed, limited to 100 characters, and performs a
+  case-insensitive substring search over device code, name, location, and
+  alert variable.
+- Search and variable filters apply before both total counting and server
+  pagination; device details remain tenant-scoped.
+- Recovery time is independent from management state and may be null for
+  legacy alerts.
+
 ## Historical readings
 
 ### `GET /api/lecturas`

@@ -6,16 +6,19 @@ const validar = require('../middleware/validar');
 const verificarRol = require('../middleware/rol');
 const {
   agregarComentarioAlertaSchema,
+  alertasListadoQuerySchema,
   actualizarEstadoAlertaSchema,
 } = require('../schemas');
 
 const router = express.Router();
 
-router.get('/', async (req, res, next) => {
+router.get('/', validar.validarQuery(alertasListadoQuerySchema), async (req, res, next) => {
   try {
-    const { dispositivo, estado, variable, pagina, limite, fechaDesde, fechaHasta } = req.query;
+    const {
+      dispositivo, estado, variable, pagina, limite, fechaDesde, fechaHasta, busqueda,
+    } = req.query;
     const resultado = await alertasService.listar({
-      dispositivo, estado, variable, pagina, limite, fechaDesde, fechaHasta,
+      dispositivo, estado, variable, pagina, limite, fechaDesde, fechaHasta, busqueda,
       clienteId: req.clienteId,
     });
     res.json(resultado);

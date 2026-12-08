@@ -150,6 +150,13 @@ async function evaluarEpisodio({
         actualizado_en = NOW() WHERE dispositivo_codigo = $1 AND variable = $2`,
       [dispositivoCodigo, variable, valor],
     );
+    if (episodio.alerta_id) {
+      await client.query(
+        `UPDATE alertas SET recuperada_en = NOW()
+         WHERE id = $1 AND cliente_id = $2 AND recuperada_en IS NULL`,
+        [episodio.alerta_id, episodio.cliente_id],
+      );
+    }
     await client.query('COMMIT');
     return {
       nuevoEpisodio: false,
@@ -164,10 +171,13 @@ async function evaluarEpisodio({
   }
 }
 
-async function listar({ dispositivo, estado, variable, pagina, limite, clienteId, fechaDesde, fechaHasta } = {}) {
+async function listar({
+  dispositivo, estado, variable, pagina, limite, clienteId, fechaDesde, fechaHasta, busqueda,
+} = {}) {
   const limiteSeguro = Math.min(Math.max(parseInt(limite, 10) || 20, 1), 200);
   const paginaSegura = Math.max(parseInt(pagina, 10) || 1, 1);
   const offset = (paginaSegura - 1) * limiteSeguro;
+  const busquedaNormalizada = typeof busqueda === 'string' ? busqueda.trim() : '';
 
   const condiciones = ['a.cliente_id = $1'];
   const params = [clienteId];
@@ -195,11 +205,26 @@ async function listar({ dispositivo, estado, variable, pagina, limite, clienteId
     params.push(fechaHasta);
     condiciones.push(`a.timestamp < ($${params.length}::date + INTERVAL '1 day')`);
   }
+  if (busquedaNormalizada) {
+    const termino = busquedaNormalizada.replace(/[\\%_]/g, '\\$&');
+    params.push(`%${termino}%`);
+    const parametroBusqueda = `$${params.length}`;
+    condiciones.push(`(
+      a.dispositivo_codigo ILIKE ${parametroBusqueda}
+      OR COALESCE(d.nombre, '') ILIKE ${parametroBusqueda}
+      OR COALESCE(d.ubicacion, '') ILIKE ${parametroBusqueda}
+      OR a.variable ILIKE ${parametroBusqueda}
+    )`);
+  }
 
   const where = `WHERE ${condiciones.join(' AND ')}`;
+  const joinDispositivo = `LEFT JOIN dispositivos d
+    ON d.codigo = a.dispositivo_codigo AND d.cliente_id = a.cliente_id`;
 
   const totalResult = await pool.query(
-    `SELECT COUNT(*) FROM alertas a ${where}`,
+    `SELECT COUNT(*) FROM alertas a
+     ${busquedaNormalizada ? joinDispositivo : ''}
+     ${where}`,
     params
   );
   const total = parseInt(totalResult.rows[0].count, 10);
@@ -210,7 +235,7 @@ async function listar({ dispositivo, estado, variable, pagina, limite, clienteId
             , ultima.usuario_username AS ultima_accion_usuario
             , ultima.timestamp AS ultima_accion_fecha
      FROM alertas a
-     LEFT JOIN dispositivos d ON a.dispositivo_codigo = d.codigo
+    ${joinDispositivo}
      LEFT JOIN LATERAL (
        SELECT aa.usuario_username, aa.timestamp
        FROM alerta_acciones aa

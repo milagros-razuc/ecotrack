@@ -120,12 +120,12 @@ management state.
 
 ### Point 5 tests and implementation: recovery and audit
 
-- [ ] T023 [P] [US4] Add migration/service integration cases for nullable recovery, observed recovery timestamp, no backfill, and legacy “Sin dato de recuperación” behavior in `backend/src/test/tenant-admin-authorization.integration.test.js` and `backend/src/test/trazabilidad-alertas.integration.test.js`.
-- [ ] T024 [P] [US4] Add UI assertions for recovered time/duration, absent recovery text, variable filter, search, and accessible action controls in `frontend/shared/audit-alerts.test.js`.
-- [ ] T025 [US4] Verify migration 029 is forward-only and idempotently adds nullable `alertas.recuperada_en` plus the `agregar_comentario` action without backfill in `backend/migrations/029_alert_recovered_at.sql` and `backend/src/test/tenant-admin-authorization.integration.test.js`.
-- [ ] T026 [US4] Set `recuperada_en` when `evaluarEpisodio` observes recovery without changing episode or notification logic in `backend/src/services/alertas.service.js`.
-- [ ] T027 [US4] Display recovery time and duration from persisted alert timestamp, or “Sin dato de recuperación”, and add alert variable/search filters and accessible native dropdown actions in `frontend/auditor.html` and `frontend/shared/app.js`.
-- [ ] T028 [US4] Run focused recovery, alert-history, and UI tests in `backend/src/test/trazabilidad-alertas.integration.test.js` and `frontend/shared/audit-alerts.test.js`, then commit point 5 with explicit paths; do not apply migration 029 to any real database.
+- [X] T023 [P] [US4] Add migration/service integration cases for nullable recovery, observed recovery timestamp, no backfill, and legacy “Sin dato de recuperación” behavior in `backend/src/test/tenant-admin-authorization.integration.test.js` and `backend/src/test/trazabilidad-alertas.integration.test.js`.
+- [X] T024 [P] [US4] Add UI assertions for recovered time/duration, absent recovery text, server-side variable/search parameters, and accessible action controls in `frontend/shared/audit-alerts.test.js`.
+- [X] T025 [US4] Verify migration 029 is forward-only and idempotently adds nullable `alertas.recuperada_en` plus the `agregar_comentario` action without backfill in `backend/migrations/029_alert_recovered_at.sql` and `backend/src/test/tenant-admin-authorization.integration.test.js`.
+- [X] T026 [US4] Set `recuperada_en` when `evaluarEpisodio` observes recovery without changing episode or notification logic in `backend/src/services/alertas.service.js`.
+- [X] T027 [US4] Display recovery time and duration from persisted alert timestamp, or “Sin dato de recuperación”; add native variable/search filters backed by tenant-scoped server filtering before pagination, and accessible actions in `frontend/auditor.html`, `backend/src/routes/alertas.js`, `backend/src/services/alertas.service.js`, and `backend/src/schemas.js`.
+- [X] T028 [US4] Run focused recovery, alert-search/isolation, alert-history, and UI tests in `backend/src/test/alertas.test.js`, `backend/src/test/trazabilidad-alertas.integration.test.js`, and `frontend/shared/audit-alerts.test.js`, then commit point 5 with explicit paths; do not apply migration 029 to any real database.
 
 **Checkpoint**: Monitoring shows an accurate fleet summary; Auditoría
 distinguishes recovery from management state and preserves tenant comment

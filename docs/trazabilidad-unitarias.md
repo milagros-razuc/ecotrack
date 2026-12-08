@@ -261,3 +261,42 @@ npm.cmd run test:ci
 Resultado observado: 643 tests, 611 aprobados, 0 fallidos, 0 cancelados,
 0 omitidos y 32 TODO. Duración: 206066.7 ms. No se ejecutó una prueba real de
 Telegram ni se consultó su token; T016 permanece pendiente de autorización.
+
+### Recuperación y filtros de Auditoría — 2026-12-07
+
+Pruebas enfocadas ejecutadas desde `backend/`, con `NODE_ENV=test` y
+`TEST_DATABASE_URL` limitado a la base de pruebas del puerto 5434:
+
+```text
+node --test src/test/trazabilidad-alertas.integration.test.js src/test/tenant-admin-authorization.integration.test.js
+```
+
+Resultado observado: 20 tests, 20 aprobados, 0 fallidos, 0 cancelados y
+0 TODO. Se verificaron la recuperación persistida sin cambiar el estado,
+consulta por búsqueda y variable antes de paginar, aislamiento por cliente,
+validación del límite de 100 caracteres, búsqueda literal de comodines y
+ausencia de backfill en la migración existente.
+
+Pruebas frontend compartidas:
+
+```text
+node --test frontend/shared/*.test.js
+```
+
+Resultado observado: 83 tests, 83 aprobados, 0 fallidos, 0 cancelados y
+0 TODO. `frontend/shared/audit-alerts.test.js` aporta 3 casos para hora y
+duración, ausencia de datos y parámetros/controles de filtro accesibles.
+`backend/src/test/trazabilidad-alertas.integration.test.js` aporta 2 casos
+para persistencia de recuperación y búsqueda tenant-scoped.
+
+Suite CI completa ejecutada desde `backend/`, con `NODE_ENV=test` y la base de
+pruebas en `127.0.0.1:5434/ecotrack_test`:
+
+```text
+npm.cmd run test:ci
+```
+
+Resultado observado: 669 tests, 638 aprobados, 0 fallidos, 0 cancelados,
+0 omitidos y 31 TODO. Esta ejecución cubre hasta el punto 5; debe repetirse
+después de completar CSV y documentación. La migración 029 solo fue verificada
+por la suite contra la base de pruebas; no se aplicó a bases reales.

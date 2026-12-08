@@ -88,22 +88,33 @@
       <div id="vista-alertas">
         <div class="flex flex-wrap items-center gap-3 mb-stack-lg">
           <div class="flex items-center gap-2">
-            <label class="text-label-bold text-on-surface-variant uppercase">Desde</label>
-            <input type="date" id="filtro-desde" onchange="cambiarFiltro()" class="text-body-sm border border-outline-variant rounded-lg px-3 py-2 bg-surface-container-low outline-none"/>
+            <label for="filtro-desde" class="text-label-bold text-on-surface-variant uppercase">Desde</label>
+            <input type="date" id="filtro-desde" onchange="cambiarFiltro()" class="min-h-11 text-body-sm border border-outline-variant rounded-lg px-3 py-2 bg-surface-container-low outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"/>
           </div>
           <div class="flex items-center gap-2">
-            <label class="text-label-bold text-on-surface-variant uppercase">Hasta</label>
-            <input type="date" id="filtro-hasta" onchange="cambiarFiltro()" class="text-body-sm border border-outline-variant rounded-lg px-3 py-2 bg-surface-container-low outline-none"/>
+            <label for="filtro-hasta" class="text-label-bold text-on-surface-variant uppercase">Hasta</label>
+            <input type="date" id="filtro-hasta" onchange="cambiarFiltro()" class="min-h-11 text-body-sm border border-outline-variant rounded-lg px-3 py-2 bg-surface-container-low outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"/>
           </div>
-          <button onclick="limpiarFiltroFechas()" class="text-body-sm text-on-surface-variant hover:underline">Limpiar fechas</button>
-          <select id="filtro-estado" onchange="cambiarFiltro()" class="text-body-sm border border-outline-variant rounded-lg px-3 py-2 bg-surface-container-low outline-none">
+          <button onclick="limpiarFiltroFechas()" class="min-h-11 px-3 text-body-sm text-on-surface-variant hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">Limpiar fechas</button>
+          <label for="filtro-estado" class="sr-only">Estado de alerta</label>
+          <select id="filtro-estado" onchange="cambiarFiltro()" class="min-h-11 text-body-sm border border-outline-variant rounded-lg px-3 py-2 bg-surface-container-low outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
             <option value="">Todos los estados</option>
             <option value="pendiente">Pendiente</option>
             <option value="atendida">Atendida</option>
           </select>
-          <select id="filtro-dispositivo" onchange="cambiarFiltro()" class="text-body-sm border border-outline-variant rounded-lg px-3 py-2 bg-surface-container-low outline-none">
+          <label for="filtro-variable" class="sr-only">Variable de alerta</label>
+          <select id="filtro-variable" onchange="cambiarFiltro()" class="min-h-11 text-body-sm border border-outline-variant rounded-lg px-3 py-2 bg-surface-container-low outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+            <option value="">Todas las variables</option>
+            <option value="temperatura">Temperatura</option>
+            <option value="humedad">Humedad</option>
+            <option value="luminosidad">Luminosidad</option>
+          </select>
+          <label for="filtro-dispositivo" class="sr-only">Dispositivo</label>
+          <select id="filtro-dispositivo" onchange="cambiarFiltro()" class="min-h-11 text-body-sm border border-outline-variant rounded-lg px-3 py-2 bg-surface-container-low outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
             <option value="">Todos los dispositivos</option>
           </select>
+          <label for="filtro-busqueda" class="sr-only">Buscar alerta por dispositivo o variable</label>
+          <input id="filtro-busqueda" type="search" maxlength="100" onchange="cambiarFiltro()" placeholder="Código, nombre, ubicación o variable" class="min-h-11 text-body-sm border border-outline-variant rounded-lg px-3 py-2 bg-surface-container-low outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"/>
         </div>
 
         <!-- Tabla de alertas -->
@@ -130,10 +141,10 @@
           <div class="px-6 py-4 flex justify-between items-center bg-white border-t border-outline-variant">
             <span id="info-paginacion" class="text-body-sm text-on-surface-variant">—</span>
             <div class="flex gap-2">
-              <button id="btn-prev" onclick="cambiarPagina(-1)" class="p-2 border border-outline-variant hover:bg-surface-container transition-colors disabled:opacity-40" disabled>
+              <button id="btn-prev" onclick="cambiarPagina(-1)" class="min-h-11 min-w-11 p-2 border border-outline-variant hover:bg-surface-container transition-colors disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" aria-label="Página anterior" disabled>
                 <span class="material-symbols-outlined">chevron_left</span>
               </button>
-              <button id="btn-next" onclick="cambiarPagina(1)" class="p-2 border border-outline-variant hover:bg-surface-container transition-colors disabled:opacity-40">
+              <button id="btn-next" onclick="cambiarPagina(1)" class="min-h-11 min-w-11 p-2 border border-outline-variant hover:bg-surface-container transition-colors disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" aria-label="Página siguiente">
                 <span class="material-symbols-outlined">chevron_right</span>
               </button>
             </div>
@@ -218,6 +229,7 @@
 <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
 <script src="shared/socket-auth.js"></script>
 <script src="shared/html-escape.js"></script>
+<script src="shared/audit-alerts.js"></script>
 <script src="shared/role-routing.js"></script>
 <script src="shared/sidebar-role.js"></script>
 <script src="shared/device-selector.js"></script>
@@ -315,12 +327,16 @@ async function cargarAlertas() {
     const h = { Authorization: token };
     const estado = document.getElementById('filtro-estado').value;
     const dispositivo = document.getElementById('filtro-dispositivo').value;
+    const variable = document.getElementById('filtro-variable').value;
+    const busqueda = document.getElementById('filtro-busqueda').value.trim();
     const fechaDesde = document.getElementById('filtro-desde').value;
     const fechaHasta = document.getElementById('filtro-hasta').value;
 
     const params = new URLSearchParams({ pagina: paginaActual, limite: LIMITE });
     if (estado) params.set('estado', estado);
     if (dispositivo) params.set('dispositivo', dispositivo);
+    if (variable) params.set('variable', variable);
+    if (busqueda) params.set('busqueda', busqueda);
     if (fechaDesde) params.set('fechaDesde', fechaDesde);
     if (fechaHasta) params.set('fechaHasta', fechaHasta);
 
@@ -338,6 +354,7 @@ async function cargarAlertas() {
       <td class="px-6 py-4 text-on-surface-variant">[${parseFloat(a.umbral_min).toFixed(1)} – ${parseFloat(a.umbral_max).toFixed(1)}]</td>
       <td class="px-6 py-4">
         ${badgeEstado(a.estado)}
+        <span class="block mt-1 text-label text-on-surface-variant">${escaparHtml(window.ecotrackAuditAlerts.formatearRecuperacion(a))}</span>
         ${a.comentario ? `<span class="material-symbols-outlined text-[16px] text-on-surface-variant align-middle ml-1 cursor-help" title="${a.comentario.replace(/"/g, '&quot;')}">comment</span>` : ''}
       </td>
       <td class="px-6 py-4 text-on-surface-variant">
