@@ -382,3 +382,43 @@ node --test src/test/password-reset.integration.test.js
 Resultado aislado: 13 tests, 13 aprobados, 0 fallidos y 0 cancelados; duración
 26956.6 ms. La suite completa no registró fallos de aserción. No se modificaron
 timeouts ni aserciones; no se usaron Docker ni bases reales.
+
+## Rediseño de Auditoría y controles CSV — 2026-12-07
+
+Pruebas enfocadas ejecutadas desde la raíz:
+
+```text
+node --test frontend/shared/auditor-layout.test.js frontend/shared/export-controls.test.js frontend/shared/audit-alerts.test.js frontend/shared/historico-dashboard.test.js frontend/shared/device-selector.test.js frontend/shared/sidebar-role.test.js frontend/shared/role-routing.test.js
+```
+
+Resultado: 49 tests, 49 aprobados, 0 fallidos y 0 cancelados. Cobertura
+añadida: `auditor-layout.test.js` incorpora 7 casos para pestañas y teclado,
+filtros, ubicación del CSV, estilos responsive, acciones compactas y
+recuperación accesible; `export-controls.test.js` incorpora 2 casos de bloqueo
+por rango incompleto y prevención de activación por teclado/clic; y
+`audit-alerts.test.js` incorpora 1 caso para recuperación ausente accesible.
+También se actualizaron aserciones existentes de controles visibles y
+accesibles.
+
+Suite completa ejecutada una vez desde `backend/`, con `NODE_ENV=test` y la
+base aislada en `127.0.0.1:5434/ecotrack_test`:
+
+```text
+npm.cmd run test:ci
+```
+
+Resultado observado: 691 tests, 659 aprobados, 0 fallidos, 1 cancelado,
+0 omitidos y 31 TODO. Duración: 292574.0 ms. La única cancelación fue
+`password-reset.integration.test.js`, por el timeout preexistente de 30000 ms
+durante la ejecución completa. Ejecutada sola, sin cambios a la suite ni a sus
+timeouts:
+
+```text
+node --test src/test/password-reset.integration.test.js
+```
+
+Resultado aislado: 13 tests, 13 aprobados, 0 fallidos y 0 cancelados;
+duración observada por el proceso: 35065.2 ms (35.2 s). No hubo fallos de
+aserción en la corrida completa ni se modificaron endpoints, backend,
+timeouts o aserciones existentes. No se ejecutó Docker ni se usaron bases
+reales.

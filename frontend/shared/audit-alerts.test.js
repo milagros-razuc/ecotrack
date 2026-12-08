@@ -27,6 +27,14 @@ test('US4 no inventa recuperación para alertas antiguas ni fechas inválidas', 
   );
 });
 
+test('US5 la recuperación desconocida es compacta y conserva texto para lector de pantalla', () => {
+  const auditor = fs.readFileSync(auditorPath, 'utf8');
+
+  assert.match(auditor, /class="audit-recovery-missing"/);
+  assert.match(auditor, /aria-hidden="true">—<\/span>/);
+  assert.match(auditor, /class="sr-only">Sin dato de recuperación<\/span>/);
+});
+
 test('US4 ofrece filtros accesibles que se envían al servidor junto con la página', () => {
   const auditor = fs.readFileSync(auditorPath, 'utf8');
 

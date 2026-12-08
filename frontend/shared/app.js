@@ -87,6 +87,40 @@ async function descargarCsvAutorizado(endpoint, parametros, nombreArchivo, mensa
 
 window.descargarCsvAutorizado = descargarCsvAutorizado;
 
+function configurarControlExportacionCsv(configuracion) {
+  const { boton, fechaDesde, fechaHasta, ayuda } = configuracion;
+  if (!boton || !fechaDesde || !fechaHasta || !ayuda) {
+    throw new Error('Faltan elementos para configurar el control de exportación CSV.');
+  }
+
+  const tieneRango = () => Boolean(fechaDesde.value && fechaHasta.value);
+
+  function actualizarEstado() {
+    const habilitado = tieneRango();
+    boton.setAttribute('aria-disabled', String(!habilitado));
+    ayuda.textContent = habilitado
+      ? 'Rango de fechas completo. Podés exportar el CSV.'
+      : 'Completá las fechas Desde y Hasta para habilitar la exportación.';
+  }
+
+  function bloquearActivacionPorTeclado(event) {
+    if (!tieneRango() && (event.key === 'Enter' || event.key === ' ')) {
+      event.preventDefault();
+    }
+  }
+
+  for (const input of [fechaDesde, fechaHasta]) {
+    input.addEventListener('input', actualizarEstado);
+    input.addEventListener('change', actualizarEstado);
+  }
+  boton.addEventListener('keydown', bloquearActivacionPorTeclado);
+  actualizarEstado();
+
+  return { tieneRango, actualizarEstado };
+}
+
+window.ecotrackConfigurarControlExportacionCsv = configurarControlExportacionCsv;
+
 // ─── Conexión Socket.IO (tiempo real) ──────────────────────────────────
 // Requiere que la página cargue el cliente de Socket.IO ANTES de este
 // script, por ejemplo:

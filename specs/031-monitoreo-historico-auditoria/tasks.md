@@ -197,6 +197,34 @@ and refresh it without reloading or overwriting unsaved threshold edits.
 
 - [X] T044 [US4] Load device status from `/api/dispositivos/estado` in Configuración and refresh only connection fields on the selected-device reading event and 30-second fallback, without reloading thresholds; preserve current labels and clear the timer on page exit in `frontend/configuracion.html`.
 
+## Phase 11: Align Auditoría and CSV presentation
+
+**Goal**: Match Auditoría and CSV controls to the shared visual system without
+changing existing endpoints, IDs, filter contracts, or table behavior.
+
+### Tests
+
+- [X] T045 [P] Add focused layout and interaction assertions for shared
+  underlined tabs, keyboard navigation, two-row filters, table headers, CSV
+  range gating/help, compact alert actions, and accessible missing-recovery
+  text in `frontend/shared/auditor-layout.test.js`,
+  `frontend/shared/export-controls.test.js`, and
+  `frontend/shared/audit-alerts.test.js`.
+
+### Implementation
+
+- [X] T046 Extract shared underlined-tab styles and responsive filter/table/CSV
+  presentation into `frontend/shared/common.css`; add shared CSV range-control
+  gating in `frontend/shared/app.js`; update only `frontend/auditor.html` and
+  `frontend/historico.html`, preserving existing IDs, handlers, backend
+  contracts, error display, and 422/429 messages.
+
+### Traceability
+
+- [X] T047 Update `docs/trazabilidad-unitarias.md` with the actual focused and
+  full-suite commands, results, timeout isolation if needed, and new test cases
+  by file; commit only after the evidence is recorded.
+
 ## Dependencies & Execution Order
 
 ### Required delivery sequence

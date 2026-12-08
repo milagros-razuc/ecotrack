@@ -104,6 +104,31 @@ las pantallas deben funcionar en celular.
   exportación exitosa registra usuario, tenant, categoría, filtros y cantidad
   de filas, nunca el contenido CSV.
 
+### Presentación de Auditoría y controles CSV
+
+- Auditoría usa pestañas subrayadas con el estilo compartido de Configuración,
+  mantiene sus IDs y `cambiarTab()`, y soporta `role="tablist"`,
+  `aria-selected`, `tabindex`, flechas, Home y End.
+- Los filtros de Alertas se presentan en una tarjeta con fechas, limpiar y
+  búsqueda en la primera fila, y selects etiquetados con flecha visible en la
+  segunda. Registro de actividad conserva sus filtros de fecha y muestra
+  Entidad y Acción en la segunda fila.
+- Cada tabla tiene una tarjeta con título, subtítulo, contador y controles CSV
+  alineados en el encabezado. Histórico mueve solo su grupo CSV al encabezado
+  de “Registros de Sensor” y no agrega un buscador.
+- El control CSV informa su separador con una etiqueta visible y ofrece un
+  botón con icono de descarga. Si falta alguna fecha, `aria-disabled` y una
+  ayuda enlazada con `aria-describedby` explican el estado; clic, Enter y
+  Espacio no inician la exportación. Con rango presente se conserva el flujo
+  actual, incluidos los mensajes de error del backend.
+- Las acciones de alertas se muestran en línea o compactas, manteniendo
+  etiquetas, foco visible y objetivos táctiles de al menos 44 px. La falta de
+  dato de recuperación se muestra como un guion atenuado con el texto
+  “Sin dato de recuperación” disponible para tecnologías de asistencia.
+- Los estilos compartidos usan tokens existentes y conservan contraste en
+  tema claro/oscuro y distribución usable en pantallas angostas. No cambian
+  endpoints, filtros, IDs existentes ni el comportamiento de las tablas.
+
 ### Corrección de arranque OTA
 
 La corrección final de `migrate.js` debe dejar una base nueva con tablas OTA y
@@ -132,3 +157,6 @@ Docker.
 7. Configuración muestra el mismo estado de conexión que Monitoreo usando el
    endpoint existente, conserva la hora de última lectura independiente y
    actualiza el estado en vivo y por sondeo sin pisar cambios de umbrales.
+8. Auditoría y los controles CSV usan tarjetas y pestañas consistentes con
+   Monitoreo/Configuración, mantienen los contratos actuales, exponen ayuda
+   accesible y bloquean la exportación desde la UI si falta el rango de fechas.

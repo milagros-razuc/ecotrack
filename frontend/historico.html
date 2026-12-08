@@ -44,15 +44,6 @@
       <select id="select-dispositivo" onchange="onCambiarDispositivo()" class="filtro-select min-h-11 text-body-sm border border-outline-variant rounded-lg px-3 py-2 bg-surface-container-low outline-none transition">
         <option value="">Todos los dispositivos</option>
       </select>
-      <div class="flex items-center gap-2" data-admin-only>
-        <label for="separador-lecturas" class="sr-only">Separador CSV</label>
-        <select id="separador-lecturas" class="min-h-11 text-body-sm border border-outline-variant rounded-lg px-3 py-2 bg-surface-container-low focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
-          <option value=",">Coma</option>
-          <option value=";">Punto y coma</option>
-        </select>
-        <button id="btn-exportar-lecturas" type="button" onclick="exportarLecturasCsv()" data-admin-only class="min-h-11 px-3 rounded-lg bg-primary text-on-primary text-body-sm font-label-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">Exportar CSV</button>
-      </div>
-      <p id="error-exportar-lecturas" role="alert" class="hidden basis-full text-body-sm text-error"></p>
       <button onclick="toggleDark()" id="btn-dark" class="p-2 text-on-surface-variant hover:bg-surface-container-high rounded-full transition-colors" title="Modo oscuro">
         <span class="material-symbols-outlined">dark_mode</span>
       </button>
@@ -121,15 +112,30 @@
       </section>
 
       <!-- Tabla de registros -->
-      <section class="bg-white precision-border rounded overflow-hidden">
-        <div class="px-6 py-4 bg-white border-b border-outline-variant flex flex-wrap items-center justify-between gap-3">
-          <div>
+      <section class="table-data-card">
+        <div class="table-data-header">
+          <div class="table-data-heading">
             <h2 class="font-headline-md text-on-secondary-container">Registros de Sensor</h2>
             <p class="text-body-sm text-on-surface-variant mt-1">Detalle de las lecturas según los filtros seleccionados</p>
+            <div class="flex items-center gap-2 text-body-sm text-on-surface-variant mt-2">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">database</span>
+              <span id="total-registros">— registros</span>
+            </div>
           </div>
-          <div class="flex items-center gap-2 text-body-sm text-on-surface-variant">
-            <span class="material-symbols-outlined text-[18px]">database</span>
-            <span id="total-registros">— registros</span>
+          <div class="csv-export-controls" data-admin-only>
+            <div class="csv-export-separator">
+              <label for="separador-lecturas">Separador</label>
+              <select id="separador-lecturas" class="focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+                <option value=",">Coma</option>
+                <option value=";">Punto y coma</option>
+              </select>
+            </div>
+            <button id="btn-exportar-lecturas" type="button" onclick="exportarLecturasCsv()" data-admin-only class="csv-export-button focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" aria-disabled="true" aria-describedby="ayuda-exportar-lecturas">
+              <span class="material-symbols-outlined" aria-hidden="true">download</span>
+              Exportar CSV
+            </button>
+            <p id="ayuda-exportar-lecturas" class="csv-export-help">Completá las fechas Desde y Hasta para habilitar la exportación.</p>
+            <p id="error-exportar-lecturas" role="alert" class="hidden csv-export-error"></p>
           </div>
         </div>
 
@@ -226,7 +232,11 @@ function onCambiarFiltro() {
   cargarRegistros();
 }
 
+let controlCsvLecturas = null;
+
 async function exportarLecturasCsv() {
+  if (!controlCsvLecturas || !controlCsvLecturas.tieneRango()) return;
+
   const fechaDesde = document.getElementById('filtro-desde').value;
   const fechaHasta = document.getElementById('filtro-hasta').value;
   const dispositivo = document.getElementById('select-dispositivo').value;
@@ -248,6 +258,7 @@ async function exportarLecturasCsv() {
 function limpiarFiltroFechas() {
   document.getElementById('filtro-desde').value = '';
   document.getElementById('filtro-hasta').value = '';
+  if (controlCsvLecturas) controlCsvLecturas.actualizarEstado();
   document.getElementById('filtro-hasta').setCustomValidity('');
   periodoActual = 'semana';
   document.querySelectorAll('.btn-periodo').forEach(button => button.classList.remove('active'));
@@ -571,6 +582,12 @@ function renderTabla(lecturas) {
 
 // Init
 initShell().then(() => {
+  controlCsvLecturas = window.ecotrackConfigurarControlExportacionCsv({
+    boton: document.getElementById('btn-exportar-lecturas'),
+    fechaDesde: document.getElementById('filtro-desde'),
+    fechaHasta: document.getElementById('filtro-hasta'),
+    ayuda: document.getElementById('ayuda-exportar-lecturas'),
+  });
   actualizarLabelPeriodo();
   actualizarLabelRango();
   initCharts();
