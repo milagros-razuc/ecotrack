@@ -96,6 +96,111 @@ test('credenciales MCP personales respetan propiedad, límites, vencimiento y re
       assert.equal(await credentialService.autenticar(created.body.secreto), null);
     });
 
+    await context.test('creación y revocación se auditan sin registrar el secreto', async () => {
+      const user = await createUser(pool);
+      const token = sessionToken(user.id);
+      const created = await requestJson(baseUrl, 'POST', credentialsRoute, token, {
+        nombre: 'auditable',
+      });
+      assert.equal(created.status, 201);
+
+      const { rows: creationAudit } = await pool.query(
+        `SELECT cliente_id, usuario_id, accion, entidad, entidad_id, detalle
+         FROM auditoria
+         WHERE entidad = 'credencial_mcp' AND entidad_id = $1
+           AND accion = 'crear_credencial_mcp'`,
+        [String(created.body.id)],
+      );
+      assert.equal(creationAudit.length, 1);
+      assert.equal(creationAudit[0].cliente_id, user.cliente_id);
+      assert.equal(creationAudit[0].usuario_id, user.id);
+      assert.equal(creationAudit[0].detalle, 'Credencial MCP creada');
+      assert.equal(JSON.stringify(creationAudit[0]).includes(created.body.secreto), false);
+
+      const revoked = await requestJson(
+        baseUrl,
+        'DELETE',
+        `${credentialsRoute}/${created.body.id}`,
+        token,
+      );
+      assert.equal(revoked.status, 204);
+
+      const { rows: revocationAudit } = await pool.query(
+        `SELECT cliente_id, usuario_id, accion, entidad, entidad_id, detalle
+         FROM auditoria
+         WHERE entidad = 'credencial_mcp' AND entidad_id = $1
+           AND accion = 'revocar_credencial_mcp'`,
+        [String(created.body.id)],
+      );
+      assert.equal(revocationAudit.length, 1);
+      assert.equal(revocationAudit[0].cliente_id, user.cliente_id);
+      assert.equal(revocationAudit[0].usuario_id, user.id);
+      assert.equal(revocationAudit[0].detalle, 'Credencial MCP revocada');
+      assert.equal(JSON.stringify(revocationAudit[0]).includes(created.body.secreto), false);
+    });
+
+    await context.test('si falla la auditoría de creación o revocación, la mutación hace rollback', async () => {
+      const user = await createUser(pool);
+      const token = sessionToken(user.id);
+      const auditoriaService = require('../services/auditoria.service');
+      const registrarOriginal = auditoriaService.registrarEnTransaccion;
+      try {
+        auditoriaService.registrarEnTransaccion = async () => {
+          throw new Error('fallo de auditoría simulado');
+        };
+
+        const rejectedCreation = await requestJson(baseUrl, 'POST', credentialsRoute, token, {
+          nombre: 'no debe persistir',
+        });
+        assert.equal(rejectedCreation.status, 500);
+        assert.equal(Object.prototype.hasOwnProperty.call(rejectedCreation.body, 'secreto'), false);
+        const { rows: credentialsAfterFailure } = await pool.query(
+          'SELECT id FROM mcp_credentials WHERE usuario_id = $1',
+          [user.id],
+        );
+        assert.deepEqual(credentialsAfterFailure, []);
+        const { rows: creationAuditAfterFailure } = await pool.query(
+          `SELECT id FROM auditoria
+           WHERE usuario_id = $1 AND accion = 'crear_credencial_mcp'`,
+          [user.id],
+        );
+        assert.deepEqual(creationAuditAfterFailure, []);
+
+        auditoriaService.registrarEnTransaccion = registrarOriginal;
+        const created = await requestJson(baseUrl, 'POST', credentialsRoute, token, {
+          nombre: 'revocación fallida',
+        });
+        assert.equal(created.status, 201);
+
+        auditoriaService.registrarEnTransaccion = async () => {
+          throw new Error('fallo de auditoría simulado');
+        };
+        const rejectedRevocation = await requestJson(
+          baseUrl,
+          'DELETE',
+          `${credentialsRoute}/${created.body.id}`,
+          token,
+        );
+        assert.equal(rejectedRevocation.status, 500);
+        assert.equal(Object.prototype.hasOwnProperty.call(rejectedRevocation.body, 'secreto'), false);
+        const { rows: credentialAfterFailedRevocation } = await pool.query(
+          'SELECT revocada_en FROM mcp_credentials WHERE id = $1 AND usuario_id = $2',
+          [created.body.id, user.id],
+        );
+        assert.equal(credentialAfterFailedRevocation.length, 1);
+        assert.equal(credentialAfterFailedRevocation[0].revocada_en, null);
+        const { rows: revocationAuditAfterFailure } = await pool.query(
+          `SELECT id FROM auditoria
+           WHERE usuario_id = $1 AND entidad_id = $2
+             AND accion = 'revocar_credencial_mcp'`,
+          [user.id, String(created.body.id)],
+        );
+        assert.deepEqual(revocationAuditAfterFailure, []);
+      } finally {
+        auditoriaService.registrarEnTransaccion = registrarOriginal;
+      }
+    });
+
     await context.test('rechaza credenciales vencidas y platform_admin no puede gestionarlas', async () => {
       const user = await createUser(pool);
       const created = await requestJson(baseUrl, 'POST', credentialsRoute, sessionToken(user.id), {

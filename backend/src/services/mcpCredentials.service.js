@@ -1,5 +1,6 @@
 const crypto = require('node:crypto');
 const pool = require('../config/db');
+const auditoriaService = require('./auditoria.service');
 
 function createServiceError(statusCode, message) {
   const error = new Error(message);
@@ -55,12 +56,19 @@ async function crear({ usuarioId, nombre }) {
        RETURNING id, nombre, prefijo, creado_en, vence_en`,
       [user.id, user.cliente_id, nombre, hashSecreto(secreto), prefijo],
     );
+    await auditoriaService.registrarEnTransaccion(client, {
+      clienteId: user.cliente_id,
+      usuarioId: user.id,
+      usuarioUsername: user.username,
+      accion: 'crear_credencial_mcp',
+      entidad: 'credencial_mcp',
+      entidadId: String(rows[0].id),
+      detalle: 'Credencial MCP creada',
+    });
     await client.query('COMMIT');
     return {
       credential: rows[0],
       secreto,
-      clienteId: user.cliente_id,
-      usuarioUsername: user.username,
     };
   } catch (error) {
     await client.query('ROLLBACK');
@@ -85,36 +93,46 @@ async function listar(usuarioId) {
 
 async function revocar(id, usuarioId) {
   if (!/^[1-9]\d*$/.test(String(id))) return null;
-  const user = await obtenerUsuarioActual(pool, usuarioId);
-  const { rows: updated } = await pool.query(
-    `UPDATE mcp_credentials
-     SET revocada_en = NOW()
-     WHERE id = $1 AND usuario_id = $2 AND revocada_en IS NULL
-     RETURNING id, nombre, prefijo`,
-    [id, usuarioId],
-  );
-  if (updated[0]) {
-    return {
-      credential: updated[0],
-      clienteId: user.cliente_id,
-      usuarioUsername: user.username,
-      changed: true,
-    };
-  }
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const user = await obtenerUsuarioActual(client, usuarioId);
+    const { rows: updated } = await client.query(
+      `UPDATE mcp_credentials
+       SET revocada_en = NOW()
+       WHERE id = $1 AND usuario_id = $2 AND revocada_en IS NULL
+       RETURNING id, nombre, prefijo`,
+      [id, usuarioId],
+    );
+    if (updated[0]) {
+      await auditoriaService.registrarEnTransaccion(client, {
+        clienteId: user.cliente_id,
+        usuarioId: user.id,
+        usuarioUsername: user.username,
+        accion: 'revocar_credencial_mcp',
+        entidad: 'credencial_mcp',
+        entidadId: String(updated[0].id),
+        detalle: 'Credencial MCP revocada',
+      });
+      await client.query('COMMIT');
+      return { credential: updated[0], changed: true };
+    }
 
-  const { rows: existing } = await pool.query(
-    `SELECT id, nombre, prefijo
-     FROM mcp_credentials
-     WHERE id = $1 AND usuario_id = $2`,
-    [id, usuarioId],
-  );
-  if (!existing[0]) return null;
-  return {
-    credential: existing[0],
-    clienteId: user.cliente_id,
-    usuarioUsername: user.username,
-    changed: false,
-  };
+    const { rows: existing } = await client.query(
+      `SELECT id, nombre, prefijo
+       FROM mcp_credentials
+       WHERE id = $1 AND usuario_id = $2`,
+      [id, usuarioId],
+    );
+    await client.query('COMMIT');
+    if (!existing[0]) return null;
+    return { credential: existing[0], changed: false };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 async function autenticar(secreto) {

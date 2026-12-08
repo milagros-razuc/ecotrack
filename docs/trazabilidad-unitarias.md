@@ -505,3 +505,17 @@ node --test src/test/password-reset.integration.test.js
 
 Resultado aislado: 13 tests, 13 aprobados, 0 fallidos y 0 cancelados; duración
 32906 ms. No hubo fallos de aserción en la suite completa.
+
+### Auditoría transaccional de credenciales MCP — 2026-12-08
+
+Prueba de integración ejecutada desde `backend/`, cargando únicamente
+`.env.test` y usando base temporal aislada en el puerto 5434:
+
+```text
+node --test --test-timeout=30000 --test-concurrency=1 src/test/mcp-credentials.integration.test.js
+```
+
+Resultado observado: 8 tests, 8 aprobados, 0 fallidos, 0 cancelados y 0 TODO.
+La cobertura de integración verifica auditoría para creación y revocación, y
+rollback de cada mutación cuando falla la escritura de auditoría. Esta prueba
+no cambia los conteos de pruebas unitarias CP-RF existentes.

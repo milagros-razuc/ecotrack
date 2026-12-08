@@ -29,6 +29,8 @@ Como persona usuaria admin o común, quiero generar y revocar mi propia credenci
 3. **Dada** una credencial vencida o revocada, **cuando** se usa contra MCP, **entonces** se rechaza sin ejecutar herramienta alguna.
 4. **Dado** un usuario `platform_admin`, **cuando** intenta generar una credencial o invocar MCP, **entonces** recibe una denegación y no obtiene datos de tenant.
 5. **Dado** que una persona abre Mi cuenta, **cuando** consulta la gestión MCP, **entonces** ve el aviso de privacidad antes de crear una credencial y no ve hashes ni secretos ya emitidos.
+6. **Dado** que la contraseña de una persona cambia o se restablece por cualquier camino, **cuando** se confirma la operación, **entonces** sus credenciales MCP quedan revocadas en la misma transacción y con auditoría.
+7. **Dado** que la persona tiene pendiente un cambio obligatorio de contraseña, **cuando** intenta crear una credencial MCP, **entonces** se rechaza la creación.
 
 ### US2 — Conectar MCP y consultar estado (Prioridad: P1, MVP)
 
@@ -95,6 +97,10 @@ Como persona usuaria, quiero consultar alertas agrupadas y umbrales actuales y p
 - **FR-018**: Antes de generar una credencial, Mi cuenta MUST informar qué datos de herramienta pueden transmitirse al proveedor externo de IA y que el proveedor aplica sus propias condiciones de procesamiento.
 - **FR-019**: La estrategia de dependencias MUST mantener intacta la versión compartida de Zod. Las dependencias MCP se fijan en las versiones exactas indicadas en el plan, se registran en `package-lock.json`, pasan `npm audit` y tienen al menos 14 días de antigüedad al adoptarse.
 - **FR-020**: Si Claude no acepta una credencial personal enviada en header y exige OAuth, MUST detenerse la implementación de herramientas adicionales y reabrirse la decisión de autenticación. No se implementa OAuth dentro de esta spec.
+- **FR-021**: Cada cambio o restablecimiento exitoso de contraseña MUST revocar todas las credenciales MCP activas de esa persona y registrar la revocación dentro de la misma transacción. Si falla la auditoría, MUST revertirse tanto el cambio de contraseña como las revocaciones.
+- **FR-022**: Crear o revocar una credencial MCP y registrar su auditoría MUST ocurrir en la misma transacción. Si falla la auditoría, MUST revertirse la operación y no se devuelve el secreto ni una respuesta `204`.
+- **FR-023**: MCP MUST rechazar a usuarios con cambio obligatorio de contraseña pendiente y a usuarios cuyo cliente tenga `activo = false`. La creación de credenciales MUST rechazarse mientras el usuario tenga cambio obligatorio pendiente. Este requisito no cambia el login ni la autorización web.
+- **FR-024**: Un cambio de rol no revoca credenciales MCP; cada solicitud usa el rol vigente. La autorización usa el `cliente_id` vigente del usuario y no exige que coincida con el `cliente_id` guardado al crear la credencial.
 
 ### Aviso de privacidad
 
@@ -104,7 +110,7 @@ EcoTrack no envía por estas herramientas contraseñas, hashes, tokens en respue
 
 ### Entidades clave
 
-- **Credencial MCP personal**: pertenece a una persona; conserva hash, prefijo, vencimiento, revocación y último uso. Su autorización siempre usa el cliente vigente de la persona en la base.
+- **Credencial MCP personal**: pertenece a una persona; conserva hash, prefijo, vencimiento, revocación y último uso. Su autorización siempre usa rol y cliente vigentes de la persona en la base; el cliente guardado al emitirla no es una restricción de autorización. Un cambio o restablecimiento de contraseña revoca las credenciales dentro de la transacción y con auditoría.
 - **Invocación auditada**: identifica al usuario, cliente, herramienta y parámetros permitidos; no conserva respuesta ni pregunta completa.
 - **Agregado de lectura**: estadísticas calculadas por SQL por dispositivo y variable sobre un rango.
 - **Resumen de alerta**: conteos agrupados y duraciones agregadas de recuperación.
@@ -133,6 +139,10 @@ La opción mínima es que la persona indique el cultivo en su propia pregunta al
 - Una alerta no tiene `recuperada_en`: se cuenta si corresponde, pero no participa en las estadísticas de duración.
 - Fallan SQL, auditoría o limitación: no se devuelven datos; los errores no contienen credenciales ni resultados.
 - Nombre o ubicación contiene instrucciones, markdown o caracteres de control: se limita como dato no confiable y no altera descripción, instrucciones ni ejecución.
+- Falla la auditoría al crear o revocar una credencial: se revierte la mutación; la creación no revela el secreto y la revocación no devuelve `204`.
+- Cambiar o restablecer una contraseña con credenciales MCP activas revoca y audita esas credenciales dentro de la misma transacción; si falla cualquiera de esas auditorías, se revierte toda la operación.
+- Un usuario con cambio obligatorio de contraseña pendiente no puede crear credenciales ni invocar herramientas MCP; un cliente inactivo no puede invocar MCP.
+- Cambiar el rol afecta la autorización siguiente sin revocar la credencial. Si cambia el `cliente_id` del usuario, MCP usa el valor actual de la base sin compararlo con el `cliente_id` de emisión.
 - El cliente MCP demanda OAuth en vez de aceptar credencial estática: se detiene la expansión funcional y se vuelve a producto/arquitectura.
 
 ## Fuera de alcance

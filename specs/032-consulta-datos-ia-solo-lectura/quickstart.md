@@ -158,6 +158,24 @@ durante la ejecución completa. Sin modificar el test ni su timeout, se ejecutó
 aislado con `node --test src/test/password-reset.integration.test.js`: 13
 tests, 13 aprobados, 0 fallidos y 0 cancelados. Duración observada: 32906 ms.
 
+## Evidencia T025 — auditoría transaccional de credenciales
+
+Prueba focalizada ejecutada desde `backend/` el 2026-12-08, cargando únicamente
+la configuración de pruebas y usando la base aislada del puerto 5434:
+
+```powershell
+$env:NODE_ENV = 'test'
+$env:DOTENV_CONFIG_PATH = '.env.test'
+$env:NODE_OPTIONS = '--require=dotenv/config'
+node --test --test-timeout=30000 --test-concurrency=1 src/test/mcp-credentials.integration.test.js
+```
+
+Resultado observado: 8 tests aprobados, 0 fallidos, 0 cancelados y 0 TODO.
+Incluye auditoría de creación/revocación sin secreto, rollback de creación si
+falla la auditoría y rollback de revocación sin responder `204` cuando falla.
+La base temporal de la prueba fue eliminada por el helper al finalizar. No se
+ejecutó `test:ci`: las correcciones T026-T028 siguen pendientes de aprobación.
+
 ## Regresión y dependencias
 
 Después de incorporar SDK en una fase aprobada, comprobar publicación de cada versión exacta con al menos 14 días de antigüedad, revisar `backend/package-lock.json`, ejecutar `npm audit`, verificar que Zod compartido sigue en 3.x y el alias `zod4` resuelve la versión fijada. Ejecutar los tests de esquema existentes, luego todos los tests focalizados MCP, después la suite backend. Registrar comandos y resultados reales en `docs/trazabilidad-unitarias.md` únicamente si cambia cobertura, mapeo o estado.

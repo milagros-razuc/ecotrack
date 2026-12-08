@@ -10,6 +10,8 @@
 - En la primera entrega MCP solo anuncia `estado_dispositivos`. Las otras herramientas de este contrato se agregan después de aprobar la conexión real desde Claude.
 - Todas las llamadas aceptan solo los argumentos declarados, validados con esquema estricto. Ninguna herramienta admite `cliente_id`, SQL, campos dinámicos ni una pregunta libre.
 - El servidor resuelve en la base la identidad, rol actual y cliente actual del dueño de la credencial antes de ejecutar la herramienta. Solo se aceptan `admin` y `comun`; `platform_admin` recibe 403.
+- Antes de ejecutar cualquier herramienta, el servidor rechaza usuarios con cambio obligatorio de contraseña pendiente y usuarios cuyo cliente actual tenga `activo = false`. No cambia el login ni la autorización web.
+- Cambiar el rol no revoca una credencial; la siguiente solicitud se autoriza con el rol actual. La autorización usa el `cliente_id` actual de `usuarios` y no exige que coincida con el `cliente_id` histórico almacenado en la credencial.
 - Cada consulta se filtra por el cliente resuelto por autenticación, nunca por entrada MCP. Un identificador ajeno responde 404 o datos vacíos sin distinguir si existe.
 - Herramientas no mutan datos del dominio. No exponen herramientas de escritura, recursos o prompts que modifiquen EcoTrack.
 - Cada respuesta exitosa contiene `data` y `metadata`:

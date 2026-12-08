@@ -8,6 +8,8 @@
 
 **Alcance aprobado para esta ejecución**: T001-T003 y T005-T010. T004 (pantalla de Mi cuenta) y T011 (conexión real desde Claude) quedan pendientes y no se ejecutan en esta fase.
 
+**Correcciones aprobadas posteriores**: se incorporan T025-T028 para los puntos A-D. Se ejecutan de uno en uno y requieren visto bueno antes de cada commit. T025 es el único punto autorizado en esta ejecución.
+
 **Orden de entrega**: entregar primero credenciales personales y el esqueleto MCP de una sola herramienta (`estado_dispositivos`), incluyendo auth, aislamiento, rate limit y auditoría estricta. Verificar conexión real desde Claude. No empezar otras herramientas hasta aprobar ese gate.
 
 ## Fase 1: MVP de credencial y conexión (US1 y US2)
@@ -63,6 +65,13 @@
 - [ ] T022 Ejecutar matriz de aislamiento cliente A/B y roles admin, común y `platform_admin` en PostgreSQL de test puerto 5434; comprobar cero filas cruzadas y registrar el comando/resultado en `specs/032-consulta-datos-ia-solo-lectura/quickstart.md`.
 - [ ] T023 Ejecutar tests focalizados MCP, credenciales, aislamiento, auditoría y umbrales, y luego la suite backend con base de test aislada; actualizar `docs/trazabilidad-unitarias.md` solo si cambia el mapeo o estado de ejecución.
 - [ ] T024 Confirmar que no se filtran secretos, hashes, datos de Telegram, usuarios, comentarios, resultados de consulta o lecturas crudas fuera del contrato con pruebas de respuesta en `backend/src/test/mcp-readonly.integration.test.js`.
+
+## Fase 5: Correcciones de seguridad y ciclo de vida MCP
+
+- [X] T025 Hacer transaccionales la creación y revocación de credenciales junto con `registrarEnTransaccion`; probar éxito y rollback sin secreto ni `204` cuando falla auditoría en `backend/src/test/mcp-credentials.integration.test.js`.
+- [ ] T026 Revocar credenciales al cambiar/restablecer contraseña, rechazar creación o uso con cambio obligatorio pendiente y rechazar MCP para cliente inactivo; probar cada camino en `backend/src/test/mcp-credentials.integration.test.js` y `backend/src/test/password-reset.integration.test.js`.
+- [ ] T027 Limitar `/api/mcp` a POST, devolver `405` con `Allow: POST` para los demás métodos y cerrar server/transport idempotentemente al terminar o abortar; probar métodos y limpieza en `backend/src/test/mcp-readonly.integration.test.js`.
+- [ ] T028 Validar IDs `INTEGER` y configuración Host al arrancar, con rechazo de hostname con puerto sin esquema y errores saneados; probar límites y configuración en `backend/src/test/mcp-credentials.integration.test.js` y `backend/src/test/mcp-readonly.integration.test.js`.
 
 ## Dependencias
 
