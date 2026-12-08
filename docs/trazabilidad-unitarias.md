@@ -552,3 +552,21 @@ Resultado: 16 tests aprobados, 0 fallidos y 0 cancelados. Se verifica 405 y
 `Allow: POST` para GET, HEAD, PUT, PATCH, DELETE, TRACE y PROPFIND, CONNECT en
 el servidor HTTP, OPTIONS mediante CORS, y cierre de server/transport tanto al
 finalizar la respuesta como al abortar el cliente durante una herramienta.
+
+### Límites de ID y validación de hosts MCP — 2026-12-08
+
+Prueba focalizada ejecutada desde `backend/`, cargando únicamente
+`.env.test` y usando una base temporal aislada del puerto 5434:
+
+```text
+node --test --test-timeout=30000 --test-concurrency=1 src/test/mcp-credentials.integration.test.js src/test/mcp-readonly.integration.test.js
+```
+
+Resultado: 18 tests aprobados, 0 fallidos y 0 cancelados. DELETE responde 404
+para `0`, `-1`, `abc`, `007`, `2147483647`, `2147483648` y
+`99999999999999999999`; el máximo `INTEGER` llega a la consulta y obtiene el
+404 normal. La carga de `src/app` acepta hostname sin puerto, `[::1]` y URL
+`https` con puerto; rechaza rutas, credenciales, `[::1]:8443` y listas con una
+entrada inválida en cualquiera de las cuatro variables, con error saneado que
+nombra la variable y no incluye el valor. La prueba end-to-end usa una sola
+llamada a `spawnSync` con timeout de 20000 ms. `test:ci` está pendiente.

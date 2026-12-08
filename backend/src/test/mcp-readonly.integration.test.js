@@ -1,6 +1,8 @@
 const assert = require('node:assert/strict');
+const path = require('node:path');
 const http = require('node:http');
 const net = require('node:net');
+const { spawnSync } = require('node:child_process');
 const express = require('express');
 const test = require('node:test');
 const {
@@ -16,6 +18,52 @@ const {
 
 const credentialsRoute = '/api/me/mcp-credentials';
 const mcpRoute = '/api/mcp';
+const HOST_ENV_NAMES = [
+  'MCP_ALLOWED_HOSTS',
+  'PUBLIC_HOST',
+  'WEB_PUBLIC_HOST',
+  'CORS_ORIGIN',
+];
+
+function loadAppWithHostCases(cases) {
+  const env = {
+    NODE_ENV: 'test',
+    PATH: process.env.PATH,
+    SystemRoot: process.env.SystemRoot,
+  };
+  for (const name of HOST_ENV_NAMES) env[name] = '';
+
+  return spawnSync(
+    process.execPath,
+    ['-e', `
+      const fs = require('node:fs');
+      const cases = JSON.parse(fs.readFileSync(0, 'utf8'));
+      const appPath = require.resolve('./src/app');
+      const routesPath = require.resolve('./src/routes/mcp.routes');
+      const results = [];
+      for (const testCase of cases) {
+        for (const name of ${JSON.stringify(HOST_ENV_NAMES)}) process.env[name] = '';
+        process.env[testCase.variable] = testCase.value;
+        delete require.cache[appPath];
+        delete require.cache[routesPath];
+        try {
+          require(appPath);
+          results.push({ accepted: true });
+        } catch (error) {
+          results.push({ accepted: false, message: error.message });
+        }
+      }
+      process.stdout.write(JSON.stringify(results));
+    `],
+    {
+      cwd: path.resolve(__dirname, '../..'),
+      env,
+      input: JSON.stringify(cases),
+      encoding: 'utf8',
+      timeout: 20000,
+    },
+  );
+}
 
 async function createCredential(baseUrl, userId, sessionToken) {
   const result = await requestJson(
@@ -227,6 +275,35 @@ test('MCP solo acepta métodos de lectura por POST y conserva OPTIONS de CORS', 
     });
     assert.equal(preflight.status, 204);
   });
+});
+
+test('la configuración de hosts acepta solo formatos host/origen permitidos', () => {
+  const cases = [
+    { variable: 'MCP_ALLOWED_HOSTS', value: 'mcp.example', accepted: true },
+    { variable: 'MCP_ALLOWED_HOSTS', value: '[::1]', accepted: true },
+    { variable: 'MCP_ALLOWED_HOSTS', value: 'https://mcp.example:8443', accepted: true },
+    { variable: 'MCP_ALLOWED_HOSTS', value: 'https://mcp.example/api', accepted: false },
+    { variable: 'MCP_ALLOWED_HOSTS', value: 'https://user:password@mcp.example', accepted: false },
+    { variable: 'MCP_ALLOWED_HOSTS', value: '[::1]:8443', accepted: false },
+    ...HOST_ENV_NAMES.map((variable) => ({
+      variable,
+      value: 'valid.example,mcp-private-sentinel.example:8443',
+      accepted: false,
+    })),
+  ];
+  const result = loadAppWithHostCases(cases);
+  assert.equal(result.status, 0, result.stderr || (result.error && result.error.message));
+
+  const outcomes = JSON.parse(result.stdout);
+  assert.equal(outcomes.length, cases.length);
+  for (const [index, testCase] of cases.entries()) {
+    assert.equal(outcomes[index].accepted, testCase.accepted, testCase.variable);
+    if (!testCase.accepted) {
+      assert.match(outcomes[index].message, new RegExp(testCase.variable));
+      assert.equal(outcomes[index].message.includes(testCase.value), false);
+      assert.equal(outcomes[index].message.includes('mcp-private-sentinel.example'), false);
+    }
+  }
 });
 
 test('MCP cierra server y transport al finalizar y si el cliente aborta', async (context) => {

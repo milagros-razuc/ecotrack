@@ -8,7 +8,7 @@
 
 **Alcance aprobado para esta ejecución**: T001-T003 y T005-T010. T004 (pantalla de Mi cuenta) y T011 (conexión real desde Claude) quedan pendientes y no se ejecutan en esta fase.
 
-**Correcciones aprobadas posteriores**: T025 y T026 están completadas y commiteadas; T027 está completada en este cambio. T028 es el siguiente punto autorizado y se trabaja por separado, con visto bueno antes de su commit.
+**Correcciones aprobadas posteriores**: T025-T028 están completadas y commiteadas.
 
 **Orden de entrega**: entregar primero credenciales personales y el esqueleto MCP de una sola herramienta (`estado_dispositivos`), incluyendo auth, aislamiento, rate limit y auditoría estricta. Verificar conexión real desde Claude. No empezar otras herramientas hasta aprobar ese gate.
 
@@ -71,7 +71,7 @@
 - [X] T025 Hacer transaccionales la creación y revocación de credenciales junto con `registrarEnTransaccion`; probar éxito y rollback sin secreto ni `204` cuando falla auditoría en `backend/src/test/mcp-credentials.integration.test.js`.
 - [X] T026 Revocar credenciales al cambiar/restablecer contraseña, rechazar creación o uso con cambio obligatorio pendiente y rechazar MCP para cliente inactivo; cubrir flujos y concurrencia en `backend/src/test/mcp-password-lifecycle.integration.test.js` y ejecutar `backend/src/test/password-reset.integration.test.js` sin modificarlo ni subir su timeout.
 - [X] T027 Limitar `/api/mcp` a POST, devolver `405` con `Allow: POST` para los demás métodos y cerrar server/transport idempotentemente al terminar o abortar; probar métodos y limpieza en `backend/src/test/mcp-readonly.integration.test.js`.
-- [ ] T028 Validar IDs `INTEGER` y configuración Host al arrancar, con rechazo de hostname con puerto sin esquema y errores saneados; probar límites y configuración en `backend/src/test/mcp-credentials.integration.test.js` y `backend/src/test/mcp-readonly.integration.test.js`.
+- [X] T028 Validar IDs `INTEGER` y configuración Host al arrancar, con rechazo de hostname con puerto sin esquema y errores saneados; probar límites y configuración en `backend/src/test/mcp-credentials.integration.test.js` y `backend/src/test/mcp-readonly.integration.test.js`.
 
 ## Dependencias
 

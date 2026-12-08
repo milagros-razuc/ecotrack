@@ -2,6 +2,8 @@ const crypto = require('node:crypto');
 const pool = require('../config/db');
 const auditoriaService = require('./auditoria.service');
 
+const MAX_INTEGER_ID = 2_147_483_647;
+
 function createServiceError(statusCode, message) {
   const error = new Error(message);
   error.statusCode = statusCode;
@@ -99,6 +101,8 @@ async function listar(usuarioId) {
 
 async function revocar(id, usuarioId) {
   if (!/^[1-9]\d*$/.test(String(id))) return null;
+  const credentialId = Number(id);
+  if (!Number.isSafeInteger(credentialId) || credentialId > MAX_INTEGER_ID) return null;
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -108,7 +112,7 @@ async function revocar(id, usuarioId) {
        SET revocada_en = NOW()
        WHERE id = $1 AND usuario_id = $2 AND revocada_en IS NULL
        RETURNING id, nombre, prefijo`,
-      [id, usuarioId],
+      [credentialId, usuarioId],
     );
     if (updated[0]) {
       await auditoriaService.registrarEnTransaccion(client, {
@@ -128,7 +132,7 @@ async function revocar(id, usuarioId) {
       `SELECT id, nombre, prefijo
        FROM mcp_credentials
        WHERE id = $1 AND usuario_id = $2`,
-      [id, usuarioId],
+      [credentialId, usuarioId],
     );
     await client.query('COMMIT');
     if (!existing[0]) return null;

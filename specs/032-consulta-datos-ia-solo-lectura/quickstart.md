@@ -238,12 +238,40 @@ Resultado: 16 tests aprobados, 0 fallidos y 0 cancelados. La suite MCP
 read-only cubre GET, HEAD, PUT, PATCH, DELETE, TRACE y PROPFIND con 405,
 `Allow: POST`, CONNECT en el servidor HTTP, el preflight CORS, cierre tras
 respuesta normal y cierre cuando el cliente aborta durante una herramienta.
-`test:ci` no se ejecutó; T028 sigue pendiente.
+`test:ci` no se ejecutó.
 
 No se comprobó `crearServidor({ iniciarMqtt: false })`: importar
 `backend/index.js` ejecuta `dotenv.config()` con la ruta predeterminada
 `backend/.env`, que está excluida de esta verificación; además, crea Socket.IO
 y modifica el registro global de sockets. No se forzó esa llamada.
+
+## Evidencia T028 — límites de ID y validación de hosts
+
+`MCP_ALLOWED_HOSTS`, `PUBLIC_HOST`, `WEB_PUBLIC_HOST` y `CORS_ORIGIN` aceptan
+listas separadas por comas de hostnames sin puerto (incluido IPv4 y `[::1]`)
+o URLs `http(s)` de origen con puerto opcional. Se rechazan puertos sin
+esquema, rutas, credenciales y cualquier elemento inválido de una lista; el
+error nombra la variable, nunca el valor.
+
+Prueba focalizada ejecutada el 2026-12-08 desde `backend/`, cargando solo
+`.env.test` y usando la base de pruebas aislada del puerto 5434:
+
+```powershell
+$env:NODE_ENV = 'test'
+$env:DOTENV_CONFIG_PATH = '.env.test'
+$env:NODE_OPTIONS = '--require=dotenv/config'
+node --test --test-timeout=30000 --test-concurrency=1 src/test/mcp-credentials.integration.test.js src/test/mcp-readonly.integration.test.js
+```
+
+Resultado: 18 tests aprobados, 0 fallidos y 0 cancelados. DELETE responde 404
+para `0`, `-1`, `abc`, `007`, `2147483647`, `2147483648` y
+`99999999999999999999`; el máximo `INTEGER` llega a la consulta y obtiene el
+404 normal, no un error de conversión. La carga de `src/app` acepta hostname
+sin puerto, `[::1]` y URL `https` con puerto; rechaza rutas, credenciales,
+`[::1]:8443` y listas con una entrada inválida en cualquiera de las cuatro
+variables, nombrando la variable sin incluir el valor. La validación end-to-end
+usa una sola llamada a `spawnSync` con timeout de 20000 ms. `test:ci` no se
+ejecutó todavía.
 
 ## Regresión y dependencias
 

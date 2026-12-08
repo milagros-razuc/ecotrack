@@ -234,5 +234,27 @@ test('credenciales MCP personales respetan propiedad, límites, vencimiento y re
       });
       assert.equal(rejected.status, 400);
     });
+
+    await context.test('DELETE con IDs inválidos y límites INTEGER responde 404', async () => {
+      const user = await createUser(pool);
+      for (const id of [
+        '0',
+        '-1',
+        'abc',
+        '007',
+        '2147483647',
+        '2147483648',
+        '99999999999999999999',
+      ]) {
+        const response = await requestJson(
+          baseUrl,
+          'DELETE',
+          `${credentialsRoute}/${id}`,
+          sessionToken(user.id),
+        );
+        assert.equal(response.status, 404);
+        assert.deepEqual(response.body, { error: 'Credencial no encontrada' });
+      }
+    });
   });
 });

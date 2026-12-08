@@ -12,26 +12,74 @@ const { estadoDispositivosSchema } = require('../mcp.schemas');
 
 const router = express.Router();
 
+function hostConfigurationError(variableName) {
+  return new Error(
+    `Configuración de host MCP inválida en ${variableName}; use un hostname sin puerto o una URL http(s) de origen sin ruta ni credenciales.`,
+  );
+}
+
+function parseConfiguredHostname(value, variableName) {
+  const trimmed = value.trim();
+  if (/^https?:\/\//i.test(trimmed)) {
+    try {
+      const url = new URL(trimmed);
+      if (
+        !url.hostname
+        || url.username
+        || url.password
+        || url.pathname !== '/'
+        || url.search
+        || url.hash
+      ) {
+        throw hostConfigurationError(variableName);
+      }
+      return url.hostname;
+    } catch {
+      throw hostConfigurationError(variableName);
+    }
+  }
+
+  const bracketedIpv6 = /^\[[\da-f:.]+\]$/i.test(trimmed);
+  if (trimmed.includes(':') && !bracketedIpv6) {
+    throw hostConfigurationError(variableName);
+  }
+
+  try {
+    const url = new URL(`http://${trimmed}`);
+    if (
+      !url.hostname
+      || url.username
+      || url.password
+      || url.port
+      || url.pathname !== '/'
+      || url.search
+      || url.hash
+    ) {
+      throw hostConfigurationError(variableName);
+    }
+    return url.hostname;
+  } catch {
+    throw hostConfigurationError(variableName);
+  }
+}
+
 function allowedHostnames() {
   const defaults = process.env.NODE_ENV === 'production'
     ? []
     : ['localhost', '127.0.0.1', '[::1]'];
   const configured = [
-    process.env.MCP_ALLOWED_HOSTS,
-    process.env.PUBLIC_HOST,
-    process.env.WEB_PUBLIC_HOST,
-    process.env.CORS_ORIGIN,
-  ]
-    .filter(Boolean)
-    .flatMap((value) => value.split(','))
-    .map((value) => {
-      const trimmed = value.trim();
-      if (/^https?:\/\//i.test(trimmed)) {
-        return new URL(trimmed).hostname;
-      }
-      return trimmed;
-    })
-    .filter(Boolean);
+    ['MCP_ALLOWED_HOSTS', process.env.MCP_ALLOWED_HOSTS],
+    ['PUBLIC_HOST', process.env.PUBLIC_HOST],
+    ['WEB_PUBLIC_HOST', process.env.WEB_PUBLIC_HOST],
+    ['CORS_ORIGIN', process.env.CORS_ORIGIN],
+  ].flatMap(([variableName, value]) => (
+    value
+      ? value.split(',')
+        .map((entry) => entry.trim())
+        .filter(Boolean)
+        .map((entry) => parseConfiguredHostname(entry, variableName))
+      : []
+  ));
   return [...new Set([...defaults, ...configured])];
 }
 
