@@ -1,5 +1,16 @@
 const pool = require('../config/db');
 
+const ACTIVIDAD_SQL = `
+  SELECT id, cliente_id, usuario_id, usuario_username, accion, entidad,
+         entidad_id, detalle, timestamp, 'auditoria'::varchar AS origen
+  FROM auditoria
+  WHERE accion <> 'cambiar_estado_alerta'
+  UNION ALL
+  SELECT id, cliente_id, usuario_id, usuario_username, accion, 'alerta'::varchar AS entidad,
+         alerta_id::varchar AS entidad_id, detalle, timestamp, 'alerta_acciones'::varchar AS origen
+  FROM alerta_acciones
+`;
+
 // Registra una acción administrativa  alta/baja/edición de
 // dispositivos, umbrales o usuarios. Se llama DESPUÉS de que la operación
 // real ya se confirmó, y a propósito no relanza el error si falla: un
@@ -47,11 +58,29 @@ async function registrarOperacionDispositivo({ clienteId, accion, codigo }) {
   });
 }
 
-async function listar({ clienteId, entidad, accion, pagina, limite, fechaDesde, fechaHasta } = {}) {
-  const limiteSeguro = Math.min(Math.max(parseInt(limite, 10) || 20, 1), 200);
-  const paginaSegura = Math.max(parseInt(pagina, 10) || 1, 1);
-  const offset = (paginaSegura - 1) * limiteSeguro;
+async function registrarExportacionEnTransaccion(client, {
+  clienteId,
+  usuarioId,
+  usuarioUsername,
+  categoria,
+  filtros,
+  filas,
+}) {
+  await client.query(
+    `INSERT INTO auditoria
+       (cliente_id, usuario_id, usuario_username, accion, entidad, entidad_id, detalle)
+     VALUES ($1, $2, $3, 'exportar_csv', 'exportacion', $4, $5)`,
+    [
+      clienteId,
+      usuarioId,
+      usuarioUsername,
+      categoria,
+      JSON.stringify({ filtros, filas }),
+    ],
+  );
+}
 
+function construirFiltrosActividad({ clienteId, entidad, accion, fechaDesde, fechaHasta } = {}) {
   const condiciones = ['cliente_id = $1'];
   const params = [clienteId];
 
@@ -72,21 +101,43 @@ async function listar({ clienteId, entidad, accion, pagina, limite, fechaDesde, 
     condiciones.push(`timestamp < ($${params.length}::date + INTERVAL '1 day')`);
   }
 
-  const where = `WHERE ${condiciones.join(' AND ')}`;
-  const actividad = `
-    SELECT id, cliente_id, usuario_id, usuario_username, accion, entidad,
-           entidad_id, detalle, timestamp, 'auditoria'::varchar AS origen
-    FROM auditoria
-    WHERE accion <> 'cambiar_estado_alerta'
-    UNION ALL
-    SELECT id, cliente_id, usuario_id, usuario_username, accion, 'alerta'::varchar AS entidad,
-           alerta_id::varchar AS entidad_id, detalle, timestamp, 'alerta_acciones'::varchar AS origen
-    FROM alerta_acciones
-  `;
+  return { where: `WHERE ${condiciones.join(' AND ')}`, params };
+}
+
+async function contarParaExportacion(client, filtros) {
+  const { where, params } = construirFiltrosActividad(filtros);
+  const result = await client.query(
+    `SELECT COUNT(*) FROM (${ACTIVIDAD_SQL}) actividad ${where}`,
+    params,
+  );
+  return Number(result.rows[0].count);
+}
+
+async function listarParaExportacion(client, filtros, limite, offset) {
+  const { where, params } = construirFiltrosActividad(filtros);
+  const dataParams = [...params, limite, offset];
+  const result = await client.query(
+    `SELECT id, cliente_id, usuario_id, usuario_username, accion, entidad,
+            entidad_id, detalle, timestamp, origen
+     FROM (${ACTIVIDAD_SQL}) actividad ${where}
+     ORDER BY timestamp DESC, id DESC, origen DESC
+     LIMIT $${dataParams.length - 1} OFFSET $${dataParams.length}`,
+    dataParams,
+  );
+  return result.rows;
+}
+
+async function listar({ clienteId, entidad, accion, pagina, limite, fechaDesde, fechaHasta } = {}) {
+  const limiteSeguro = Math.min(Math.max(parseInt(limite, 10) || 20, 1), 200);
+  const paginaSegura = Math.max(parseInt(pagina, 10) || 1, 1);
+  const offset = (paginaSegura - 1) * limiteSeguro;
+  const { where, params } = construirFiltrosActividad({
+    clienteId, entidad, accion, fechaDesde, fechaHasta,
+  });
 
   const totalResult = await pool.query(
-    `SELECT COUNT(*) FROM (${actividad}) actividad ${where}`,
-    params
+    `SELECT COUNT(*) FROM (${ACTIVIDAD_SQL}) actividad ${where}`,
+    params,
   );
   const total = parseInt(totalResult.rows[0].count, 10);
 
@@ -94,10 +145,10 @@ async function listar({ clienteId, entidad, accion, pagina, limite, fechaDesde, 
   const dataResult = await pool.query(
     `SELECT id, cliente_id, usuario_id, usuario_username, accion, entidad,
             entidad_id, detalle, timestamp, origen
-     FROM (${actividad}) actividad ${where}
+     FROM (${ACTIVIDAD_SQL}) actividad ${where}
      ORDER BY timestamp DESC, id DESC, origen DESC
      LIMIT $${dataParams.length - 1} OFFSET $${dataParams.length}`,
-    dataParams
+    dataParams,
   );
 
   return {
@@ -109,4 +160,12 @@ async function listar({ clienteId, entidad, accion, pagina, limite, fechaDesde, 
   };
 }
 
-module.exports = { registrar, registrarEnTransaccion, registrarOperacionDispositivo, listar };
+module.exports = {
+  registrar,
+  registrarEnTransaccion,
+  registrarOperacionDispositivo,
+  registrarExportacionEnTransaccion,
+  listar,
+  contarParaExportacion,
+  listarParaExportacion,
+};

@@ -1,6 +1,7 @@
 const pool = require('../config/db');
+const { HISTORICO_TIME_ZONE } = require('../config/historicoTimeZone');
 const DAY_MS = 24 * 60 * 60 * 1000;
-const TIME_ZONE = process.env.HISTORICO_TIME_ZONE || 'America/Argentina/Buenos_Aires';
+const TIME_ZONE = HISTORICO_TIME_ZONE;
 const dateFormatter = new Intl.DateTimeFormat('en-US', {
   timeZone: TIME_ZONE,
   year: 'numeric',
@@ -89,13 +90,7 @@ function agregarFiltroFechas(condiciones, params, fechaDesde, fechaHasta, alias)
   }
 }
 
-async function listar({ dispositivo, pagina, limite, fechaDesde, fechaHasta, clienteId }) {
-  const rango = !fechaDesde && !fechaHasta && pagina === undefined
-    ? { fechaDesde, fechaHasta }
-    : rangoEfectivo(fechaDesde, fechaHasta);
-  const paginaSegura = Math.max(parseInt(pagina, 10) || 1, 1);
-  const limiteSeguro = Math.min(Math.max(parseInt(limite, 10) || 100, 1), 1000);
-
+function construirFiltrosLecturas({ dispositivo, fechaDesde, fechaHasta, clienteId }) {
   const condiciones = ['l.cliente_id = $1'];
   const params = [clienteId];
 
@@ -103,7 +98,24 @@ async function listar({ dispositivo, pagina, limite, fechaDesde, fechaHasta, cli
     params.push(dispositivo);
     condiciones.push(`l.dispositivo_codigo = $${params.length}`);
   }
-  agregarFiltroFechas(condiciones, params, rango.fechaDesde, rango.fechaHasta, 'l');
+  agregarFiltroFechas(condiciones, params, fechaDesde, fechaHasta, 'l');
+
+  return { condiciones, params };
+}
+
+async function listar({ dispositivo, pagina, limite, fechaDesde, fechaHasta, clienteId }) {
+  const rango = !fechaDesde && !fechaHasta && pagina === undefined
+    ? { fechaDesde, fechaHasta }
+    : rangoEfectivo(fechaDesde, fechaHasta);
+  const paginaSegura = Math.max(parseInt(pagina, 10) || 1, 1);
+  const limiteSeguro = Math.min(Math.max(parseInt(limite, 10) || 100, 1), 1000);
+
+  const { condiciones, params } = construirFiltrosLecturas({
+    dispositivo,
+    fechaDesde: rango.fechaDesde,
+    fechaHasta: rango.fechaHasta,
+    clienteId,
+  });
 
   params.push(limiteSeguro);
   const limiteParam = params.length;
@@ -147,6 +159,34 @@ async function listar({ dispositivo, pagina, limite, fechaDesde, fechaHasta, cli
     fechaDesde: rango.fechaDesde || null,
     fechaHasta: rango.fechaHasta || null,
   };
+}
+
+async function contarParaExportacion(client, filtros) {
+  const { condiciones, params } = construirFiltrosLecturas(filtros);
+  const result = await client.query(
+    `SELECT COUNT(*) FROM lecturas l WHERE ${condiciones.join(' AND ')}`,
+    params,
+  );
+  return Number(result.rows[0].count);
+}
+
+async function listarParaExportacion(client, filtros, limite, offset) {
+  const { condiciones, params } = construirFiltrosLecturas(filtros);
+  params.push(limite);
+  const limiteParam = params.length;
+  params.push(offset);
+  const offsetParam = params.length;
+  const result = await client.query(
+    `SELECT l.*, d.nombre, d.ubicacion
+     FROM lecturas l
+     LEFT JOIN dispositivos d
+       ON l.dispositivo_codigo = d.codigo AND l.cliente_id = d.cliente_id
+     WHERE ${condiciones.join(' AND ')}
+     ORDER BY l.timestamp DESC, l.dispositivo_codigo ASC, l.id DESC
+     LIMIT $${limiteParam} OFFSET $${offsetParam}`,
+    params,
+  );
+  return result.rows;
 }
 
 async function ultimaPorDispositivo(clienteId) {
@@ -204,6 +244,8 @@ async function listarAgregado({ dispositivo, periodo, fechaDesde, fechaHasta, cl
 module.exports = {
   guardar,
   listar,
+  contarParaExportacion,
+  listarParaExportacion,
   ultimaPorDispositivo,
   listarAgregado,
 };

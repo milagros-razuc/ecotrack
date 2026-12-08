@@ -142,16 +142,16 @@ audit record for all three export categories.
 
 ### Tests for User Story 5
 
-- [ ] T029 [P] [US5] Add export contract/integration cases for role enforcement, required range, row cap, BOM, delimiter, decimal, timestamp, formula neutralization, client isolation, and successful audit metadata in `backend/src/test/exportaciones-csv.integration.test.js`.
-- [ ] T030 [P] [US5] Add UI checks that only admin sees export actions and that filters are passed through in `frontend/shared/export-controls.test.js`.
+- [X] T029 [P] [US5] Add export contract/integration cases for role enforcement, required range, hard 200,000-row cap and no partial response, five exports per minute across endpoints, BOM, delimiter, decimal, timestamp, all formula prefixes, client isolation, and successful audit metadata in `backend/src/test/exportaciones-csv.integration.test.js`.
+- [X] T030 [P] [US5] Add UI checks that only admin sees export actions, current filters and separator are passed through, and errors are accessible in `frontend/shared/export-controls.test.js`.
 
 ### Implementation for User Story 5
 
-- [ ] T031 [US5] Implement a streaming CSV formatter with preflight row cap, UTF-8 BOM, ISO timestamps with offset, decimal point, selectable delimiter, and formula neutralization in `backend/src/services/csv-export.service.js`.
-- [ ] T032 [US5] Add tenant-scoped, admin-only reading, alert, and activity exports using the corresponding screen filters and required date bounds in `backend/src/routes/lecturas.js`, `backend/src/routes/alertas.js`, `backend/src/routes/auditoria.js`, `backend/src/services/csv-export.service.js`, `backend/src/services/lecturas.service.js`, `backend/src/services/alertas.service.js`, and `backend/src/services/auditoria.service.js`.
-- [ ] T033 [US5] Record successful export actor, tenant, category, filters, and row count without CSV content in `backend/src/services/auditoria.service.js`.
-- [ ] T034 [US5] Add admin-only export controls using the active screen filters in `frontend/historico.html`, `frontend/auditor.html`, and `frontend/shared/app.js`.
-- [ ] T035 [US5] Run focused export tests for all three categories and commit point 6 with explicit paths after confirming no partial response on cap failure in `backend/src/test/exportaciones-csv.integration.test.js`.
+- [X] T031 [US5] Implement a streaming CSV formatter with a fixed 200,000-row preflight cap, UTF-8 BOM, ISO timestamps in the configured time zone with offset, decimal point, selectable delimiter, and formula neutralization in `backend/src/services/csv-export.service.js`.
+- [X] T032 [US5] Add tenant-scoped, admin-only reading, alert, and activity exports using the corresponding screen filters and required date bounds, with a shared five-per-minute user limit, in `backend/src/routes/lecturas.js`, `backend/src/routes/alertas.js`, `backend/src/routes/auditoria.js`, `backend/src/services/csv-export.service.js`, `backend/src/services/lecturas.service.js`, `backend/src/services/alertas.service.js`, and `backend/src/services/auditoria.service.js`.
+- [X] T033 [US5] Record successful export actor, tenant, category, filters, and row count without CSV content in `backend/src/services/auditoria.service.js`.
+- [X] T034 [US5] Add admin-only export controls using the active screen filters and accessible error/download behavior in `frontend/historico.html`, `frontend/auditor.html`, and `frontend/shared/app.js`.
+- [X] T035 [US5] Run focused export and related regression tests for all three categories, confirming no partial response on cap failure, then commit point 6 with explicit paths in `backend/src/test/exportaciones-csv.integration.test.js`.
 
 **Checkpoint**: All three exports are admin-only, tenant-scoped, filter
 consistent, streamed, and auditable without storing exported content.

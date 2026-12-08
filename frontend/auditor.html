@@ -115,7 +115,16 @@
           </select>
           <label for="filtro-busqueda" class="sr-only">Buscar alerta por dispositivo o variable</label>
           <input id="filtro-busqueda" type="search" maxlength="100" onchange="cambiarFiltro()" placeholder="Código, nombre, ubicación o variable" class="min-h-11 text-body-sm border border-outline-variant rounded-lg px-3 py-2 bg-surface-container-low outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"/>
+          <div class="flex items-center gap-2" data-admin-only>
+            <label for="separador-alertas" class="sr-only">Separador CSV de alertas</label>
+            <select id="separador-alertas" class="min-h-11 text-body-sm border border-outline-variant rounded-lg px-3 py-2 bg-surface-container-low focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+              <option value=",">Coma</option>
+              <option value=";">Punto y coma</option>
+            </select>
+            <button id="btn-exportar-alertas" type="button" onclick="exportarAlertasCsv()" data-admin-only class="min-h-11 px-3 rounded-lg bg-primary text-on-primary text-body-sm font-label-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">Exportar CSV</button>
+          </div>
         </div>
+        <p id="error-exportar-alertas" role="alert" class="hidden mb-stack-md text-body-sm text-error"></p>
 
         <!-- Tabla de alertas -->
         <section class="bg-white precision-border rounded overflow-hidden">
@@ -179,16 +188,27 @@
       <div id="vista-actividad" class="hidden">
         <div class="flex flex-wrap items-center gap-3 mb-stack-lg">
           <div class="flex items-center gap-2">
-            <label class="text-label-bold text-on-surface-variant uppercase">Desde</label>
-            <input type="date" id="act-filtro-desde" onchange="cambiarFiltroActividad()" class="text-body-sm border border-outline-variant rounded-lg px-3 py-2 bg-surface-container-low outline-none"/>
+            <label for="act-filtro-desde" class="text-label-bold text-on-surface-variant uppercase">Desde</label>
+            <input type="date" id="act-filtro-desde" onchange="cambiarFiltroActividad()" class="min-h-11 text-body-sm border border-outline-variant rounded-lg px-3 py-2 bg-surface-container-low outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"/>
           </div>
           <div class="flex items-center gap-2">
-            <label class="text-label-bold text-on-surface-variant uppercase">Hasta</label>
-            <input type="date" id="act-filtro-hasta" onchange="cambiarFiltroActividad()" class="text-body-sm border border-outline-variant rounded-lg px-3 py-2 bg-surface-container-low outline-none"/>
+            <label for="act-filtro-hasta" class="text-label-bold text-on-surface-variant uppercase">Hasta</label>
+            <input type="date" id="act-filtro-hasta" onchange="cambiarFiltroActividad()" class="min-h-11 text-body-sm border border-outline-variant rounded-lg px-3 py-2 bg-surface-container-low outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"/>
           </div>
-          <button onclick="limpiarFiltroFechasActividad()" class="text-body-sm text-on-surface-variant hover:underline">Limpiar fechas</button>
-          <input id="act-filtro-entidad" onkeyup="debounceFiltroActividad()" placeholder="Entidad (ej: dispositivo)" class="text-body-sm border border-outline-variant rounded-lg px-3 py-2 bg-surface-container-low outline-none w-44"/>
-          <input id="act-filtro-accion" onkeyup="debounceFiltroActividad()" placeholder="Acción (ej: crear)" class="text-body-sm border border-outline-variant rounded-lg px-3 py-2 bg-surface-container-low outline-none w-44"/>
+          <button onclick="limpiarFiltroFechasActividad()" class="min-h-11 px-3 text-body-sm text-on-surface-variant hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">Limpiar fechas</button>
+          <label for="act-filtro-entidad" class="sr-only">Filtrar por entidad</label>
+          <input id="act-filtro-entidad" onkeyup="debounceFiltroActividad()" placeholder="Entidad (ej: dispositivo)" class="min-h-11 text-body-sm border border-outline-variant rounded-lg px-3 py-2 bg-surface-container-low outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary w-44"/>
+          <label for="act-filtro-accion" class="sr-only">Filtrar por acción</label>
+          <input id="act-filtro-accion" onkeyup="debounceFiltroActividad()" placeholder="Acción (ej: crear)" class="min-h-11 text-body-sm border border-outline-variant rounded-lg px-3 py-2 bg-surface-container-low outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary w-44"/>
+          <div class="flex items-center gap-2" data-admin-only>
+            <label for="separador-actividad" class="sr-only">Separador CSV del registro</label>
+            <select id="separador-actividad" class="min-h-11 text-body-sm border border-outline-variant rounded-lg px-3 py-2 bg-surface-container-low focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+              <option value=",">Coma</option>
+              <option value=";">Punto y coma</option>
+            </select>
+            <button id="btn-exportar-actividad" type="button" onclick="exportarActividadCsv()" data-admin-only class="min-h-11 px-3 rounded-lg bg-primary text-on-primary text-body-sm font-label-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">Exportar CSV</button>
+          </div>
+          <p id="error-exportar-actividad" role="alert" class="hidden basis-full text-body-sm text-error"></p>
         </div>
 
         <section class="bg-white precision-border rounded overflow-hidden">
@@ -211,10 +231,10 @@
           <div class="px-6 py-4 flex justify-between items-center bg-white border-t border-outline-variant">
             <span id="act-info-paginacion" class="text-body-sm text-on-surface-variant">—</span>
             <div class="flex gap-2">
-              <button id="act-btn-prev" onclick="cambiarPaginaActividad(-1)" class="p-2 border border-outline-variant hover:bg-surface-container transition-colors disabled:opacity-40" disabled>
+              <button id="act-btn-prev" onclick="cambiarPaginaActividad(-1)" class="min-h-11 min-w-11 p-2 border border-outline-variant hover:bg-surface-container transition-colors disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" aria-label="Página anterior" disabled>
                 <span class="material-symbols-outlined">chevron_left</span>
               </button>
-              <button id="act-btn-next" onclick="cambiarPaginaActividad(1)" class="p-2 border border-outline-variant hover:bg-surface-container transition-colors disabled:opacity-40">
+              <button id="act-btn-next" onclick="cambiarPaginaActividad(1)" class="min-h-11 min-w-11 p-2 border border-outline-variant hover:bg-surface-container transition-colors disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" aria-label="Página siguiente">
                 <span class="material-symbols-outlined">chevron_right</span>
               </button>
             </div>
@@ -303,6 +323,31 @@ async function cargarDispositivos() {
 function cambiarFiltro() {
   paginaActual = 1;
   cargarAlertas();
+}
+
+async function exportarAlertasCsv() {
+  const parametros = {
+    separador: document.getElementById('separador-alertas').value,
+  };
+  const filtros = {
+    dispositivo: document.getElementById('filtro-dispositivo').value,
+    estado: document.getElementById('filtro-estado').value,
+    variable: document.getElementById('filtro-variable').value,
+    busqueda: document.getElementById('filtro-busqueda').value.trim(),
+    fechaDesde: document.getElementById('filtro-desde').value,
+    fechaHasta: document.getElementById('filtro-hasta').value,
+  };
+  Object.entries(filtros).forEach(([clave, valor]) => {
+    if (valor) parametros[clave] = valor;
+  });
+
+  const { fechaDesde = '', fechaHasta = '' } = filtros;
+  await descargarCsvAutorizado(
+    '/api/alertas/exportar.csv',
+    parametros,
+    `alertas-${fechaDesde}-${fechaHasta}.csv`,
+    'error-exportar-alertas',
+  );
 }
 
 function limpiarFiltroFechas() {
@@ -628,6 +673,28 @@ function debounceFiltroActividad() {
 function cambiarFiltroActividad() {
   actPaginaActual = 1;
   cargarActividad();
+}
+
+async function exportarActividadCsv() {
+  const filtros = {
+    fechaDesde: document.getElementById('act-filtro-desde').value,
+    fechaHasta: document.getElementById('act-filtro-hasta').value,
+    entidad: document.getElementById('act-filtro-entidad').value.trim(),
+    accion: document.getElementById('act-filtro-accion').value.trim(),
+  };
+  const parametros = {
+    separador: document.getElementById('separador-actividad').value,
+  };
+  Object.entries(filtros).forEach(([clave, valor]) => {
+    if (valor) parametros[clave] = valor;
+  });
+
+  await descargarCsvAutorizado(
+    '/api/auditoria/exportar.csv',
+    parametros,
+    `actividad-${filtros.fechaDesde}-${filtros.fechaHasta}.csv`,
+    'error-exportar-actividad',
+  );
 }
 
 function limpiarFiltroFechasActividad() {

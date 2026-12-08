@@ -44,6 +44,15 @@
       <select id="select-dispositivo" onchange="onCambiarDispositivo()" class="filtro-select min-h-11 text-body-sm border border-outline-variant rounded-lg px-3 py-2 bg-surface-container-low outline-none transition">
         <option value="">Todos los dispositivos</option>
       </select>
+      <div class="flex items-center gap-2" data-admin-only>
+        <label for="separador-lecturas" class="sr-only">Separador CSV</label>
+        <select id="separador-lecturas" class="min-h-11 text-body-sm border border-outline-variant rounded-lg px-3 py-2 bg-surface-container-low focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+          <option value=",">Coma</option>
+          <option value=";">Punto y coma</option>
+        </select>
+        <button id="btn-exportar-lecturas" type="button" onclick="exportarLecturasCsv()" data-admin-only class="min-h-11 px-3 rounded-lg bg-primary text-on-primary text-body-sm font-label-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">Exportar CSV</button>
+      </div>
+      <p id="error-exportar-lecturas" role="alert" class="hidden basis-full text-body-sm text-error"></p>
       <button onclick="toggleDark()" id="btn-dark" class="p-2 text-on-surface-variant hover:bg-surface-container-high rounded-full transition-colors" title="Modo oscuro">
         <span class="material-symbols-outlined">dark_mode</span>
       </button>
@@ -215,6 +224,25 @@ function onCambiarFiltro() {
   actualizarLabelRango();
   cargarHistorico();
   cargarRegistros();
+}
+
+async function exportarLecturasCsv() {
+  const fechaDesde = document.getElementById('filtro-desde').value;
+  const fechaHasta = document.getElementById('filtro-hasta').value;
+  const dispositivo = document.getElementById('select-dispositivo').value;
+  const parametros = {
+    separador: document.getElementById('separador-lecturas').value,
+  };
+  if (fechaDesde) parametros.fechaDesde = fechaDesde;
+  if (fechaHasta) parametros.fechaHasta = fechaHasta;
+  if (dispositivo) parametros.dispositivo = dispositivo;
+
+  await descargarCsvAutorizado(
+    '/api/lecturas/exportar.csv',
+    parametros,
+    `lecturas-${fechaDesde}-${fechaHasta}.csv`,
+    'error-exportar-lecturas',
+  );
 }
 
 function limpiarFiltroFechas() {

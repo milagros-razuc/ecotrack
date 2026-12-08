@@ -41,6 +41,53 @@ const rangoFechasLecturasSchema = z.object({
   }
 });
 
+const rangoExportacionShape = {
+  fechaDesde: fechaLecturaSchema,
+  fechaHasta: fechaLecturaSchema,
+  separador: z.enum([',', ';']).default(','),
+};
+
+function validarOrdenFechasExportacion(data, context) {
+  if (data.fechaDesde > data.fechaHasta) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['fechaHasta'],
+      message: 'fechaDesde no puede ser posterior a fechaHasta',
+    });
+  }
+}
+
+const exportLecturasQuerySchema = z.object({
+  ...rangoExportacionShape,
+  dispositivo: z.string().min(1).max(100).optional(),
+}).strict().superRefine((data, context) => {
+  validarOrdenFechasExportacion(data, context);
+  const desde = Date.parse(`${data.fechaDesde}T00:00:00Z`);
+  const hasta = Date.parse(`${data.fechaHasta}T00:00:00Z`);
+  const dias = (hasta - desde) / (24 * 60 * 60 * 1000);
+  if (dias > 366) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['fechaHasta'],
+      message: 'El rango de fechas no puede superar los 366 días',
+    });
+  }
+});
+
+const exportAlertasQuerySchema = z.object({
+  ...rangoExportacionShape,
+  dispositivo: z.string().min(1).max(100).optional(),
+  estado: z.enum(['pendiente', 'atendida']).optional(),
+  variable: z.enum(['temperatura', 'humedad', 'luminosidad']).optional(),
+  busqueda: z.string().trim().max(100).optional(),
+}).strict().superRefine(validarOrdenFechasExportacion);
+
+const exportAuditoriaQuerySchema = z.object({
+  ...rangoExportacionShape,
+  entidad: z.string().trim().min(1).max(100).optional(),
+  accion: z.string().trim().min(1).max(100).optional(),
+}).strict().superRefine(validarOrdenFechasExportacion);
+
 const loginSchema = z.object({
   username: z.string().min(1),
   password: z.string().min(1),
@@ -252,4 +299,7 @@ module.exports = {
   provisionarDispositivosSchema,
   crearClienteAdminSchema,
   rangoFechasLecturasSchema,
+  exportLecturasQuerySchema,
+  exportAlertasQuerySchema,
+  exportAuditoriaQuerySchema,
 };

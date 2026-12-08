@@ -50,6 +50,43 @@ function manejarNoAutorizado() {
   cerrarSesion();
 }
 
+async function descargarCsvAutorizado(endpoint, parametros, nombreArchivo, mensajeId) {
+  const mensaje = document.getElementById(mensajeId);
+  if (mensaje) {
+    mensaje.textContent = '';
+    mensaje.classList.add('hidden');
+  }
+
+  try {
+    const query = new URLSearchParams(parametros);
+    const response = await fetch(`${API}${endpoint}?${query}`, {
+      headers: { Authorization: token },
+    });
+    if (response.status === 401) return manejarNoAutorizado();
+    if (!response.ok) {
+      const resultado = await response.json().catch(() => ({}));
+      throw new Error(resultado.error || `No se pudo exportar el CSV (HTTP ${response.status})`);
+    }
+
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const enlace = document.createElement('a');
+    enlace.href = url;
+    enlace.download = nombreArchivo;
+    document.body.appendChild(enlace);
+    enlace.click();
+    enlace.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (error) {
+    console.error('Error exportando CSV:', error);
+    if (!mensaje) throw error;
+    mensaje.textContent = error instanceof Error ? error.message : 'No se pudo exportar el CSV.';
+    mensaje.classList.remove('hidden');
+  }
+}
+
+window.descargarCsvAutorizado = descargarCsvAutorizado;
+
 // ─── Conexión Socket.IO (tiempo real) ──────────────────────────────────
 // Requiere que la página cargue el cliente de Socket.IO ANTES de este
 // script, por ejemplo:

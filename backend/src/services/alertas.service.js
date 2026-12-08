@@ -171,14 +171,10 @@ async function evaluarEpisodio({
   }
 }
 
-async function listar({
-  dispositivo, estado, variable, pagina, limite, clienteId, fechaDesde, fechaHasta, busqueda,
+function construirFiltrosListado({
+  dispositivo, estado, variable, clienteId, fechaDesde, fechaHasta, busqueda,
 } = {}) {
-  const limiteSeguro = Math.min(Math.max(parseInt(limite, 10) || 20, 1), 200);
-  const paginaSegura = Math.max(parseInt(pagina, 10) || 1, 1);
-  const offset = (paginaSegura - 1) * limiteSeguro;
   const busquedaNormalizada = typeof busqueda === 'string' ? busqueda.trim() : '';
-
   const condiciones = ['a.cliente_id = $1'];
   const params = [clienteId];
 
@@ -220,6 +216,53 @@ async function listar({
   const where = `WHERE ${condiciones.join(' AND ')}`;
   const joinDispositivo = `LEFT JOIN dispositivos d
     ON d.codigo = a.dispositivo_codigo AND d.cliente_id = a.cliente_id`;
+  return { where, params, joinDispositivo, busquedaNormalizada };
+}
+
+async function contarParaExportacion(client, filtros) {
+  const { where, params, joinDispositivo, busquedaNormalizada } = construirFiltrosListado(filtros);
+  const result = await client.query(
+    `SELECT COUNT(*) FROM alertas a
+     ${busquedaNormalizada ? joinDispositivo : ''}
+     ${where}`,
+    params,
+  );
+  return Number(result.rows[0].count);
+}
+
+async function listarParaExportacion(client, filtros, limite, offset) {
+  const { where, params, joinDispositivo } = construirFiltrosListado(filtros);
+  const dataParams = [...params, limite, offset];
+  const result = await client.query(
+    `SELECT a.*, d.nombre, d.ubicacion,
+            ultima.usuario_username AS ultima_accion_usuario,
+            ultima.timestamp AS ultima_accion_fecha
+     FROM alertas a
+     ${joinDispositivo}
+     LEFT JOIN LATERAL (
+       SELECT aa.usuario_username, aa.timestamp
+       FROM alerta_acciones aa
+       WHERE aa.alerta_id = a.id AND aa.cliente_id = a.cliente_id
+       ORDER BY aa.timestamp DESC, aa.id DESC
+       LIMIT 1
+     ) ultima ON true
+     ${where}
+     ORDER BY a.timestamp DESC, a.id DESC
+     LIMIT $${dataParams.length - 1} OFFSET $${dataParams.length}`,
+    dataParams,
+  );
+  return result.rows;
+}
+
+async function listar({
+  dispositivo, estado, variable, pagina, limite, clienteId, fechaDesde, fechaHasta, busqueda,
+} = {}) {
+  const limiteSeguro = Math.min(Math.max(parseInt(limite, 10) || 20, 1), 200);
+  const paginaSegura = Math.max(parseInt(pagina, 10) || 1, 1);
+  const offset = (paginaSegura - 1) * limiteSeguro;
+  const { where, params, joinDispositivo, busquedaNormalizada } = construirFiltrosListado({
+    dispositivo, estado, variable, clienteId, fechaDesde, fechaHasta, busqueda,
+  });
 
   const totalResult = await pool.query(
     `SELECT COUNT(*) FROM alertas a
@@ -387,6 +430,8 @@ module.exports = {
   registrar,
   evaluarEpisodio,
   listar,
+  contarParaExportacion,
+  listarParaExportacion,
   obtenerPorId,
   agregarComentario,
   actualizarEstado,
