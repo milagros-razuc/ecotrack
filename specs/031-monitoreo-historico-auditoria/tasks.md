@@ -176,13 +176,13 @@ initializer and runner and verify there are no duplicates.
 
 ### Tests for User Story 6
 
-- [ ] T039 [P] [US6] Add a fresh-isolated-test-database startup test for missing OTA tables and migration ledger, repeated initializer, and runner compatibility in `backend/src/test/device-ota.test.js`.
+- [X] T039 [P] [US6] Add a fresh-isolated-test-database startup test for missing OTA tables and migration ledger, repeated initializer, and runner compatibility in `backend/src/test/device-ota.test.js`.
 
 ### Implementation for User Story 6
 
-- [ ] T040 [US6] Make `backend/src/config/migrate.js` ensure OTA schema and canonical `024_device_ota` registration idempotently while skipping work already completed by the runner.
-- [ ] T041 [US6] Run the isolated fresh-database test and inspect the complete final OTA diff; show the diff and wait for explicit user approval before staging or committing any path in `backend/src/config/migrate.js` or `backend/src/test/device-ota.test.js`.
-- [ ] T042 [US6] After approval only, commit the startup OTA correction separately with explicit paths and the passing fresh-database test in `backend/src/test/device-ota.test.js`.
+- [X] T040 [US6] Make `backend/src/config/migrate.js` ensure OTA schema and canonical `024_device_ota` registration idempotently while skipping work already completed by the runner.
+- [X] T041 [US6] Run the isolated fresh-database test and inspect the complete final OTA diff; show the diff and wait for explicit user approval before staging or committing any path in `backend/src/config/migrate.js` or `backend/src/test/device-ota.test.js`.
+- [X] T042 [US6] After approval only, commit the startup OTA correction separately with explicit paths and the passing fresh-database test in `backend/src/test/device-ota.test.js`.
 
 ## Dependencies & Execution Order
 
