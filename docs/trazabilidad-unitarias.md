@@ -317,6 +317,26 @@ $env:NODE_ENV = 'test'; $env:DOTENV_CONFIG_PATH = '.env.test'; $env:NODE_OPTIONS
 
 Resultado observado: 41 tests, 41 aprobados, 0 fallidos, 0 cancelados y 0 TODO.
 
+### SDK MCP y aislamiento de Zod — 2026-12-08
+
+Prueba de compatibilidad y regresión de esquemas ejecutada desde `backend/`,
+cargando únicamente `.env.test`:
+
+```text
+$env:NODE_ENV = 'test'; $env:DOTENV_CONFIG_PATH = '.env.test'; $env:NODE_OPTIONS = '--require=dotenv/config'; node --test --test-concurrency=1 src/test/mcp-zod-compatibility.test.js src/test/schemas.test.js
+```
+
+Resultado observado: 42 tests, 42 aprobados, 0 fallidos, 0 cancelados y 0 TODO.
+El test nuevo confirmó `zod@3.25.76` compartido sin cambios, `zod4@4.6.7`
+aislado y los esquemas MCP instanciados con el alias.
+
+`npm.cmd audit --json` antes y después de T005 terminó con código 1 y el mismo
+resultado: 6 High, 0 Critical, 0 Moderate y 0 Low. Los seis paquetes
+vulnerables preexistentes fueron `engine.io`, `engine.io-client`,
+`socket.io-adapter`, `socket.io-client`, `ws` y `zod`; no se añadieron avisos.
+`npm.cmd ls` verificó las versiones fijadas del SDK MCP y los overrides de
+`hono@4.13.16` y `@hono/node-server@2.1.6`.
+
 Suite CI completa ejecutada desde `backend/`, con `NODE_ENV=test` y la base de
 pruebas en `127.0.0.1:5434/ecotrack_test`:
 

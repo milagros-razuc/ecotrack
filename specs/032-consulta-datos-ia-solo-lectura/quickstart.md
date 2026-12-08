@@ -38,6 +38,21 @@ hallazgos: zod y la cadena socket.io/engine.io/ws
 
 Estos hallazgos preexistentes no se corrigen ni se silencian como parte de T005. Después de actualizar el manifest y lockfile se ejecutará el mismo comando y se registrará el resultado real; el criterio es que el cambio MCP no agregue hallazgos o severidad a la línea base, no que el audit total pase a cero.
 
+Auditoría **después** de T005, ejecutada desde `backend/` el 2026-12-08:
+
+```text
+npm.cmd audit --json
+exit code: 1
+high: 6; critical: 0; moderate: 0; low: 0
+hallazgos: engine.io, engine.io-client, socket.io-adapter, socket.io-client, ws y zod
+```
+
+La severidad, cantidad y paquetes vulnerables coinciden con la línea base; el
+cambio MCP no añadió hallazgos. `npm ls` confirmó `@modelcontextprotocol/server@2.4.0`,
+`@modelcontextprotocol/express@2.0.2`, `@modelcontextprotocol/node@2.1.2`,
+`zod@3.25.76`, el alias `zod4@4.6.7`, `hono@4.13.16` y
+`@hono/node-server@2.1.6`. La versión compartida de Zod quedó intacta.
+
 ## Comandos focalizados previstos
 
 Desde `backend/`, cada comando de prueba carga `TEST_DATABASE_URL` desde `.env.test` y fija `NODE_ENV=test`:
