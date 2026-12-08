@@ -73,6 +73,10 @@
 - [X] T027 Limitar `/api/mcp` a POST, devolver `405` con `Allow: POST` para los demás métodos y cerrar server/transport idempotentemente al terminar o abortar; probar métodos y limpieza en `backend/src/test/mcp-readonly.integration.test.js`.
 - [X] T028 Validar IDs `INTEGER` y configuración Host al arrancar, con rechazo de hostname con puerto sin esquema y errores saneados; probar límites y configuración en `backend/src/test/mcp-credentials.integration.test.js` y `backend/src/test/mcp-readonly.integration.test.js`.
 
+## Fase 6: Fixtures de contraseña
+
+- [X] T029 Aplicar `030_mcp_credentials.sql` en los fixtures temporales de `backend/src/test/auth-first-login.integration.test.js` y `backend/src/test/realtime.test-support.js`, y capturar stderr saneado al fallar el cambio de contraseña; verificar con `backend/src/test/auth-first-login.integration.test.js` y `backend/src/test/realtime.integration.test.js`.
+
 ## Dependencias
 
 - US1 precede US2: la herramienta MCP requiere credencial personal emitida y revocable.

@@ -10,6 +10,13 @@ Este documento define comprobaciones para cuando se apruebe la implementación. 
 - No imprimir `TEST_DATABASE_URL` ni guardar su usuario/contraseña en documentación, logs o evidencia.
 - La base no contiene datos reales. Usar fixtures con clientes A y B y códigos de dispositivo distinguibles.
 
+## Orden de despliegue
+
+Aplicar `backend/migrations/030_mcp_credentials.sql` y después reconstruir o
+actualizar el backend. Los flujos de cambio y restablecimiento de contraseña
+consultan `mcp_credentials`; desplegar primero el backend puede provocar un
+error si la tabla aún no existe.
+
 ## Evidencia de versiones y auditoría — T005
 
 Datos verificados el 2026-12-08 consultando el campo `time[versión]` de npm:
