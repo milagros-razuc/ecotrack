@@ -220,6 +220,7 @@
 <script src="shared/html-escape.js"></script>
 <script src="shared/role-routing.js"></script>
 <script src="shared/sidebar-role.js"></script>
+<script src="shared/device-selector.js"></script>
 <script src="shared/app.js"></script>
 <script src="shared/alerta-visual.js"></script>
 <script>
@@ -275,6 +276,16 @@ async function cargarDispositivos() {
   const sel = document.getElementById('filtro-dispositivo');
   sel.innerHTML = '<option value="">Todos los dispositivos</option>' +
     dispositivos.map(d => `<option value="${d.codigo}">${d.codigo}</option>`).join('');
+  if (window.ecotrackDeviceSelector) {
+    const seleccionado = window.ecotrackDeviceSelector.setDevices(dispositivos, {
+      allowAll: true,
+      onChange: codigo => {
+        sel.value = codigo === window.ecotrackDeviceSelectorCore.TODOS ? '' : codigo;
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+      },
+    });
+    sel.value = seleccionado === window.ecotrackDeviceSelectorCore.TODOS ? '' : seleccionado;
+  }
 }
 
 function cambiarFiltro() {

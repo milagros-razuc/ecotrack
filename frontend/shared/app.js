@@ -230,6 +230,288 @@ async function initShell() {
   if (esPlatformAdmin) {
     document.querySelectorAll('[data-tenant-only]').forEach(el => el.classList.add('hidden'));
   }
+
+  montarSelectorGlobalDispositivo();
+}
+
+function obtenerClienteIdSesion() {
+  try {
+    const segmento = token?.split('.')[1];
+    if (!segmento) return null;
+    const base64 = segmento.replace(/-/g, '+').replace(/_/g, '/');
+    const bytes = Uint8Array.from(
+      atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '=')),
+      character => character.charCodeAt(0),
+    );
+    const payload = JSON.parse(new TextDecoder().decode(bytes));
+    return payload.clienteId ?? null;
+  } catch (error) {
+    console.warn('No se pudo determinar el cliente para guardar el dispositivo seleccionado:', error);
+    return null;
+  }
+}
+
+function montarSelectorGlobalDispositivo() {
+  const core = window.ecotrackDeviceSelectorCore;
+  const paginas = new Set(['index', 'historico', 'auditor', 'configuracion']);
+  const paginaSelector = document.body.dataset.page;
+  if (!core || !paginas.has(paginaSelector) || esPlatformAdmin) return;
+
+  const header = document.querySelector('header');
+  if (!header) return;
+
+  const controlesAnteriores = {
+    index: ['dashboard-device-select'],
+    historico: ['select-dispositivo'],
+    auditor: ['filtro-dispositivo'],
+    configuracion: ['select-dispositivo', 'select-dispositivo-mobile'],
+  }[paginaSelector];
+  controlesAnteriores.forEach(id => {
+    const control = document.getElementById(id);
+    if (!control) return;
+    const contenedor = paginaSelector === 'index'
+      ? control.closest('label')
+      : paginaSelector === 'configuracion'
+        ? (id.endsWith('-mobile') ? control.closest('label') : control.parentElement)
+        : control;
+    if (contenedor) {
+      contenedor.hidden = true;
+      contenedor.setAttribute('aria-hidden', 'true');
+    }
+  });
+
+  const inputAnterior = paginaSelector === 'index'
+    ? document.getElementById('buscar-dispositivo')
+    : null;
+  const contenedorAnterior = inputAnterior?.parentElement;
+  const contenedor = document.createElement('div');
+  contenedor.id = 'selector-dispositivo-global';
+  contenedor.className = 'global-device-selector';
+
+  const label = document.createElement('label');
+  label.className = 'text-label-sm text-on-surface-variant';
+  label.textContent = 'Dispositivo';
+
+  const input = inputAnterior || document.createElement('input');
+  input.id = inputAnterior ? inputAnterior.id : 'selector-dispositivo-global-input';
+  label.htmlFor = input.id;
+  input.type = 'text';
+  input.className = 'global-device-input';
+  input.placeholder = 'Buscar código, nombre o ubicación';
+  input.autocomplete = 'off';
+  input.setAttribute('role', 'combobox');
+  input.setAttribute('aria-label', 'Buscar dispositivo por código, nombre o ubicación');
+  input.setAttribute('aria-autocomplete', 'list');
+  input.setAttribute('aria-haspopup', 'listbox');
+  input.setAttribute('aria-expanded', 'false');
+  input.setAttribute('aria-controls', 'selector-dispositivo-global-opciones');
+
+  const opciones = document.createElement('div');
+  opciones.id = 'selector-dispositivo-global-opciones';
+  opciones.className = 'global-device-options hidden';
+  opciones.setAttribute('role', 'listbox');
+  opciones.setAttribute('aria-label', 'Dispositivos disponibles');
+
+  const estado = document.createElement('span');
+  estado.className = 'sr-only';
+  estado.setAttribute('role', 'status');
+  estado.setAttribute('aria-live', 'polite');
+
+  contenedor.append(label, input, opciones, estado);
+  header.prepend(contenedor);
+  contenedorAnterior?.remove();
+
+  const clienteId = obtenerClienteIdSesion();
+  const clave = core.clavePreferencia(clienteId);
+  if (!clave) {
+    console.warn('La selección de dispositivo no se persistirá porque la sesión no incluye cliente.');
+  }
+  function leerSeleccionGuardada() {
+    if (!clave) return null;
+    try {
+      return core.leerPreferencia(window.localStorage, clienteId);
+    } catch (error) {
+      console.warn('No se pudo leer el dispositivo seleccionado:', error);
+      return null;
+    }
+  }
+
+  function guardarSeleccion(codigo) {
+    if (!clave || !codigo) return;
+    try {
+      core.guardarPreferencia(window.localStorage, clienteId, codigo);
+    } catch (error) {
+      console.warn('No se pudo guardar el dispositivo seleccionado:', error);
+    }
+  }
+
+  let dispositivos = [];
+  let seleccionado = '';
+  let permitirTodos = false;
+  let alCambiar = null;
+  let indiceActivo = -1;
+  let estaAbierto = false;
+  let seleccionEnCurso = false;
+
+  function etiquetaSeleccionada() {
+    return seleccionado === core.TODOS ? 'Todos los dispositivos' : seleccionado;
+  }
+
+  function actualizarValorInput() {
+    if (!estaAbierto) input.value = etiquetaSeleccionada();
+  }
+
+  function cerrarOpciones(restaurar = true) {
+    estaAbierto = false;
+    indiceActivo = -1;
+    opciones.classList.add('hidden');
+    input.setAttribute('aria-expanded', 'false');
+    input.removeAttribute('aria-activedescendant');
+    if (restaurar) actualizarValorInput();
+  }
+
+  function actualizarOpcionActiva() {
+    const items = [...opciones.querySelectorAll('[role="option"]')];
+    items.forEach((item, index) => {
+      item.classList.toggle('is-active', index === indiceActivo);
+    });
+    const activo = items[indiceActivo];
+    if (activo) input.setAttribute('aria-activedescendant', activo.id);
+    else input.removeAttribute('aria-activedescendant');
+  }
+
+  function agregarOpcion({ codigo, titulo, detalle }, destino = opciones) {
+    const boton = document.createElement('button');
+    boton.type = 'button';
+    boton.className = 'global-device-option';
+    boton.id = `selector-dispositivo-opcion-${opciones.querySelectorAll('[role="option"]').length}`;
+    boton.setAttribute('role', 'option');
+    boton.setAttribute('aria-selected', String(codigo === seleccionado));
+    boton.dataset.codigo = codigo;
+    const texto = document.createElement('span');
+    texto.className = 'global-device-option-title';
+    texto.textContent = titulo;
+    boton.appendChild(texto);
+    if (detalle) {
+      const subtitulo = document.createElement('span');
+      subtitulo.className = 'global-device-option-detail';
+      subtitulo.textContent = detalle;
+      boton.appendChild(subtitulo);
+    }
+    boton.addEventListener('mousedown', event => event.preventDefault());
+    boton.addEventListener('click', () => elegirDispositivo(codigo));
+    destino.appendChild(boton);
+  }
+
+  function renderizarOpciones(query = '') {
+    opciones.replaceChildren();
+    indiceActivo = -1;
+    let grupoActual = opciones;
+    core.construirOpciones(dispositivos, query, permitirTodos).forEach(opcion => {
+      if (opcion.tipo === 'grupo') {
+        grupoActual = document.createElement('div');
+        grupoActual.setAttribute('role', 'group');
+        grupoActual.setAttribute('aria-label', opcion.ubicacion);
+        const encabezado = document.createElement('span');
+        encabezado.className = 'global-device-group';
+        encabezado.setAttribute('aria-hidden', 'true');
+        encabezado.textContent = opcion.ubicacion;
+        grupoActual.appendChild(encabezado);
+        opciones.appendChild(grupoActual);
+        return;
+      }
+      agregarOpcion(opcion, grupoActual);
+    });
+    const total = opciones.querySelectorAll('[role="option"]').length;
+    estado.textContent = total
+      ? `${total} ${total === 1 ? 'dispositivo disponible' : 'dispositivos disponibles'}`
+      : 'No se encontraron dispositivos';
+    opciones.classList.toggle('hidden', !estaAbierto);
+    input.setAttribute('aria-expanded', String(estaAbierto));
+  }
+
+  function elegirDispositivo(codigo) {
+    const esValido = codigo === core.TODOS
+      ? permitirTodos
+      : core.dispositivosActivos(dispositivos).some(dispositivo => dispositivo.codigo === codigo);
+    if (!esValido) return;
+
+    const seleccionAnterior = seleccionado;
+    seleccionado = codigo;
+    input.value = '';
+    seleccionEnCurso = true;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    seleccionEnCurso = false;
+    cerrarOpciones(false);
+    const aceptado = alCambiar?.(seleccionado);
+    if (aceptado === false) seleccionado = seleccionAnterior;
+    actualizarValorInput();
+    renderizarOpciones();
+    if (aceptado !== false) guardarSeleccion(seleccionado);
+  }
+
+  input.addEventListener('focus', () => {
+    estaAbierto = true;
+    input.value = '';
+    renderizarOpciones('');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  input.addEventListener('input', () => {
+    if (!seleccionEnCurso) renderizarOpciones(input.value);
+  });
+  input.addEventListener('keydown', event => {
+    const items = [...opciones.querySelectorAll('[role="option"]')];
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (!estaAbierto) {
+        estaAbierto = true;
+        renderizarOpciones(input.value);
+      }
+      if (items.length) {
+        const delta = event.key === 'ArrowDown' ? 1 : -1;
+        indiceActivo = indiceActivo < 0
+          ? (delta > 0 ? 0 : items.length - 1)
+          : (indiceActivo + delta + items.length) % items.length;
+        actualizarOpcionActiva();
+      }
+    } else if (event.key === 'Enter' && estaAbierto) {
+      event.preventDefault();
+      const opcion = opciones.querySelectorAll('[role="option"]')[indiceActivo];
+      if (opcion) elegirDispositivo(opcion.dataset.codigo);
+    } else if (event.key === 'Escape') {
+      cerrarOpciones();
+    }
+  });
+  document.addEventListener('click', event => {
+    if (!contenedor.contains(event.target) && estaAbierto) cerrarOpciones();
+  });
+
+  window.ecotrackDeviceSelector = {
+    setDevices(lista, config = {}) {
+      dispositivos = core.dispositivosActivos(lista);
+      permitirTodos = config.allowAll === true;
+      alCambiar = typeof config.onChange === 'function' ? config.onChange : null;
+      const guardado = leerSeleccionGuardada();
+      seleccionado = core.resolverSeleccion(
+        dispositivos,
+        guardado,
+        permitirTodos,
+        config.fallback || '',
+      );
+      if (clave && seleccionado && seleccionado !== guardado) {
+        guardarSeleccion(seleccionado);
+      }
+      if (estaAbierto) renderizarOpciones(input.value);
+      else {
+        actualizarValorInput();
+        renderizarOpciones();
+      }
+      return seleccionado;
+    },
+    getSelected() {
+      return seleccionado;
+    },
+  };
 }
 
 function toggleMobileMenu() {

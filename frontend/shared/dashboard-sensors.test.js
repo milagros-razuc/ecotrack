@@ -121,8 +121,8 @@ test('CP-RF06 el script integrado del dashboard conserva sintaxis válida', () =
     .map((match) => match[1]);
 
   assert.match(html, /id="dashboard-device-select"/);
-  assert.match(html, /localStorage\.getItem\(DASHBOARD_DEVICE_STORAGE_KEY\)/);
-  assert.match(html, /localStorage\.setItem\(DASHBOARD_DEVICE_STORAGE_KEY/);
+  assert.match(html, /window\.ecotrackDeviceSelector\.setDevices/);
+  assert.doesNotMatch(html, /ecotrack\.dashboard\.dispositivo/);
   assert.match(html, /id="dashboard-reading-status"[^>]*role="status"[^>]*aria-live="polite"/);
   assert.match(html, /ecotrackDashboardSensors\.estadoLectura\(\{ timestamp: ultimaLectura \}\)/);
   assert.match(html, /if \(desactualizada\) \{[\s\S]*?\['val-temp', 'val-hum', 'val-lux'\]/);

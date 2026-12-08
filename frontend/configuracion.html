@@ -870,6 +870,7 @@
   <script src="shared/device-ota.js"></script>
   <script src="shared/role-routing.js"></script>
   <script src="shared/sidebar-role.js"></script>
+  <script src="shared/device-selector.js"></script>
   <script src="shared/app.js"></script>
   <script src="shared/alerta-visual.js"></script>
   <script src="shared/config-dirty-state.js"></script>
@@ -1668,10 +1669,13 @@
         const dispositivos =
           await response.json();
 
-        dispositivosFirmware = dispositivos;
+        const dispositivosActivos =
+          dispositivos.filter(dispositivo => dispositivo.activo !== false);
 
+        dispositivosFirmware = dispositivosActivos;
 
-        if (!dispositivos.length) {
+        if (!dispositivosActivos.length) {
+          window.ecotrackDeviceSelector?.setDevices([], { allowAll: false });
 
           selectDispositivo.innerHTML = `
             <option value="">
@@ -1706,7 +1710,7 @@
 
 
         const opciones =
-          dispositivos
+          dispositivosActivos
             .map(dispositivo => {
 
               const texto =
@@ -1734,9 +1738,18 @@
         selectDispositivoMobile.innerHTML =
           opciones;
 
-
-        dispositivoActual =
-          dispositivos[0].codigo;
+        dispositivoActual = window.ecotrackDeviceSelector
+          ? window.ecotrackDeviceSelector.setDevices(dispositivosActivos, {
+            allowAll: false,
+            fallback: dispositivosActivos[0].codigo,
+            onChange: codigo => {
+              selectDispositivo.value = codigo;
+              selectDispositivoMobile.value = codigo;
+              selectDispositivo.dispatchEvent(new Event('change', { bubbles: true }));
+              return selectDispositivo.value === codigo;
+            },
+          })
+          : dispositivosActivos[0].codigo;
 
 
         selectDispositivo.value =
@@ -1748,7 +1761,7 @@
 
 
         actualizarDispositivoSeleccionado(
-          dispositivos[0]
+          dispositivosActivos.find(dispositivo => dispositivo.codigo === dispositivoActual)
         );
         actualizarEstadoConexionDispositivo();
         actualizarFechaUltimaLectura(null);

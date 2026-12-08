@@ -84,6 +84,67 @@ body{background:var(--color-background);color:var(--color-text);}
 .bg-surface-container-highest{background:var(--color-surface-highest)!important;}
 
 button, a, input, select, textarea { min-height: 40px; }
+.global-device-selector {
+  position: relative;
+  display: flex;
+  flex: 0 1 18rem;
+  flex-direction: column;
+  gap: 4px;
+  min-width: min(18rem, 100%);
+  max-width: 100%;
+}
+.global-device-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+.global-device-options {
+  position: absolute;
+  z-index: 60;
+  top: 100%;
+  left: 0;
+  width: 100%;
+  max-height: min(20rem, 60vh);
+  overflow-y: auto;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: 0 4px 12px rgba(0,0,0,.16);
+}
+.global-device-group {
+  display: block;
+  padding: 8px 12px 4px;
+  color: var(--color-muted-text);
+  font-size: .75rem;
+  font-weight: 700;
+}
+.global-device-option {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  flex-direction: column;
+  justify-content: center;
+  padding: 6px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  text-align: left;
+}
+.global-device-option:hover,
+.global-device-option.is-active,
+.global-device-option[aria-selected="true"] {
+  background: var(--color-primary-fill);
+}
+.global-device-option-title { font-weight: 600; }
+.global-device-option-detail {
+  color: var(--color-muted-text);
+  font-size: .75rem;
+}
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,
@@ -96,6 +157,7 @@ textarea:focus-visible {
 canvas { max-width: 100%; }
 .overflow-x-auto { max-width: 100%; }
 @media (max-width: 640px) {
+  .global-device-selector { flex-basis: 100%; }
   .px-gutter { padding-left: 16px!important; padding-right: 16px!important; }
   .p-gutter { padding: 16px!important; }
   .p-stack-lg { padding: 16px!important; }
