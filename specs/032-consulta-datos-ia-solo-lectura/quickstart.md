@@ -174,7 +174,7 @@ Resultado observado: 8 tests aprobados, 0 fallidos, 0 cancelados y 0 TODO.
 Incluye auditoría de creación/revocación sin secreto, rollback de creación si
 falla la auditoría y rollback de revocación sin responder `204` cuando falla.
 La base temporal de la prueba fue eliminada por el helper al finalizar. No se
-ejecutó `test:ci`: las correcciones T026-T028 siguen pendientes de aprobación.
+ejecutó `test:ci`; se ejecutará después de completar T028.
 
 ## Evidencia T026 — ciclo de vida y concurrencia de credenciales
 
@@ -214,7 +214,36 @@ La suite existente de password reset, ejecutada aparte y sin modificarla:
 ciclo de vida cubre cambio propio, reset por admin y platform_admin, rollback
 si falla auditoría, bloqueo por cambio obligatorio/cliente inactivo y la
 carrera concurrente entre cambio, autenticación y creación. No se ejecutó
-`test:ci`; los puntos T027-T028 quedan pendientes de aprobación.
+`test:ci`; T027 se completó después y T028 sigue pendiente.
+
+## Evidencia T027 — métodos HTTP y cierre de recursos MCP
+
+`/api/mcp` acepta POST; los otros métodos dirigidos a esa ruta responden 405
+con `Allow: POST`, incluido CONNECT, que Node despacha fuera de Express.
+OPTIONS sigue siendo respondido por el preflight global de CORS. El handler
+cierra server y transport una sola vez cuando termina la respuesta o cuando
+se aborta la conexión durante la ejecución de una herramienta.
+
+Prueba focalizada ejecutada desde `backend/`, cargando solo `.env.test` y
+usando la base de pruebas aislada del puerto 5434:
+
+```powershell
+$env:NODE_ENV = 'test'
+$env:DOTENV_CONFIG_PATH = '.env.test'
+$env:NODE_OPTIONS = '--require=dotenv/config'
+node --test --test-timeout=30000 --test-concurrency=1 src/test/mcp-readonly.integration.test.js src/test/mcp-password-lifecycle.integration.test.js
+```
+
+Resultado: 16 tests aprobados, 0 fallidos y 0 cancelados. La suite MCP
+read-only cubre GET, HEAD, PUT, PATCH, DELETE, TRACE y PROPFIND con 405,
+`Allow: POST`, CONNECT en el servidor HTTP, el preflight CORS, cierre tras
+respuesta normal y cierre cuando el cliente aborta durante una herramienta.
+`test:ci` no se ejecutó; T028 sigue pendiente.
+
+No se comprobó `crearServidor({ iniciarMqtt: false })`: importar
+`backend/index.js` ejecuta `dotenv.config()` con la ruta predeterminada
+`backend/.env`, que está excluida de esta verificación; además, crea Socket.IO
+y modifica el registro global de sockets. No se forzó esa llamada.
 
 ## Regresión y dependencias
 

@@ -8,6 +8,7 @@
 ## Reglas comunes
 
 - En la primera entrega MCP solo anuncia `estado_dispositivos`. Las otras herramientas de este contrato se agregan después de aprobar la conexión real desde Claude.
+- `/api/mcp` acepta solo POST. Los demás métodos dirigidos a esa ruta, incluido CONNECT, responden HTTP 405 con `Allow: POST`; OPTIONS mantiene el preflight CORS existente.
 - Todas las llamadas aceptan solo los argumentos declarados, validados con esquema estricto. Ninguna herramienta admite `cliente_id`, SQL, campos dinámicos ni una pregunta libre.
 - El servidor resuelve en la base la identidad, rol actual y cliente actual del dueño de la credencial antes de ejecutar la herramienta. Solo se aceptan `admin` y `comun`; `platform_admin` recibe 403.
 - Antes de ejecutar cualquier herramienta, el servidor rechaza usuarios con cambio obligatorio de contraseña pendiente y usuarios cuyo cliente actual tenga `activo = false`. No cambia el login ni la autorización web.

@@ -46,6 +46,7 @@ Como admin o usuario común, quiero conectar mi propio cliente MCP y consultar e
 2. **Dado** un usuario válido, **cuando** consulta el estado, **entonces** EcoTrack resuelve rol y `cliente_id` desde la base y calcula online con la regla vigente de dos minutos.
 3. **Dado** que el proveedor exige OAuth y no acepta una credencial en header, **cuando** falla la prueba real de conexión, **entonces** se detiene el trabajo de herramientas adicionales y se vuelve a decidir el flujo de autorización.
 4. **Dada** una consulta aceptada, **cuando** falla su registro de auditoría, **entonces** no se devuelve ningún dato.
+5. **Dado** un método HTTP distinto de POST, **cuando** se llama a `/api/mcp`, **entonces** se devuelve 405 con `Allow: POST`; CONNECT se rechaza en el servidor HTTP y OPTIONS conserva el preflight de CORS existente.
 
 ### US3 — Consultar lecturas y resúmenes acotados (Prioridad: P1)
 
@@ -101,6 +102,7 @@ Como persona usuaria, quiero consultar alertas agrupadas y umbrales actuales y p
 - **FR-022**: Crear o revocar una credencial MCP y registrar su auditoría MUST ocurrir en la misma transacción. Si falla la auditoría, MUST revertirse la operación y no se devuelve el secreto ni una respuesta `204`.
 - **FR-023**: MCP MUST rechazar a usuarios con cambio obligatorio de contraseña pendiente y a usuarios cuyo cliente tenga `activo = false`. La creación de credenciales MUST rechazarse mientras el usuario tenga cambio obligatorio pendiente. Este requisito no cambia el login ni la autorización web.
 - **FR-024**: Un cambio de rol no revoca credenciales MCP; cada solicitud usa el rol vigente. La autorización usa el `cliente_id` vigente del usuario y no exige que coincida con el `cliente_id` guardado al crear la credencial.
+- **FR-025**: El endpoint `/api/mcp` MUST aceptar únicamente POST; las demás solicitudes dirigidas a esa ruta MUST responder 405 con `Allow: POST`, incluyendo CONNECT. OPTIONS MUST conservar el manejo de preflight de CORS existente.
 
 ### Aviso de privacidad
 

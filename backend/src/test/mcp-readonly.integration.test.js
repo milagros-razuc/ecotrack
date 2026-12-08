@@ -1,8 +1,13 @@
 const assert = require('node:assert/strict');
 const http = require('node:http');
+const net = require('node:net');
 const express = require('express');
 const test = require('node:test');
-const { LATEST_PROTOCOL_VERSION } = require('@modelcontextprotocol/server');
+const {
+  McpServer,
+  LATEST_PROTOCOL_VERSION,
+} = require('@modelcontextprotocol/server');
+const { NodeStreamableHTTPServerTransport } = require('@modelcontextprotocol/node');
 const {
   withMcpApi,
   createUser,
@@ -76,6 +81,125 @@ function parseToolOutput(response) {
   return JSON.parse(text);
 }
 
+function requestMethod(baseUrl, method, headers = {}) {
+  return new Promise((resolve, reject) => {
+    const request = http.request(new URL(mcpRoute, baseUrl), {
+      method,
+      headers,
+    }, (response) => {
+      response.resume();
+      response.on('end', () => resolve({
+        status: response.statusCode,
+        headers: response.headers,
+      }));
+    });
+    request.on('error', reject);
+    request.end();
+  });
+}
+
+function requestConnect(baseUrl) {
+  const target = new URL(baseUrl);
+  return new Promise((resolve, reject) => {
+    const socket = net.connect(Number(target.port), target.hostname);
+    let response = '';
+    socket.on('connect', () => {
+      socket.write(
+        `CONNECT /api/mcp HTTP/1.1\r\nHost: ${target.host}\r\n\r\n`,
+      );
+    });
+    socket.on('data', (chunk) => {
+      response += chunk.toString('utf8');
+    });
+    socket.on('end', () => resolve(response));
+    socket.on('error', reject);
+  });
+}
+
+function trackMcpClosures() {
+  const serverPrototype = McpServer.prototype;
+  const transportPrototype = NodeStreamableHTTPServerTransport.prototype;
+  const serverCloseDescriptor = Object.getOwnPropertyDescriptor(serverPrototype, 'close');
+  const transportCloseDescriptor = Object.getOwnPropertyDescriptor(transportPrototype, 'close');
+  const originalServerClose = serverPrototype.close;
+  const originalTransportClose = transportPrototype.close;
+  const counts = { server: 0, transport: 0 };
+  let resolveClosed;
+  const closed = new Promise((resolve) => {
+    resolveClosed = resolve;
+  });
+  const notifyClosed = () => {
+    if (counts.server > 0 && counts.transport > 0) resolveClosed();
+  };
+
+  serverPrototype.close = function (...args) {
+    counts.server += 1;
+    notifyClosed();
+    return originalServerClose.apply(this, args);
+  };
+  transportPrototype.close = function (...args) {
+    counts.transport += 1;
+    notifyClosed();
+    return originalTransportClose.apply(this, args);
+  };
+
+  return {
+    counts,
+    closed,
+    restore() {
+      if (serverCloseDescriptor) {
+        Object.defineProperty(serverPrototype, 'close', serverCloseDescriptor);
+      } else {
+        delete serverPrototype.close;
+      }
+      if (transportCloseDescriptor) {
+        Object.defineProperty(transportPrototype, 'close', transportCloseDescriptor);
+      } else {
+        delete transportPrototype.close;
+      }
+    },
+  };
+}
+
+function startAbortableStateRequest(baseUrl, secret) {
+  const body = JSON.stringify({
+    jsonrpc: '2.0',
+    id: 3,
+    method: 'tools/call',
+    params: {
+      name: 'estado_dispositivos',
+      arguments: {},
+    },
+  });
+  const request = http.request(new URL(mcpRoute, baseUrl), {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${secret}`,
+      accept: 'application/json, text/event-stream',
+      'content-type': 'application/json',
+      'content-length': Buffer.byteLength(body),
+      'mcp-protocol-version': LATEST_PROTOCOL_VERSION,
+    },
+  });
+  request.on('error', () => {});
+  request.end(body);
+  return request;
+}
+
+async function waitForMcpCleanup(tracker) {
+  let timer;
+  try {
+    await Promise.race([
+      tracker.closed,
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('MCP no cerró server y transport')), 1500);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function insertDevice(pool, clientId, code, name, location) {
   await pool.query(
     `INSERT INTO dispositivos (codigo, nombre, ubicacion, activo, cliente_id, ultima_conexion)
@@ -83,6 +207,95 @@ async function insertDevice(pool, clientId, code, name, location) {
     [code, name, location, clientId],
   );
 }
+
+test('MCP solo acepta métodos de lectura por POST y conserva OPTIONS de CORS', async () => {
+  await withMcpApi(async ({ baseUrl }) => {
+    const methods = ['GET', 'HEAD', 'PUT', 'PATCH', 'DELETE', 'TRACE', 'PROPFIND'];
+    for (const method of methods) {
+      const response = await requestMethod(baseUrl, method);
+      assert.equal(response.status, 405, `${method} debe responder 405`);
+      assert.equal(response.headers.allow, 'POST', `${method} debe anunciar Allow: POST`);
+    }
+
+    const connect = await requestConnect(baseUrl);
+    assert.match(connect, /^HTTP\/1\.1 405 Method Not Allowed\r\n/);
+    assert.match(connect, /\r\nAllow: POST\r\n/);
+
+    const preflight = await requestMethod(baseUrl, 'OPTIONS', {
+      origin: 'http://localhost',
+      'access-control-request-method': 'POST',
+    });
+    assert.equal(preflight.status, 204);
+  });
+});
+
+test('MCP cierra server y transport al finalizar y si el cliente aborta', async (context) => {
+  await withMcpApi(async ({ pool, baseUrl, sessionToken }) => {
+    await context.test('al completar una respuesta, cierra ambos una sola vez', async () => {
+      const user = await createUser(pool);
+      const secret = await createCredential(baseUrl, user.id, sessionToken);
+      const tracker = trackMcpClosures();
+      try {
+        const response = await callMcp(baseUrl, secret, {
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'initialize',
+          params: {
+            protocolVersion: LATEST_PROTOCOL_VERSION,
+            capabilities: {},
+            clientInfo: { name: 'cleanup-test', version: '1.0.0' },
+          },
+        }, LATEST_PROTOCOL_VERSION);
+        assert.equal(response.status, 200);
+        await waitForMcpCleanup(tracker);
+        await new Promise((resolve) => setImmediate(resolve));
+        assert.deepEqual(tracker.counts, { server: 1, transport: 1 });
+      } finally {
+        tracker.restore();
+      }
+    });
+
+    await context.test('al abortar durante una herramienta, cierra ambos una sola vez', async () => {
+      const user = await createUser(pool);
+      const secret = await createCredential(baseUrl, user.id, sessionToken);
+      const readonlyService = require('../services/mcp-readonly.service');
+      const originalEstadoDispositivos = readonlyService.estadoDispositivos;
+      let markStarted;
+      let releaseTool;
+      const started = new Promise((resolve) => {
+        markStarted = resolve;
+      });
+      const blockedTool = new Promise((resolve) => {
+        releaseTool = resolve;
+      });
+      const unhandledRejections = [];
+      const onUnhandledRejection = (reason) => unhandledRejections.push(reason);
+      readonlyService.estadoDispositivos = async () => {
+        markStarted();
+        await blockedTool;
+        return { data: [], metadata: {} };
+      };
+
+      const tracker = trackMcpClosures();
+      process.on('unhandledRejection', onUnhandledRejection);
+      const request = startAbortableStateRequest(baseUrl, secret);
+      try {
+        await started;
+        request.destroy();
+        await waitForMcpCleanup(tracker);
+        releaseTool();
+        await new Promise((resolve) => setImmediate(resolve));
+        assert.deepEqual(tracker.counts, { server: 1, transport: 1 });
+        assert.deepEqual(unhandledRejections, []);
+      } finally {
+        releaseTool();
+        process.removeListener('unhandledRejection', onUnhandledRejection);
+        readonlyService.estadoDispositivos = originalEstadoDispositivos;
+        tracker.restore();
+      }
+    });
+  });
+});
 
 test('estado_dispositivos permite 300 filas y rechaza el resultado 301 sin truncar', async () => {
   await withMcpApi(async ({ pool, baseUrl, sessionToken }) => {

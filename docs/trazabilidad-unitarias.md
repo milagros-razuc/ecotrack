@@ -538,3 +538,17 @@ revocación y auditoría atómicas, rollback cuando falla auditoría, bloqueo MC
 por estado de contraseña/cliente y concurrencia con autenticación/creación.
 No se alteran los conteos unitarios CP-RF; se registra aquí como evidencia de
 integración.
+
+### Métodos HTTP y cierre de recursos MCP — 2026-12-08
+
+Prueba focalizada ejecutada desde `backend/`, cargando únicamente
+`.env.test` y usando una base temporal aislada del puerto 5434:
+
+```text
+node --test --test-timeout=30000 --test-concurrency=1 src/test/mcp-readonly.integration.test.js src/test/mcp-password-lifecycle.integration.test.js
+```
+
+Resultado: 16 tests aprobados, 0 fallidos y 0 cancelados. Se verifica 405 y
+`Allow: POST` para GET, HEAD, PUT, PATCH, DELETE, TRACE y PROPFIND, CONNECT en
+el servidor HTTP, OPTIONS mediante CORS, y cierre de server/transport tanto al
+finalizar la respuesta como al abortar el cliente durante una herramienta.

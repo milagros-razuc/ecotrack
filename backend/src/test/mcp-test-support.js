@@ -6,6 +6,7 @@ const { Pool } = require('pg');
 const jwt = require('jsonwebtoken');
 const { withTemporaryDatabase } = require('./realtime.test-support');
 const { runMigrations } = require('../../scripts/run-migrations');
+const handleMcpConnect = require('../middleware/mcpConnectHandler');
 
 const TEST_JWT_SECRET = 'ecotrack-mcp-test-jwt-secret';
 const BACKEND_SOURCE = path.resolve(__dirname, '..');
@@ -92,6 +93,7 @@ async function withMcpApi(callback) {
       const app = require('../app');
       applicationPool = require('../config/db');
       server = http.createServer(app);
+      server.on('connect', handleMcpConnect);
       await new Promise((resolve, reject) => {
         server.once('error', reject);
         server.listen(0, '127.0.0.1', resolve);

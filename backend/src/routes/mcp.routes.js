@@ -42,6 +42,17 @@ function sendUnauthorized(res) {
     .json({ error: { code: 'UNAUTHENTICATED' } });
 }
 
+function requirePost(req, res, next) {
+  if (req.method === 'OPTIONS') return next();
+  if (req.method !== 'POST') {
+    return res
+      .set('Allow', 'POST')
+      .status(405)
+      .json({ error: { code: 'METHOD_NOT_ALLOWED' } });
+  }
+  return next();
+}
+
 async function authenticateMcp(req, res, next) {
   const authorization = req.get('authorization') || '';
   const match = /^Bearer ([^\s]+)$/i.exec(authorization);
@@ -120,10 +131,52 @@ async function handleMcpRequest(req, res, next) {
   const transport = new NodeStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
   });
+  let connected = false;
+  let closePromise;
+  const closeResources = () => {
+    if (!closePromise) {
+      closePromise = (async () => {
+        const errors = [];
+        try {
+          await server.close();
+        } catch (error) {
+          errors.push(error);
+        }
+        if (!connected || errors.length > 0) {
+          try {
+            await transport.close();
+          } catch (error) {
+            errors.push(error);
+          }
+        }
+        if (errors.length === 1) throw errors[0];
+        if (errors.length > 1) {
+          throw new AggregateError(errors, 'No se pudieron cerrar los recursos MCP');
+        }
+      })();
+    }
+    return closePromise;
+  };
+  const closeOnResponseEnd = () => {
+    closeResources().catch((error) => {
+      console.error('Error al cerrar recursos MCP:', error.code || error.name || 'UNKNOWN');
+    });
+  };
+  res.once('finish', closeOnResponseEnd);
+  res.once('close', closeOnResponseEnd);
+  req.once('aborted', closeOnResponseEnd);
+
   try {
     await server.connect(transport);
+    connected = true;
     await transport.handleRequest(req, res, req.body);
   } catch (error) {
+    try {
+      await closeResources();
+    } catch (closeError) {
+      console.error('Error al cerrar recursos MCP:', closeError.code || closeError.name || 'UNKNOWN');
+    }
+    if (req.aborted || res.destroyed) return;
     return next(error);
   }
 }
@@ -131,6 +184,7 @@ async function handleMcpRequest(req, res, next) {
 const allowedHosts = allowedHostnames();
 router.all(
   '/',
+  requirePost,
   mcpRateLimiters.byIp,
   hostHeaderValidation(allowedHosts),
   originValidation(allowedHosts),
