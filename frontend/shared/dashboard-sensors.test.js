@@ -114,6 +114,45 @@ test('CP-RF06 una lectura sin timestamp válido no se presenta como actual', () 
   );
 });
 
+test('CP-RF12 resume la flota por conexión y alertas abiertas, y ordena problemas primero', () => {
+  const dispositivos = [
+    { codigo: 'ET-SANO', estado: 'online', alertas_abiertas: 0 },
+    { codigo: 'ET-SIN-DATOS', estado: 'nunca_conectado', alertas_abiertas: 0 },
+    { codigo: 'ET-ALERTA-OFFLINE', estado: 'offline', alertas_abiertas: '2' },
+    { codigo: 'ET-ALERTA-ONLINE', estado: 'online', alertas_abiertas: 1 },
+  ];
+
+  assert.deepEqual(dashboard.resumirFlota(dispositivos), {
+    enLinea: 2,
+    sinDatos: 2,
+    conAlertasAbiertas: 2,
+  });
+  assert.deepEqual(
+    dashboard.ordenarPorProblemas(dispositivos).map(dispositivo => dispositivo.codigo),
+    ['ET-ALERTA-OFFLINE', 'ET-ALERTA-ONLINE', 'ET-SIN-DATOS', 'ET-SANO'],
+  );
+  assert.equal(
+    dashboard.estadoVisibleDispositivo(dispositivos[2]),
+    'Sin datos recientes · Alerta abierta (2)',
+  );
+  assert.equal(
+    dashboard.estadoVisibleDispositivo(dispositivos[0]),
+    'En línea',
+  );
+});
+
+test('CP-RF12 el dashboard muestra estados explícitos y el código una vez fuera de cada tarjeta', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+
+  assert.match(html, /id="fleet-online-count"/);
+  assert.match(html, /id="fleet-no-data-count"/);
+  assert.match(html, /id="fleet-alert-count"/);
+  assert.match(html, /id="dashboard-card-device-code"/);
+  assert.doesNotMatch(html, /id="sub-(?:temp|hum|lux)"/);
+  assert.match(html, /Sin nombre asignado/);
+  assert.match(html, /Sin ubicación asignada/);
+});
+
 test('CP-RF06 el script integrado del dashboard conserva sintaxis válida', () => {
   const htmlPath = path.resolve(__dirname, '../index.html');
   const html = fs.readFileSync(htmlPath, 'utf8');

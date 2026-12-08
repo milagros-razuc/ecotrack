@@ -114,9 +114,9 @@ management state.
 
 ### Point 4 tests and implementation: fleet monitoring
 
-- [ ] T020 [P] [US4] Add fleet summary, problem-first ordering, missing-label, and single-device-code assertions in `frontend/shared/dashboard-sensors.test.js`.
-- [ ] T021 [US4] Add fleet status summary and status table ordering problems first, with explicit missing location/name text and one device code in each card heading, in `frontend/index.html` and `frontend/shared/app.js`.
-- [ ] T022 [US4] Run focused dashboard tests and commit point 4 with explicit paths after checking no synthetic readings are rendered in `frontend/shared/dashboard-sensors.test.js`.
+- [x] T020 [P] [US4] Add fleet summary, problem-first ordering, missing-label, and single-device-code assertions in `frontend/shared/dashboard-sensors.test.js`, plus tenant-scoped open-alert count assertions in `backend/src/test/dispositivos.test.js`.
+- [x] T021 [US4] Return tenant-scoped open-alert counts from device status and add the fleet summary, problem-first table, explicit missing location/name text, and one selected-device code above sensor cards in `backend/src/services/dispositivos.service.js`, `frontend/index.html`, `frontend/shared/dashboard-sensors.js`, and `specs/031-monitoreo-historico-auditoria/contracts/api-and-ui.md`.
+- [x] T022 [US4] Run focused dashboard tests and commit point 4 with explicit paths after checking no synthetic readings are rendered in `frontend/shared/dashboard-sensors.test.js`.
 
 ### Point 5 tests and implementation: recovery and audit
 

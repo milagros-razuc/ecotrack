@@ -366,6 +366,28 @@
 
         </section>
 
+        <section
+          id="fleet-summary"
+          class="grid grid-cols-1 sm:grid-cols-3 gap-gutter"
+          aria-label="Resumen de la flota"
+        >
+          <article class="bg-surface-container-lowest border border-outline-variant rounded-xl p-4">
+            <h2 class="text-label-bold text-on-surface-variant uppercase">En línea</h2>
+            <p id="fleet-online-count" class="mt-1 text-headline-lg font-bold text-on-surface">—</p>
+          </article>
+          <article class="bg-surface-container-lowest border border-outline-variant rounded-xl p-4">
+            <h2 class="text-label-bold text-on-surface-variant uppercase">Sin datos recientes</h2>
+            <p id="fleet-no-data-count" class="mt-1 text-headline-lg font-bold text-on-surface">—</p>
+          </article>
+          <article class="bg-surface-container-lowest border border-outline-variant rounded-xl p-4">
+            <h2 class="text-label-bold text-on-surface-variant uppercase">Dispositivos con alertas abiertas</h2>
+            <p id="fleet-alert-count" class="mt-1 text-headline-lg font-bold text-on-surface">—</p>
+          </article>
+          <p id="fleet-summary-status" class="sr-only" role="status" aria-live="polite">
+            Cargando estado de la flota
+          </p>
+        </section>
+
 
         <section
           class="bg-surface-container-lowest border border-outline-variant rounded-xl px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
@@ -396,9 +418,14 @@
              Cards sensores
              =================================================== -->
 
-        <section
-          class="grid grid-cols-1 md:grid-cols-3 gap-gutter"
-        >
+        <section class="space-y-stack-md" aria-label="Lecturas de sensores">
+          <div class="flex flex-wrap items-baseline gap-2">
+            <h2 class="font-headline-md font-bold text-on-surface">Lecturas del dispositivo</h2>
+            <p id="dashboard-card-device-code" class="text-body-sm text-on-surface-variant">
+              Sin dispositivo seleccionado
+            </p>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-gutter">
 
 
           <!-- Temperatura -->
@@ -416,13 +443,6 @@
 
                 <p class="text-label-bold text-on-surface-variant uppercase">
                   Temperatura
-                </p>
-
-                <p
-                  id="sub-temp"
-                  class="text-body-sm text-on-surface-variant mt-1"
-                >
-                  —
                 </p>
 
               </div>
@@ -484,13 +504,6 @@
                   Humedad
                 </p>
 
-                <p
-                  id="sub-hum"
-                  class="text-body-sm text-on-surface-variant mt-1"
-                >
-                  —
-                </p>
-
               </div>
 
 
@@ -550,13 +563,6 @@
                   Luminosidad
                 </p>
 
-                <p
-                  id="sub-lux"
-                  class="text-body-sm text-on-surface-variant mt-1"
-                >
-                  —
-                </p>
-
               </div>
 
 
@@ -598,6 +604,7 @@
 
           </article>
 
+          </div>
         </section>
 
 
@@ -1188,7 +1195,6 @@
           variable: 'temperatura',
           valorId: 'val-temp',
           barraId: 'bar-temp',
-          subtituloId: 'sub-temp',
           formato: valor => `${valor.toFixed(1)}ºC`,
           ancho: valor => Math.min((valor / 50) * 100, 100),
         },
@@ -1196,7 +1202,6 @@
           variable: 'humedad',
           valorId: 'val-hum',
           barraId: 'bar-hum',
-          subtituloId: 'sub-hum',
           formato: valor => `${valor.toFixed(1)}%`,
           ancho: valor => Math.min(valor, 100),
         },
@@ -1204,13 +1209,14 @@
           variable: 'luminosidad',
           valorId: 'val-lux',
           barraId: 'bar-lux',
-          subtituloId: 'sub-lux',
           formato: valor => `${Math.round(valor)}%`,
           ancho: valor => Math.min(valor, 100),
         },
       ];
 
       const codigo = dispositivoDashboard || '';
+      document.getElementById('dashboard-card-device-code').textContent =
+        codigo ? `Dispositivo: ${codigo}` : 'Sin dispositivo seleccionado';
       const coincide = lectura
         && window.ecotrackDashboardSensors.codigoDispositivo(lectura) === codigo;
       const anterior = ultimaLectura
@@ -1229,7 +1235,6 @@
           valido ? sensor.formato(valor) : '--';
         document.getElementById(sensor.barraId).style.width =
           valido ? `${sensor.ancho(valor)}%` : '0%';
-        document.getElementById(sensor.subtituloId).textContent = codigo || '—';
       });
 
       if (!puedeAplicar) {
@@ -1371,10 +1376,16 @@
 
 
       tablaDispositivos.innerHTML =
-        dispositivos.map(dispositivo => {
+        window.ecotrackDashboardSensors.ordenarPorProblemas(dispositivos).map(dispositivo => {
 
           const online =
             dispositivo.estado === 'online';
+          const tieneAlertasAbiertas =
+            Number(dispositivo.alertas_abiertas) > 0;
+          const nombre =
+            String(dispositivo.nombre || '').trim() || 'Sin nombre asignado';
+          const ubicacion =
+            String(dispositivo.ubicacion || '').trim() || 'Sin ubicación asignada';
 
 
           const timestamp =
@@ -1434,15 +1445,9 @@
                       ${escaparHtml(dispositivo.codigo)}
                     </p>
 
-                    ${
-                      dispositivo.nombre
-                        ? `
-                          <p class="text-label-sm text-on-surface-variant">
-                            ${escaparHtml(dispositivo.nombre)}
-                          </p>
-                        `
-                        : ''
-                    }
+                    <p class="text-label-sm text-on-surface-variant">
+                      ${escaparHtml(nombre)}
+                    </p>
 
                   </div>
 
@@ -1461,7 +1466,7 @@
                     location_on
                   </span>
 
-                  ${escaparHtml(dispositivo.ubicacion || '—')}
+                  ${escaparHtml(ubicacion)}
 
                 </div>
 
@@ -1472,7 +1477,7 @@
 
                 <span
                   class="inline-flex items-center gap-2 ${
-                    online
+                    online && !tieneAlertasAbiertas
                       ? 'text-primary'
                       : 'text-error'
                   } font-bold"
@@ -1480,13 +1485,15 @@
 
                   <span
                     class="h-2 w-2 rounded-full ${
-                      online
+                      online && !tieneAlertasAbiertas
                         ? 'bg-primary animate-pulse'
                         : 'bg-error'
                     }"
                   ></span>
 
-                  ${online ? 'Online' : 'Offline'}
+                  ${escaparHtml(
+                    window.ecotrackDashboardSensors.estadoVisibleDispositivo(dispositivo)
+                  )}
 
                 </span>
 
@@ -1963,6 +1970,14 @@
           'hidden'
         );
       }
+
+      const resumen = window.ecotrackDashboardSensors.resumirFlota(todosDispositivos);
+      document.getElementById('fleet-online-count').textContent = resumen.enLinea;
+      document.getElementById('fleet-no-data-count').textContent = resumen.sinDatos;
+      document.getElementById('fleet-alert-count').textContent = resumen.conAlertasAbiertas;
+      document.getElementById('fleet-summary-status').textContent =
+        `${resumen.enLinea} en línea, ${resumen.sinDatos} sin datos recientes, `
+        + `${resumen.conAlertasAbiertas} dispositivos con alertas abiertas`;
 
       renderNotificaciones(offline);
     }

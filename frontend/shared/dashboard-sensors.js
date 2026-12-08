@@ -53,6 +53,41 @@
       : 'Lectura actualizada recientemente';
   }
 
+  function cantidadAlertasAbiertas(dispositivo) {
+    const cantidad = Number(dispositivo?.alertas_abiertas ?? 0);
+    return Number.isFinite(cantidad) && cantidad > 0 ? Math.floor(cantidad) : 0;
+  }
+
+  function resumirFlota(dispositivos) {
+    return dispositivos.reduce((resumen, dispositivo) => {
+      if (dispositivo.estado === 'online') resumen.enLinea += 1;
+      else resumen.sinDatos += 1;
+      if (cantidadAlertasAbiertas(dispositivo) > 0) resumen.conAlertasAbiertas += 1;
+      return resumen;
+    }, { enLinea: 0, sinDatos: 0, conAlertasAbiertas: 0 });
+  }
+
+  function ordenarPorProblemas(dispositivos) {
+    const prioridad = dispositivo => cantidadAlertasAbiertas(dispositivo) > 0
+      ? 0
+      : dispositivo.estado === 'online'
+        ? 2
+        : 1;
+    return [...dispositivos].sort((a, b) =>
+      prioridad(a) - prioridad(b)
+      || cantidadAlertasAbiertas(b) - cantidadAlertasAbiertas(a)
+      || String(a.codigo || '').localeCompare(String(b.codigo || ''), 'es')
+    );
+  }
+
+  function estadoVisibleDispositivo(dispositivo) {
+    const conexion = dispositivo.estado === 'online' ? 'En línea' : 'Sin datos recientes';
+    const alertas = cantidadAlertasAbiertas(dispositivo);
+    return alertas
+      ? `${conexion} · Alerta abierta (${alertas})`
+      : conexion;
+  }
+
   function lecturaNoEsAnterior(candidata, actual) {
     const timestampCandidata = timestampMs(candidata);
     const timestampActual = timestampMs(actual);
@@ -63,11 +98,14 @@
   return {
     MAX_AGE_MS,
     codigoDispositivo,
+    estadoVisibleDispositivo,
     eventoPerteneceAlDispositivo,
     estadoLectura,
     lecturaDesactualizada,
     lecturaNoEsAnterior,
+    ordenarPorProblemas,
     obtenerUltimaLectura,
+    resumirFlota,
     seleccionarDispositivoInicial,
   };
 });
