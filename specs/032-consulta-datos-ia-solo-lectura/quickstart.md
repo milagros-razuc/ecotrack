@@ -277,8 +277,41 @@ para `0`, `-1`, `abc`, `007`, `2147483647`, `2147483648` y
 sin puerto, `[::1]` y URL `https` con puerto; rechaza rutas, credenciales,
 `[::1]:8443` y listas con una entrada inválida en cualquiera de las cuatro
 variables, nombrando la variable sin incluir el valor. La validación end-to-end
-usa una sola llamada a `spawnSync` con timeout de 20000 ms. `test:ci` no se
-ejecutó todavía.
+usa una sola llamada a `spawnSync` con timeout de 20000 ms.
+
+## Evidencia de `test:ci` — 2026-12-08
+
+La corrida reflejada aquí se ejecutó una sola vez desde `backend/`, cargando
+únicamente `.env.test`:
+
+```powershell
+$env:NODE_ENV = 'test'
+$env:DOTENV_CONFIG_PATH = '.env.test'
+$env:NODE_OPTIONS = '--require=dotenv/config'
+npm.cmd run test:ci
+```
+
+Resultado: 721 tests, 689 aprobados, 0 fallidos, 1 cancelado, 0 omitidos y 31
+TODO (245779 ms). La única cancelación fue
+`password-reset.integration.test.js` por el timeout existente de 30000 ms.
+Los fallos anteriores de `auth-first-login` (HTTP 500) y `realtime` (42P01,
+`mcp_credentials` inexistente) quedaron corregidos en `03b1c15`, aplicando la
+migración 030 a sus fixtures temporales.
+
+La suite de `password-reset.integration.test.js` se ejecutó sola para medir,
+sin modificar el archivo:
+
+```text
+node --test --test-timeout=120000 --test-concurrency=1 --test-reporter=spec src/test/password-reset.integration.test.js
+```
+
+Resultado de esta medición: 13/13 aprobados en 31,74 s. Una medición anterior
+también completó 13/13 en 31,25 s. En las 2 corridas completas de `test:ci`
+cuyo registro identifica el archivo, `password-reset.integration.test.js`
+canceló al alcanzar el timeout existente de 30000 ms. Una corrida completa
+anterior reportó 1 cancelación por timeout, pero el registro no identifica el
+archivo y no se la atribuye aquí. Las dos mediciones aisladas superan el límite
+por un margen pequeño (1,25 s y 1,74 s); no se modificó el test ni su timeout.
 
 ## Regresión y dependencias
 
