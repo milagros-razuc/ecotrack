@@ -2,7 +2,7 @@
 
 **Feature Branch**: `main`
 **Creada**: 2026-12-08
-**Estado**: Implementación parcial; T001–T003 y T005–T010 completadas, T004 y T011 pendientes o fuera del alcance de esta entrega
+**Estado**: Implementación parcial; gestión MCP admin-only (T030) implementada y validada, pestaña Credenciales MCP de API Pública (T031) pendiente
 **Requisitos relacionados**: RF11, RF13, RF14, RF18, RF19, RF20; RI06, RI09, RI14, RI15, RI17, RI20, RI25; RNF01, RNF03, RNF05, RNF06, RNF08, RNF18, RNF19, RNF21
 **Entrada**: Una persona usuaria conecta un proveedor de IA de su confianza a EcoTrack por MCP para consultar información propia y recibir explicaciones en lenguaje natural.
 
@@ -16,21 +16,23 @@ La integración se consume desde un cliente MCP externo, como Claude. Un chat in
 
 ### US1 — Gestionar una credencial personal (Prioridad: P1)
 
-Como persona usuaria admin o común, quiero generar y revocar mi propia credencial MCP desde Mi cuenta, para conectar una IA sin compartir una clave de servicio ni la credencial de otra persona.
+Como persona administradora, quiero generar y revocar mis propias credenciales MCP desde la pestaña Credenciales MCP de API Pública, para conectar una IA sin compartir una clave de servicio ni la credencial de otra persona.
 
 **Por qué es P1**: la autenticación individual es la base del aislamiento, la autorización por rol y la atribución de cada consulta.
 
-**Prueba independiente**: crear, listar y revocar credenciales de dos usuarios; verificar vencimiento a 90 días, máximo de dos activas por persona, revelado una sola vez, acceso propio únicamente y revocación inmediata.
+**Prueba independiente**: crear, listar y revocar credenciales propias de dos administradores; verificar vencimientos permitidos de 30, 90 y 180 días (90 por defecto), máximo de dos activas por persona, revelado una sola vez, acceso propio únicamente y revocación inmediata.
 
 **Escenarios de aceptación**:
 
-1. **Dado** un usuario admin o común con sesión válida, **cuando** genera una credencial, **entonces** se devuelve el secreto en esa respuesta y no puede recuperarse posteriormente.
+1. **Dado** un admin con sesión válida, **cuando** genera una credencial propia, **entonces** se devuelve el secreto en esa respuesta y no puede recuperarse posteriormente.
 2. **Dado** un usuario con dos credenciales todavía activas, **cuando** intenta crear una tercera, **entonces** la solicitud se rechaza sin dejar una credencial adicional.
-3. **Dada** una credencial vencida o revocada, **cuando** se usa contra MCP, **entonces** se rechaza sin ejecutar herramienta alguna.
-4. **Dado** un usuario `platform_admin`, **cuando** intenta generar una credencial o invocar MCP, **entonces** recibe una denegación y no obtiene datos de tenant.
-5. **Dado** que una persona abre Mi cuenta, **cuando** consulta la gestión MCP, **entonces** ve el aviso de privacidad antes de crear una credencial y no ve hashes ni secretos ya emitidos.
-6. **Dado** que la contraseña de una persona cambia o se restablece por cualquier camino, **cuando** se confirma la operación, **entonces** sus credenciales MCP quedan revocadas en la misma transacción y con auditoría.
-7. **Dado** que la persona tiene pendiente un cambio obligatorio de contraseña, **cuando** intenta crear una credencial MCP, **entonces** se rechaza la creación.
+3. **Dado** un usuario común o `platform_admin` con sesión, **cuando** intenta crear, listar o revocar credenciales, **entonces** recibe 403 y no se crea ni revoca ninguna credencial.
+4. **Dada** una credencial vencida o revocada, **cuando** se usa contra MCP, **entonces** se rechaza sin ejecutar herramienta alguna.
+5. **Dado** un usuario `platform_admin`, **cuando** intenta invocar MCP, **entonces** recibe una denegación y no obtiene datos de tenant.
+6. **Dado** que un admin abre la pestaña Credenciales MCP de API Pública, **cuando** consulta la gestión MCP, **entonces** ve el aviso de privacidad antes de crear una credencial, solo ve las propias, incluye el nombre del cliente vigente y no ve hashes ni secretos ya emitidos.
+7. **Dado** un admin que crea una credencial, **cuando** omite `dias_vigencia`, **entonces** vence en 90 días; si informa 30, 90 o 180, se aplica esa duración y cualquier otro valor se rechaza con 400.
+8. **Dado** que la contraseña de una persona cambia o se restablece por cualquier camino, **cuando** se confirma la operación, **entonces** sus credenciales MCP quedan revocadas en la misma transacción y con auditoría.
+9. **Dado** que la persona tiene pendiente un cambio obligatorio de contraseña, **cuando** intenta crear una credencial MCP, **entonces** se rechaza la creación.
 
 ### US2 — Conectar MCP y consultar estado (Prioridad: P1, MVP)
 
@@ -80,9 +82,9 @@ Como persona usuaria, quiero consultar alertas agrupadas y umbrales actuales y p
 
 - **FR-001**: El sistema MUST exponer el servidor remoto mediante MCP sobre HTTPS y Streamable HTTP. No habrá chat dentro de EcoTrack.
 - **FR-002**: En la primera entrega implementable, el endpoint MUST exponer solo una herramienta, `estado_dispositivos`, con autenticación personal y auditoría; no se construirán las demás herramientas hasta superar la prueba real desde Claude.
-- **FR-003**: El sistema MUST permitir que cada usuario admin o común genere, liste y revoque sus propias credenciales MCP desde Mi cuenta. Ninguna persona puede leer o revocar credenciales de otra.
-- **FR-004**: Una credencial MUST tener hash SHA-256, prefijo identificador, vencimiento a los 90 días y revocación inmediata; el secreto completo solo se revela al generarlo. Una persona puede tener como máximo dos credenciales no vencidas ni revocadas.
-- **FR-005**: El backend MUST resolver en cada solicitud el usuario, rol actual y `cliente_id` actual desde la base. Ninguna herramienta acepta `cliente_id`; `platform_admin` no puede administrar credenciales ni invocar herramientas MCP.
+- **FR-003**: Solo una persona con rol actual `admin` MUST poder crear, listar y revocar sus propias credenciales MCP desde la pestaña Credenciales MCP de API Pública. `comun` y `platform_admin` MUST recibir 403 en las tres operaciones. El cliente se resuelve desde el admin actual; no se puede elegir otro usuario o cliente.
+- **FR-004**: Una credencial MUST tener hash SHA-256, prefijo identificador, vencimiento configurable a 30, 90 o 180 días (90 por defecto) y revocación inmediata; el secreto completo solo se revela al generarlo. Una persona puede tener como máximo dos credenciales no vencidas ni revocadas.
+- **FR-005**: El backend MUST resolver en cada solicitud el usuario, rol actual y `cliente_id` actual desde la base. Ninguna herramienta acepta `cliente_id`; solo `admin` puede gestionar credenciales y `platform_admin` no puede invocar herramientas MCP.
 - **FR-006**: Admin y común MUST poder consultar únicamente los datos que su rol puede ver en la web para su propio cliente. No se exponen Registro de actividad, Usuarios, API Pública ni datos de Telegram por MCP.
 - **FR-007**: Toda lectura MUST usar consultas limitadas al `cliente_id` resuelto desde la credencial. Si se indica un identificador de otro cliente, se devuelve 404 o resultado vacío, sin revelar su existencia.
 - **FR-008**: Las herramientas históricas MUST exigir un rango explícito o un período relativo permitido resuelto por el servidor, con máximo 90 días. La semana actual es lunes 00:00 local hasta el momento actual; “últimos 7 días” comprende el día local actual y los seis anteriores.
@@ -95,7 +97,7 @@ Como persona usuaria, quiero consultar alertas agrupadas y umbrales actuales y p
 - **FR-015**: Estado, resumen, alertas y umbrales MUST proyectar únicamente los campos autorizados por `contracts/mcp-tools.md`; nombres y ubicaciones se etiquetan como datos no confiables, se acotan y nunca se insertan como instrucciones.
 - **FR-016**: Cada invocación aceptada de herramienta MUST registrar usuario, cliente, herramienta y parámetros validados, sin guardar resultado, token ni pregunta completa. Si la escritura de auditoría falla, no se entregan datos.
 - **FR-017**: El sistema MUST limitar a 100 solicitudes por credencial cada cinco minutos y conservar además el límite de 300 por IP cada cinco minutos.
-- **FR-018**: Antes de generar una credencial, Mi cuenta MUST informar qué datos de herramienta pueden transmitirse al proveedor externo de IA y que el proveedor aplica sus propias condiciones de procesamiento.
+- **FR-018**: Antes de generar una credencial, la pestaña Credenciales MCP de API Pública MUST informar qué datos de herramienta pueden transmitirse al proveedor externo de IA y que el proveedor aplica sus propias condiciones de procesamiento.
 - **FR-019**: La estrategia de dependencias MUST mantener intacta la versión compartida de Zod. Las dependencias MCP se fijan en las versiones exactas indicadas en el plan, se registran en `package-lock.json`, pasan `npm audit` y tienen al menos 14 días de antigüedad al adoptarse.
 - **FR-020**: Si Claude no acepta una credencial personal enviada en header y exige OAuth, MUST detenerse la implementación de herramientas adicionales y reabrirse la decisión de autenticación. No se implementa OAuth dentro de esta spec.
 - **FR-021**: Cada cambio o restablecimiento exitoso de contraseña MUST revocar todas las credenciales MCP activas de esa persona y registrar la revocación dentro de la misma transacción. Si falla la auditoría, MUST revertirse tanto el cambio de contraseña como las revocaciones.
@@ -131,6 +133,7 @@ La opción mínima es que la persona indique el cultivo en su propia pregunta al
 - **SC-005**: El 100 % de las respuestas respeta el contrato de metadatos y campos permitidos; no aparecen secretos, comentarios, usuarios ni datos Telegram.
 - **SC-006**: Una persona puede generar una credencial y completar la conexión MCP con el cliente probado sin que se exponga el secreto después de su emisión.
 - **SC-007**: Si el registro de auditoría falla, el número de respuestas con datos entregadas es cero.
+- **SC-008**: La matriz de gestión de credenciales devuelve 201/200/204 al admin para crear/listar/revocar y 403 a `comun` y `platform_admin`, sin mutaciones en solicitudes denegadas.
 
 ## Casos límite
 
@@ -144,7 +147,7 @@ La opción mínima es que la persona indique el cultivo en su propia pregunta al
 - Falla la auditoría al crear o revocar una credencial: se revierte la mutación; la creación no revela el secreto y la revocación no devuelve `204`.
 - Cambiar o restablecer una contraseña con credenciales MCP activas revoca y audita esas credenciales dentro de la misma transacción; si falla cualquiera de esas auditorías, se revierte toda la operación.
 - Un usuario con cambio obligatorio de contraseña pendiente no puede crear credenciales ni invocar herramientas MCP; un cliente inactivo no puede invocar MCP.
-- Cambiar el rol afecta la autorización siguiente sin revocar la credencial. Si cambia el `cliente_id` del usuario, MCP usa el valor actual de la base sin compararlo con el `cliente_id` de emisión.
+- Cambiar el rol afecta la autorización siguiente sin revocar la credencial. Si cambia el `cliente_id` del usuario, MCP usa el valor actual de la base sin compararlo con el `cliente_id` de emisión. La gestión web de credenciales solo se autoriza a `admin`; `comun` puede seguir usando una credencial preexistente según el rol vigente.
 - El cliente MCP demanda OAuth en vez de aceptar credencial estática: se detiene la expansión funcional y se vuelve a producto/arquitectura.
 
 ## Fuera de alcance
@@ -161,5 +164,5 @@ La opción mínima es que la persona indique el cultivo en su propia pregunta al
 - Los roles y el `cliente_id` vigentes se obtienen de `usuarios` en cada llamada; no se confía en un rol/cliente guardado en la credencial.
 - El rango histórico se expresa en fechas civiles de Buenos Aires con extremo final inclusivo; SQL convierte el fin al inicio exclusivo del día siguiente.
 - Una salida de estado o umbrales contiene como máximo 300 filas; si excede, solicita acotar el dispositivo o se rechaza sin truncar.
-- El aviso de privacidad se presenta en Mi cuenta al gestionar credenciales, no dentro de un chat EcoTrack.
+- El aviso de privacidad se presenta en la pestaña Credenciales MCP de API Pública al gestionar credenciales, no dentro de un chat EcoTrack.
 - La prueba real de Claude se ejecuta en un entorno de prueba HTTPS con credencial de un usuario de prueba y base de pruebas aislada.

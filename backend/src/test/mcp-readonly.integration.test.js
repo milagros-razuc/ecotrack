@@ -309,7 +309,7 @@ test('la configuración de hosts acepta solo formatos host/origen permitidos', (
 test('MCP cierra server y transport al finalizar y si el cliente aborta', async (context) => {
   await withMcpApi(async ({ pool, baseUrl, sessionToken }) => {
     await context.test('al completar una respuesta, cierra ambos una sola vez', async () => {
-      const user = await createUser(pool);
+      const user = await createUser(pool, 'admin');
       const secret = await createCredential(baseUrl, user.id, sessionToken);
       const tracker = trackMcpClosures();
       try {
@@ -333,7 +333,7 @@ test('MCP cierra server y transport al finalizar y si el cliente aborta', async 
     });
 
     await context.test('al abortar durante una herramienta, cierra ambos una sola vez', async () => {
-      const user = await createUser(pool);
+      const user = await createUser(pool, 'admin');
       const secret = await createCredential(baseUrl, user.id, sessionToken);
       const readonlyService = require('../services/mcp-readonly.service');
       const originalEstadoDispositivos = readonlyService.estadoDispositivos;
@@ -376,7 +376,7 @@ test('MCP cierra server y transport al finalizar y si el cliente aborta', async 
 
 test('estado_dispositivos permite 300 filas y rechaza el resultado 301 sin truncar', async () => {
   await withMcpApi(async ({ pool, baseUrl, sessionToken }) => {
-    const user = await createUser(pool);
+    const user = await createUser(pool, 'admin');
     const secret = await createCredential(baseUrl, user.id, sessionToken);
     await pool.query(
       `INSERT INTO dispositivos (codigo, nombre, ubicacion, activo, cliente_id, ultima_conexion)
@@ -403,7 +403,7 @@ test('estado_dispositivos permite 300 filas y rechaza el resultado 301 sin trunc
 test('MCP expone solo estado, autentica cada petición y aísla cliente/rol', async () => {
   await withMcpApi(async ({ pool, baseUrl, sessionToken }) => {
     const admin = await createUser(pool, 'admin');
-    const common = await createUser(pool, 'comun', admin.cliente_id);
+    const common = await createUser(pool, 'admin', admin.cliente_id);
     const otherTenantUser = await createUser(pool, 'admin');
     const codeA = `MCP-A-${Date.now()}`;
     const codeB = `MCP-B-${Date.now()}`;
@@ -412,6 +412,7 @@ test('MCP expone solo estado, autentica cada petición y aísla cliente/rol', as
     await insertDevice(pool, otherTenantUser.cliente_id, codeB, 'Privado B', 'Ubicación B');
     const adminSecret = await createCredential(baseUrl, admin.id, sessionToken);
     const commonSecret = await createCredential(baseUrl, common.id, sessionToken);
+    await pool.query('UPDATE usuarios SET rol = $1 WHERE id = $2', ['comun', common.id]);
     const invalidHost = await requestJson(
       baseUrl,
       'POST',
@@ -485,7 +486,7 @@ test('MCP expone solo estado, autentica cada petición y aísla cliente/rol', as
     assert.ok(noTenantArgument.body.error || noTenantArgument.body.result.isError);
     assert.equal(JSON.stringify(noTenantArgument.body).includes(codeB), false);
 
-    const platformAdmin = await createUser(pool, 'comun', admin.cliente_id);
+    const platformAdmin = await createUser(pool, 'admin', admin.cliente_id);
     const platformSecret = await createCredential(baseUrl, platformAdmin.id, sessionToken);
     await pool.query('UPDATE usuarios SET rol = $1 WHERE id = $2', ['platform_admin', platformAdmin.id]);
     const rejectedRole = await requestJson(
@@ -502,7 +503,7 @@ test('MCP expone solo estado, autentica cada petición y aísla cliente/rol', as
 
 test('si falla la auditoría, la herramienta devuelve un error sin datos', async () => {
   await withMcpApi(async ({ pool, baseUrl, sessionToken }) => {
-    const user = await createUser(pool);
+    const user = await createUser(pool, 'admin');
     const deviceCode = `MCP-AUDIT-${Date.now()}`;
     await insertDevice(pool, user.cliente_id, deviceCode, 'No debe salir', 'Test');
     const secret = await createCredential(baseUrl, user.id, sessionToken);

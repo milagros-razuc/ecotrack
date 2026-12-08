@@ -6,7 +6,7 @@ const { crearMcpCredentialSchema } = require('../schemas');
 
 const router = express.Router();
 
-router.use(verificarRol('admin', 'comun'));
+router.use(verificarRol('admin'));
 
 function manejarError(error, res, next) {
   if (error.statusCode) {
@@ -20,6 +20,7 @@ router.post('/', validar(crearMcpCredentialSchema), async (req, res, next) => {
     const result = await mcpCredentialsService.crear({
       usuarioId: req.usuario.sub,
       nombre: req.body.nombre,
+      diasVigencia: req.body.dias_vigencia,
       tokenVersion: req.usuario.tv,
     });
     res.set('Cache-Control', 'no-store').status(201).json({

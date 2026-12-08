@@ -96,9 +96,9 @@ Cada test limpia sus credenciales, auditoría, alertas, lecturas y dispositivos 
 ## Matriz de aceptación en PostgreSQL 5434
 
 1. Aplicar 030 dos veces en una base desechable y comprobar que tabla, hash único e índices siguen válidos. Confirmar que `auditoria.actor_tipo` no tiene CHECK y que la auditoría mantiene el rol tenant.
-2. Crear credenciales para dos usuarios; asegurar que se guarda hash y no el secreto, que el valor completo aparece solo en la creación, que el vencimiento es de 90 días, máximo dos activas y revocación inmediata.
+2. Crear credenciales propias para dos usuarios administradores; asegurar que se guarda hash y no el secreto, que el valor completo aparece solo en la creación, que el vencimiento por defecto es de 90 días (también se aceptan 30 y 180), máximo dos activas y revocación inmediata.
 3. Autenticar usuario A y pedir estado/resumen/alertas/umbrales de A y B. Respuestas de B deben ser vacías o 404, sin valores o metadatos de B.
-4. Probar admin, común y `platform_admin`: admin y común ven solo lo permitido en web para su cliente; común no obtiene auditoría, usuarios, API Pública ni Telegram; `platform_admin` no obtiene herramientas ni datos tenant.
+4. Probar admin, común y `platform_admin`: solo admin puede crear, listar y revocar credenciales; común y `platform_admin` reciben 403 sin mutaciones. En MCP, admin y común ven solo lo permitido en web para su cliente; común no obtiene auditoría, usuarios, API Pública ni Telegram; `platform_admin` no obtiene herramientas ni datos tenant.
 5. Sembrar lecturas con valores conocidos y verificar `AVG/MIN/MAX/COUNT`, lectura final de una sola fila, filtro temporal y campos allowlistados.
 6. Verificar semana ISO, últimos siete días, fin inclusivo de fecha civil, `America/Argentina/Buenos_Aires`, `rangoAplicado` y `fechaGeneracion`.
 7. Probar alertas agrupadas en estados diferentes, duración de recuperación y alerta no recuperada; respuesta sin filas individuales, comentarios, usuarios o acciones.
@@ -115,7 +115,7 @@ Requiere un endpoint HTTPS de test detrás de Caddy y una credencial personal de
 2. Conectar y comprobar que el cliente descubre solo `estado_dispositivos`.
 3. Consultar dispositivos del tenant de prueba; confirmar respuesta con metadata, zona horaria y fecha de generación.
 4. Revisar auditoría con el usuario de prueba: herramienta y parámetros permitidos presentes; resultado y secreto ausentes.
-5. Revocar esa credencial desde Mi cuenta y verificar que la siguiente llamada queda rechazada.
+5. Revocar esa credencial como admin y verificar que la siguiente llamada queda rechazada. La interfaz prevista para esta gestión es la subpestaña Credenciales MCP de API Pública (T031; pendiente de implementación).
 6. Documentar cliente/versión, fecha, resultado y cualquier limitación sin secretos.
 
 **Gate**: si Claude exige OAuth y no acepta una credencial personal en header, detenerse aquí. No implementar las herramientas de lecturas, alertas o umbrales hasta recibir una nueva decisión de producto.
@@ -278,6 +278,28 @@ sin puerto, `[::1]` y URL `https` con puerto; rechaza rutas, credenciales,
 `[::1]:8443` y listas con una entrada inválida en cualquiera de las cuatro
 variables, nombrando la variable sin incluir el valor. La validación end-to-end
 usa una sola llamada a `spawnSync` con timeout de 20000 ms.
+
+## Evidencia T030 — gestión de credenciales solo para admin — 2026-12-08
+
+Pruebas focalizadas ejecutadas secuencialmente desde `backend/`, cargando solo
+`.env.test` y usando bases temporales aisladas en el puerto 5434:
+
+```powershell
+node --test --test-timeout=30000 --test-concurrency=1 src/test/mcp-credentials.integration.test.js
+node --test --test-timeout=30000 --test-concurrency=1 src/test/mcp-password-lifecycle.integration.test.js
+node --test --test-timeout=30000 --test-concurrency=1 src/test/mcp-readonly.integration.test.js
+```
+
+Resultados reales: `mcp-credentials.integration.test.js`, 12 aprobados;
+`mcp-password-lifecycle.integration.test.js`, 8 aprobados;
+`mcp-readonly.integration.test.js`, 9 aprobados. En los tres archivos hubo
+0 fallidos y 0 cancelados. Se verifica 401 sin sesión, 403 para `comun` y
+`platform_admin` al crear/listar/revocar sin mutaciones, operación admin,
+listado sin secreto/hash, cliente informativo y vencimientos 30/90/180
+(incluido 90 por defecto). Los tests de ciclo de vida y MCP común emiten la
+credencial mientras el propietario es admin y cambian su rol después, para
+conservar los escenarios existentes sin permitir que un usuario común emita.
+T031, la interfaz de la subpestaña, sigue pendiente; no se ejecutó `test:ci`.
 
 ## Evidencia de `test:ci` — 2026-12-08
 

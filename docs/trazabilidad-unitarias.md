@@ -600,3 +600,22 @@ canceló al alcanzar el timeout existente de 30000 ms. Una corrida completa
 anterior reportó 1 cancelación por timeout, pero el registro no identifica el
 archivo y no se la atribuye aquí. Las dos mediciones aisladas superan el límite
 por un margen pequeño (1,25 s y 1,74 s); no se modificó el test ni su timeout.
+
+### Gestión MCP solo para admin — 2026-12-08
+
+Pruebas de integración focalizadas ejecutadas secuencialmente desde `backend/`,
+cargando solo `.env.test` y usando bases temporales aisladas en el puerto 5434:
+
+```text
+node --test --test-timeout=30000 --test-concurrency=1 src/test/mcp-credentials.integration.test.js
+node --test --test-timeout=30000 --test-concurrency=1 src/test/mcp-password-lifecycle.integration.test.js
+node --test --test-timeout=30000 --test-concurrency=1 src/test/mcp-readonly.integration.test.js
+```
+
+Resultados observados: 12, 8 y 9 tests aprobados respectivamente; 0 fallidos,
+0 cancelados y 0 TODO en cada archivo. Se verifica 401 sin sesión, 403 para
+`comun` y `platform_admin` en crear/listar/revocar sin mutaciones, acceso admin,
+DTO sin secreto/hash, vencimientos configurables y los escenarios MCP de
+contraseña y rol común preexistentes. No se ejecutó `test:ci`; la interfaz de
+Credenciales MCP (T031) sigue pendiente. Estos tests de integración no cambian
+los conteos unitarios de CP-RF.

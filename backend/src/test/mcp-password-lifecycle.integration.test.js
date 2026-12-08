@@ -72,7 +72,7 @@ async function assertCredentialRevoked(pool, credentialId, actorId, actorType) {
 test('cambio y restablecimiento de contraseña revocan credenciales MCP en la misma transacción', async (context) => {
   await withMcpApi(async ({ pool, baseUrl, sessionToken }) => {
     await context.test('el cambio propio revoca y audita la credencial', async () => {
-      const user = await createUser(pool);
+      const user = await createUser(pool, 'admin');
       await setPassword(pool, user.id, 'Inicial-Segura-123');
       const credential = await createCredential(baseUrl, user.id, sessionToken, 'cambio propio');
 
@@ -98,7 +98,7 @@ test('cambio y restablecimiento de contraseña revocan credenciales MCP en la mi
 
     await context.test('admin y platform_admin revocan y auditan al restablecer', async () => {
       for (const actorRole of ['admin', 'platform_admin']) {
-        const targetRole = actorRole === 'admin' ? 'comun' : 'admin';
+        const targetRole = 'admin';
         const target = await createUser(pool, targetRole);
         const actor = await createUser(
           pool,
@@ -111,6 +111,9 @@ test('cambio y restablecimiento de contraseña revocan credenciales MCP en la mi
           sessionToken,
           `reset ${actorRole}`,
         );
+        if (actorRole === 'admin') {
+          await pool.query('UPDATE usuarios SET rol = $1 WHERE id = $2', ['comun', target.id]);
+        }
 
         const reset = await requestJson(
           baseUrl,
@@ -129,7 +132,7 @@ test('cambio y restablecimiento de contraseña revocan credenciales MCP en la mi
     });
 
     await context.test('si falla la auditoría de una revocación, también revierte el cambio de contraseña', async () => {
-      const user = await createUser(pool);
+      const user = await createUser(pool, 'admin');
       await setPassword(pool, user.id, 'Rollback-Segura-123');
       const credential = await createCredential(baseUrl, user.id, sessionToken, 'rollback propio');
       const { rows: before } = await pool.query(
@@ -177,10 +180,11 @@ test('cambio y restablecimiento de contraseña revocan credenciales MCP en la mi
     });
 
     await context.test('si falla la auditoría del reset, revierte la contraseña temporal y mantiene la credencial', async () => {
-      const target = await createUser(pool, 'comun');
+      const target = await createUser(pool, 'admin');
       const actor = await createUser(pool, 'admin', target.cliente_id);
       const beforeHash = await setPassword(pool, target.id, 'Reset-Rollback-123');
       const credential = await createCredential(baseUrl, target.id, sessionToken, 'rollback reset');
+      await pool.query('UPDATE usuarios SET rol = $1 WHERE id = $2', ['comun', target.id]);
       const { rows: before } = await pool.query(
         'SELECT token_version FROM usuarios WHERE id = $1',
         [target.id],
@@ -220,7 +224,7 @@ test('cambio y restablecimiento de contraseña revocan credenciales MCP en la mi
     });
 
     await context.test('cambio obligatorio y cliente inactivo bloquean MCP y creación', async () => {
-      const pendingUser = await createUser(pool);
+      const pendingUser = await createUser(pool, 'admin');
       await pool.query(
         'UPDATE usuarios SET must_change_password = true WHERE id = $1',
         [pendingUser.id],
@@ -241,7 +245,7 @@ test('cambio y restablecimiento de contraseña revocan credenciales MCP en la mi
     });
 
     await context.test('las credenciales no autentican con cambio obligatorio ni cliente inactivo', async () => {
-      const user = await createUser(pool);
+      const user = await createUser(pool, 'admin');
       const credential = await createCredential(baseUrl, user.id, sessionToken, 'MCP lifecycle');
 
       await pool.query(
@@ -270,7 +274,7 @@ test('cambio y restablecimiento de contraseña revocan credenciales MCP en la mi
     });
 
     await context.test('cambio de contraseña concurrente con autenticación y creación no deja credenciales activas', async () => {
-      const user = await createUser(pool);
+      const user = await createUser(pool, 'admin');
       await setPassword(pool, user.id, 'Concurrente-Segura-123');
       const credential = await createCredential(baseUrl, user.id, sessionToken, 'credencial previa');
 

@@ -6,11 +6,11 @@
 
 **Pruebas**: Cada tarea nombra su prueba asociada. Las pruebas PostgreSQL se ejecutan solo contra la base aislada del puerto 5434 y se limpian por caso. No usar Docker ni bases reales.
 
-**Alcance aprobado para esta ejecución**: T001-T003 y T005-T010. T004 (pantalla de Mi cuenta) y T011 (conexión real desde Claude) quedan pendientes y no se ejecutan en esta fase.
+**Alcance aprobado para esta ejecución**: T001-T003, T005-T010 y T030. T004 (pantalla de Mi cuenta) queda reemplazada por T031 en la página API Pública. T011 (conexión real desde Claude) queda pendiente.
 
 **Correcciones aprobadas posteriores**: T025-T028 están completadas y commiteadas.
 
-**Orden de entrega**: entregar primero credenciales personales y el esqueleto MCP de una sola herramienta (`estado_dispositivos`), incluyendo auth, aislamiento, rate limit y auditoría estricta. Verificar conexión real desde Claude. No empezar otras herramientas hasta aprobar ese gate.
+**Orden de entrega**: entregar primero credenciales personales gestionables solo por admin y el esqueleto MCP de una sola herramienta (`estado_dispositivos`), incluyendo auth, aislamiento, rate limit y auditoría estricta. Verificar conexión real desde Claude. No empezar otras herramientas hasta aprobar ese gate.
 
 ## Fase 1: MVP de credencial y conexión (US1 y US2)
 
@@ -18,10 +18,10 @@
 
 **Prueba independiente**: credencial de usuario de prueba, Claude conectado por HTTPS y única herramienta `estado_dispositivos`; demostrar auditoría estricta, roles, aislamiento entre A/B y rechazo de `platform_admin`.
 
-- [X] T001 [US1] Crear pruebas de integración de credenciales personales —límite de dos activas, hash/prefijo, expiración a 90 días, secreto mostrado una vez, pertenencia, revocación inmediata y carrera de creación— en `backend/src/test/mcp-credentials.integration.test.js`.
+- [X] T001 [US1] Crear pruebas de integración de credenciales personales —admin, límite de dos activas, hash/prefijo, vencimiento, secreto mostrado una vez, pertenencia, revocación inmediata y carrera de creación— en `backend/src/test/mcp-credentials.integration.test.js`.
 - [X] T002 [US1] Añadir la migración repetible `backend/migrations/030_mcp_credentials.sql` para credenciales personales; asociar y comprobar idempotencia, índices, claves foráneas y ausencia de CHECK restrictivo en `auditoria.actor_tipo` con `backend/src/test/mcp-credentials-migration.test.js`.
-- [X] T003 [US1] Implementar servicio y rutas autenticadas de Mi cuenta para crear, listar y revocar solo credenciales propias; satisfacer los casos de `backend/src/test/mcp-credentials.integration.test.js`, incluidas transacción para el máximo de dos y devolución única del secreto.
-- [ ] T004 [US1] Añadir la gestión MCP a Mi cuenta y el aviso de privacidad previo a crear credencial en `frontend/configuracion.html`; probar que el secreto no se muestra después ni se almacena en la UI en `frontend/shared/mcp-credentials-ui.test.js`.
+- [X] T003 [US1] Implementar servicio y rutas autenticadas para crear, listar y revocar credenciales propias; la autorización admin-only y sus contratos se completan en T030, con pruebas en `backend/src/test/mcp-credentials.integration.test.js`.
+- [X] T004 [US1] Cancelar la pantalla de gestión MCP en Mi cuenta por decisión de producto; la pestaña Credenciales MCP de API Pública la reemplaza en T031. No añadir una pantalla duplicada en `frontend/configuracion.html`.
 - [X] T005 [US2] Añadir versiones exactas de `@modelcontextprotocol/server@2.4.0`, `@modelcontextprotocol/express@2.0.2`, `@modelcontextprotocol/node@2.1.2` y alias aislado `zod4: npm:zod@4.6.7` en `backend/package.json`/`backend/package-lock.json`; fijar `hono@4.13.16` y `@hono/node-server@2.1.6` mediante overrides. Registrar fechas, antigüedad y comparación de `npm audit` antes/después en `specs/032-consulta-datos-ia-solo-lectura/quickstart.md`.
 - [X] T006 [US2] Comprobar que la dependencia compartida `zod` no cambia y el alias MCP resuelve exactamente 4.6.7 sin romper esquemas existentes en `backend/src/test/mcp-zod-compatibility.test.js`; ejecutar también `backend/src/test/schemas.test.js`.
 - [X] T007 [US2] Añadir pruebas del endpoint Streamable HTTP para autenticación, herramienta única de estado, metadatos, límites, roles y auditoría fail-closed en `backend/src/test/mcp-readonly.integration.test.js`; probar además cliente A contra dispositivo B y `platform_admin`.
@@ -77,6 +77,15 @@
 
 - [X] T029 Aplicar `030_mcp_credentials.sql` en los fixtures temporales de `backend/src/test/auth-first-login.integration.test.js` y `backend/src/test/realtime.test-support.js`, y capturar stderr saneado al fallar el cambio de contraseña; verificar con `backend/src/test/auth-first-login.integration.test.js` y `backend/src/test/realtime.integration.test.js`.
 
+## Fase 7: Gestión MCP para admin y pestaña API
+
+**Objetivo**: permitir que solo admin gestione sus credenciales personales, con vencimiento validado, y ofrecer esa gestión en API Pública sin duplicar la pantalla de Mi cuenta.
+
+**Prueba independiente**: comprobar 401 sin sesión, 403 para común y `platform_admin` en crear/listar/revocar sin mutaciones, éxito admin, propiedad propia entre dos admins, lista sin secreto/hash y vencimientos 30/90/180 con 90 por defecto; verificar pestaña accesible, navegación de teclado y render seguro sin dependencias nuevas.
+
+- [X] T030 Restringir creación, listado y revocación de credenciales MCP al rol `admin`, incluir nombre del cliente vigente y aceptar `dias_vigencia` 30/90/180 (90 por defecto); probar autorización, ausencia de mutaciones y DTO en `backend/src/test/mcp-credentials.integration.test.js`.
+- [ ] T031 Reemplazar T004 con la pestaña Credenciales MCP en `frontend/api-keys.html`, con tabla, creación, revocación, secreto efímero y render seguro; probar ARIA/teclado y seguridad DOM en `frontend/shared/api-credentials-tab.test.js`, y documentar el flujo en `specs/032-consulta-datos-ia-solo-lectura/quickstart.md`.
+
 ## Dependencias
 
 - US1 precede US2: la herramienta MCP requiere credencial personal emitida y revocable.
@@ -94,7 +103,7 @@
 
 ## Estrategia MVP
 
-1. Credencial personal Mi cuenta, tabla/migración, tests aislados.
+1. Credencial personal de admin en la página API Pública, tabla/migración, tests aislados.
 2. Endpoint Streamable HTTP con autenticación, auditoría fail-closed, rate limit y una herramienta: `estado_dispositivos`.
 3. Prueba real desde Claude por HTTPS. **Detenerse si el cliente requiere OAuth**; reabrir la decisión antes de continuar.
 4. Después del gate, completar resumen/última lectura; luego alertas y umbrales.

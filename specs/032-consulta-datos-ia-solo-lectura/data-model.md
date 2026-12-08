@@ -9,15 +9,15 @@ Entidad nueva prevista para la migración `030_mcp_credentials.sql`.
 | Identificador | Clave primaria interna, nunca expuesta en herramientas |
 | Persona propietaria | Referencia a `usuarios`; cada credencial pertenece a una persona |
 | Cliente al emitir | Referencia histórica de emisión; no sustituye el `cliente_id` vigente resuelto desde el usuario en cada request |
-| Nombre | Etiqueta breve para identificar una credencial en Mi cuenta |
+| Nombre | Etiqueta breve para identificar una credencial en API Pública |
 | Hash | SHA-256 del secreto aleatorio completo; nunca se devuelve ni se registra |
 | Prefijo | Solo prefijo público breve para que la persona distinga credenciales |
 | Creación | Timestamp generado por el servidor |
-| Vencimiento | Exactamente 90 días después de la creación |
+| Vencimiento | 30, 90 o 180 días después de la creación; 90 por defecto |
 | Revocación | Nullable; al completarse, la credencial se rechaza inmediatamente |
 | Último uso | Nullable; metadato interno de uso, no se devuelve a proveedores IA |
 
-Máximo de dos credenciales no vencidas y no revocadas por persona. La aplicación debe serializar creación concurrente al bloquear el registro del usuario y contar credenciales válidas antes de insertar.
+Máximo de dos credenciales no vencidas y no revocadas por persona. Solo un admin puede crear, listar y revocar sus propias credenciales; el cliente se resuelve desde el admin actual. La aplicación debe serializar creación concurrente al bloquear el registro del usuario y contar credenciales válidas antes de insertar.
 
 El secreto completo se devuelve solo en la respuesta de creación. No se puede recuperar; se revoca y crea otro si se pierde. La API y UI solo listan id público/etiqueta, prefijo, estado, fechas y último uso.
 

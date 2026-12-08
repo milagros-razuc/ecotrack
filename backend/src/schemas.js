@@ -265,6 +265,10 @@ const crearApiKeySchema = z.object({
 
 const crearMcpCredentialSchema = z.object({
   nombre: z.string().trim().min(1, 'El nombre es obligatorio').max(100, 'El nombre es demasiado largo'),
+  dias_vigencia: z.number()
+    .int()
+    .refine((dias) => [30, 90, 180].includes(dias), 'Debe ser 30, 90 o 180')
+    .default(90),
 }).strict();
 
 const provisionarDispositivosSchema = z.object({

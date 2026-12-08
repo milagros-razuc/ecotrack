@@ -1,14 +1,15 @@
 # Contrato: credenciales MCP personales
 
-**Estado**: implementado para T001–T003 y T025
+**Estado**: implementado para T001–T003, T025 y T030
 **Autenticación de gestión**: sesión web existente, en el formato actual del header `Authorization` (JWT sin cambiar el esquema de sesión).
 **Autenticación MCP**: independiente; `Authorization: Bearer <secreto-mcp>`.
+**Autorización de gestión**: solo una persona con rol actual `admin` puede gestionar sus propias credenciales. `comun` y `platform_admin` reciben `403`.
 
 ## Rutas
 
 ### `POST /api/me/mcp-credentials`
 
-Crea una credencial propia para un usuario con rol actual `admin` o `comun`.
+Crea una credencial propia para el admin autenticado.
 Se rechaza con `403` si el usuario tiene pendiente un cambio obligatorio de
 contraseña. La creación y su evento de auditoría se confirman en una sola
 transacción; si la auditoría falla, se revierte la creación y no se revela el
@@ -16,13 +17,14 @@ secreto.
 El body es estricto:
 
 ```json
-{ "nombre": "Claude personal" }
+{ "nombre": "Claude personal", "dias_vigencia": 30 }
 ```
 
-`nombre` debe ser una cadena recortada de 1 a 100 caracteres. No acepta
-`cliente_id` ni otros campos. El backend resuelve usuario, rol y cliente desde
-la base. Se permiten como máximo dos credenciales no revocadas y no vencidas
-por persona. El vencimiento se fija en 90 días desde la creación.
+`nombre` debe ser una cadena recortada de 1 a 100 caracteres.
+`dias_vigencia` es opcional, acepta únicamente `30`, `90` o `180` y usa `90`
+si se omite. No acepta `cliente_id`, otro usuario ni otros campos. El backend
+resuelve usuario, rol y cliente desde la base. Se permiten como máximo dos
+credenciales no revocadas y no vencidas por persona.
 
 Respuesta `201`:
 
@@ -43,10 +45,10 @@ y el prefijo identificador. No se registra el secreto ni su hash en auditoría.
 
 ### `GET /api/me/mcp-credentials`
 
-Lista únicamente las credenciales de la persona autenticada. Cada fila contiene
-`id`, `nombre`, `prefijo`, `creado_en`, `vence_en`, `revocada_en`, `ultimo_uso`
-y `activa`. Nunca incluye el secreto ni su hash. La respuesta lleva
-`Cache-Control: no-store`.
+Lista únicamente las credenciales del admin autenticado. Cada fila contiene
+`id`, `nombre`, `cliente` (nombre del cliente vigente, solo informativo),
+`prefijo`, `creado_en`, `vence_en`, `revocada_en`, `ultimo_uso` y `activa`.
+Nunca incluye el secreto ni su hash. La respuesta lleva `Cache-Control: no-store`.
 
 ### `DELETE /api/me/mcp-credentials/:id`
 
@@ -76,13 +78,18 @@ rechaza.
 
 - `401`: sesión web ausente, inválida o vencida.
 - `400`: body inválido, campo desconocido o nombre fuera de límites.
-- `403`: rol distinto de `admin`/`comun`, incluido `platform_admin`.
+- `403`: rol distinto de `admin`, incluidos `comun` y `platform_admin`.
+- `400`: `dias_vigencia` no es un entero de `30`, `90` o `180`.
 - `403`: cambio obligatorio de contraseña pendiente al crear una credencial.
 - `404`: credencial ajena o inexistente al revocar.
 - `409`: la persona ya tiene dos credenciales activas.
 - `500`: fallo interno; no se incluyen secretos, hashes ni detalles de base.
 
 Las rutas no autorizan por `cliente_id` recibido ni usan el `cliente_id` del
-JWT como fuente vigente. La credencial MCP posterior resolverá el rol y el
-cliente actuales desde `usuarios` en cada solicitud. La creación y revocación
-de credenciales usan `registrarEnTransaccion`; la auditoría es fail-closed.
+JWT como fuente vigente. Cada credencial se vincula al usuario admin autenticado
+y a su cliente vigente. El campo `cliente` del listado es informativo; no se
+puede elegir un usuario ni cliente. MCP sigue resolviendo el rol y el cliente
+actuales desde `usuarios` en cada solicitud; un admin degradado a `comun`
+conserva el uso de una credencial preexistente, aunque ya no puede gestionarla.
+La creación y revocación de credenciales usan `registrarEnTransaccion`; la
+auditoría es fail-closed.

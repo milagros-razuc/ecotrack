@@ -18,7 +18,7 @@ async function obtenerUsuarioActual(client, usuarioId, bloquear = false) {
     [usuarioId],
   );
   const user = rows[0];
-  if (!user || !['admin', 'comun'].includes(user.rol) || !user.cliente_id) {
+  if (!user || user.rol !== 'admin' || !user.cliente_id) {
     throw createServiceError(403, 'No tenés permisos para gestionar credenciales MCP');
   }
   return user;
@@ -33,7 +33,7 @@ function hashSecreto(secreto) {
   return crypto.createHash('sha256').update(secreto, 'utf8').digest('hex');
 }
 
-async function crear({ usuarioId, nombre, tokenVersion }) {
+async function crear({ usuarioId, nombre, diasVigencia = 90, tokenVersion }) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -60,9 +60,9 @@ async function crear({ usuarioId, nombre, tokenVersion }) {
     const { rows } = await client.query(
       `INSERT INTO mcp_credentials
          (usuario_id, cliente_id, nombre, secreto_hash, prefijo, vence_en)
-       VALUES ($1, $2, $3, $4, $5, NOW() + INTERVAL '90 days')
+       VALUES ($1, $2, $3, $4, $5, NOW() + ($6 * INTERVAL '1 day'))
        RETURNING id, nombre, prefijo, creado_en, vence_en`,
-      [user.id, user.cliente_id, nombre, hashSecreto(secreto), prefijo],
+      [user.id, user.cliente_id, nombre, hashSecreto(secreto), prefijo, diasVigencia],
     );
     await auditoriaService.registrarEnTransaccion(client, {
       clienteId: user.cliente_id,
@@ -89,11 +89,14 @@ async function crear({ usuarioId, nombre, tokenVersion }) {
 async function listar(usuarioId) {
   await obtenerUsuarioActual(pool, usuarioId);
   const { rows } = await pool.query(
-    `SELECT id, nombre, prefijo, creado_en, vence_en, revocada_en, ultimo_uso,
-            (revocada_en IS NULL AND vence_en > NOW()) AS activa
-     FROM mcp_credentials
-     WHERE usuario_id = $1
-     ORDER BY creado_en DESC, id DESC`,
+    `SELECT mc.id, mc.nombre, mc.prefijo, c.nombre AS cliente,
+            mc.creado_en, mc.vence_en, mc.revocada_en, mc.ultimo_uso,
+            (mc.revocada_en IS NULL AND mc.vence_en > NOW()) AS activa
+     FROM mcp_credentials mc
+     JOIN usuarios u ON u.id = mc.usuario_id
+     JOIN clientes c ON c.id = u.cliente_id
+     WHERE mc.usuario_id = $1
+     ORDER BY mc.creado_en DESC, mc.id DESC`,
     [usuarioId],
   );
   return rows;
