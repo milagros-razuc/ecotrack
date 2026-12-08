@@ -634,3 +634,19 @@ Home/End, render por `textContent` con valores adversariales, ausencia de
 persistencia del secreto y borrado del DOM/variable al cerrar, estado derivado
 por revocación/vencimiento, vigencia numérica y manejo de 401/403/404. No se
 ejecutó `test:ci` ni una validación con navegador/backend real.
+
+### Guarda de puerto de pruebas MCP y default de Zod — 2026-12-08
+
+Pruebas unitarias focalizadas ejecutadas desde `backend/`, sin cargar archivos
+`.env` ni conectarse a PostgreSQL:
+
+```text
+node --test --test-timeout=30000 --test-concurrency=1 src/test/mcp-test-support.test.js
+node --test --test-timeout=30000 --test-concurrency=1 src/test/mcp-zod-compatibility.test.js
+```
+
+Resultados observados: 3 y 1 tests aprobados respectivamente; 0 fallidos,
+0 cancelados y 0 TODO. Se verifica que el helper permite 5433 configurado para
+CI y 5434 por defecto para local, exige que coincidan con `TEST_DATABASE_URL`
+y rechaza 5432; el esquema MCP aplica `dias_vigencia: 90` por defecto. No se
+ejecutaron pruebas de integración PostgreSQL ni `test:ci`.

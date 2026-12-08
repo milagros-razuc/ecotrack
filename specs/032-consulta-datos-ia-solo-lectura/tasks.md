@@ -4,7 +4,7 @@
 
 **Pre-requisitos**: `spec.md`, `plan.md`, `research.md`, `data-model.md` y `contracts/mcp-tools.md`.
 
-**Pruebas**: Cada tarea nombra su prueba asociada. Las pruebas PostgreSQL se ejecutan solo contra la base aislada del puerto 5434 y se limpian por caso. No usar Docker ni bases reales.
+**Pruebas**: Cada tarea nombra su prueba asociada. PostgreSQL de pruebas local usa 5434; CI usa 5433 mediante `MCP_TEST_DATABASE_PORT`. El helper solo permite esos puertos, conserva el rechazo de 5432 y limpia las bases temporales por caso. No usar Docker ni bases reales.
 
 **Alcance aprobado para esta ejecución**: T001-T003, T005-T010 y T030-T031. T004 (pantalla de Mi cuenta) queda reemplazada por T031 en la página API Pública. T011 (conexión real desde Claude) queda pendiente.
 
@@ -86,13 +86,21 @@
 - [X] T030 [US1] Restringir creación, listado y revocación de credenciales MCP al rol `admin`, incluir nombre del cliente vigente y aceptar `dias_vigencia` 30/90/180 (90 por defecto); probar autorización, ausencia de mutaciones y DTO en `backend/src/test/mcp-credentials.integration.test.js`.
 - [X] T031 [US1] Reemplazar T004 con la pestaña Credenciales MCP en `frontend/api-keys.html`, con tabla, creación, revocación, secreto efímero y render seguro; probar ARIA/teclado y seguridad DOM en `frontend/shared/api-credentials-tab.test.js`, y documentar el flujo en `specs/032-consulta-datos-ia-solo-lectura/quickstart.md`.
 
+## Fase 8: Compatibilidad del helper MCP con el puerto de CI
+
+**Objetivo**: alinear la guarda de las bases temporales MCP con los puertos de prueba local y CI sin permitir el puerto PostgreSQL por defecto.
+
+**Prueba independiente**: el helper permite únicamente 5433 o 5434 cuando coinciden con `TEST_DATABASE_URL`, rechaza 5432 y el esquema de credencial aplica `dias_vigencia: 90` por defecto.
+
+- [X] T032 Alinear `MCP_TEST_DATABASE_PORT` de `.github/workflows/ci-deploy.yml` con la guarda de `backend/src/test/mcp-test-support.js`; probar 5433/5434 permitidos y 5432/mismatch rechazados en `backend/src/test/mcp-test-support.test.js`, y el default 90 en `backend/src/test/mcp-zod-compatibility.test.js`.
+
 ## Dependencias
 
 - US1 precede US2: la herramienta MCP requiere credencial personal emitida y revocable.
 - US2 es la compuerta de compatibilidad: US3/US4 no comienzan hasta superar la conexión real de Claude.
 - US3 y US4 dependen del handler/autenticación MVP y de la auditoría estricta establecida en US2.
 - T005/T006 se completan dentro del MVP antes de implementar el handler MCP; T011 es el gate previo a US3/US4.
-- Las pruebas de migración y de credenciales se aíslan en base desechable del puerto 5434; el resto de tests usa fixtures únicos y limpieza explícita.
+- Las pruebas de migración y de credenciales se aíslan en base desechable del puerto local 5434 o CI 5433; el resto de tests usa fixtures únicos y limpieza explícita.
 
 ## Oportunidades de paralelismo
 

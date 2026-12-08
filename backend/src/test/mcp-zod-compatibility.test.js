@@ -17,6 +17,6 @@ test('Zod compartido permanece en 3.x y los esquemas MCP usan el alias 4.6.7 ais
   assert.equal(estadoDispositivosSchema.safeParse({ cliente_id: 1 }).success, false);
   assert.deepEqual(
     crearMcpCredentialSchema.safeParse({ nombre: 'Claude personal' }).data,
-    { nombre: 'Claude personal' },
+    { nombre: 'Claude personal', dias_vigencia: 90 },
   );
 });

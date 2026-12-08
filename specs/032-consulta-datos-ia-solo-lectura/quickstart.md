@@ -1,11 +1,11 @@
 # Quickstart y plan de validación
 
-Este documento define comprobaciones para cuando se apruebe la implementación. **No ejecutar contra producción ni bases reales.** No usar Docker en el Paso 2. Integración PostgreSQL solo contra la base de pruebas aislada del puerto 5434.
+Este documento define comprobaciones para cuando se apruebe la implementación. **No ejecutar contra producción ni bases reales.** No usar Docker en el Paso 2. Integración PostgreSQL usa la base de pruebas aislada del puerto 5434 en local y 5433 en CI.
 
 ## Prerrequisitos de prueba
 
 - Node y dependencias del repositorio instaladas en la fase de implementación aprobada.
-- PostgreSQL de pruebas dedicado en `127.0.0.1:5434`; `TEST_DATABASE_URL` debe apuntar a `hardening_*` o `*_test`, y diferir de cualquier URL de desarrollo.
+- PostgreSQL de pruebas dedicado: `127.0.0.1:5434` en local y `127.0.0.1:5433` en CI. `MCP_TEST_DATABASE_PORT` define el puerto esperado para el helper (por defecto `5434`); solo acepta `5433` o `5434`, exige coincidencia con `TEST_DATABASE_URL` y rechaza `5432`. La URL debe apuntar a `hardening_*` o `*_test` y diferir de cualquier URL de desarrollo.
 - Para tests, cargar únicamente `backend/.env.test`: en PowerShell establecer `NODE_ENV=test`, `DOTENV_CONFIG_PATH=.env.test` y `NODE_OPTIONS=--require=dotenv/config` antes de cada comando. No cargar `backend/.env` ni imprimir `TEST_DATABASE_URL`.
 - No imprimir `TEST_DATABASE_URL` ni guardar su usuario/contraseña en documentación, logs o evidencia.
 - La base no contiene datos reales. Usar fixtures con clientes A y B y códigos de dispositivo distinguibles.

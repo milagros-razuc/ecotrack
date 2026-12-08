@@ -10,6 +10,8 @@ const handleMcpConnect = require('../middleware/mcpConnectHandler');
 
 const TEST_JWT_SECRET = 'ecotrack-mcp-test-jwt-secret';
 const BACKEND_SOURCE = path.resolve(__dirname, '..');
+const DEFAULT_MCP_TEST_DATABASE_PORT = '5434';
+const ALLOWED_MCP_TEST_DATABASE_PORTS = ['5433', '5434'];
 
 function databaseEnvironment(database) {
   return {
@@ -34,15 +36,33 @@ function clearBackendSourceModules() {
   }
 }
 
-function assertTestDatabasePort() {
-  const connectionString = process.env.TEST_DATABASE_URL;
+function expectedMcpTestDatabasePort() {
+  const port = process.env.MCP_TEST_DATABASE_PORT || DEFAULT_MCP_TEST_DATABASE_PORT;
+  assert.ok(
+    ALLOWED_MCP_TEST_DATABASE_PORTS.includes(port),
+    'MCP_TEST_DATABASE_PORT debe ser 5433 o 5434; el puerto 5432 no está permitido',
+  );
+  return port;
+}
+
+function assertTestDatabasePort(connectionString = process.env.TEST_DATABASE_URL) {
   assert.ok(connectionString, 'Configure TEST_DATABASE_URL desde .env.test');
   const url = new URL(connectionString);
-  assert.equal(url.port || '5432', '5434', 'Las pruebas MCP solo pueden usar el puerto 5434');
+  const expectedPort = expectedMcpTestDatabasePort();
+  assert.equal(
+    url.port || '5432',
+    expectedPort,
+    `Las pruebas MCP requieren PostgreSQL de pruebas en el puerto ${expectedPort}`,
+  );
 }
 
 async function initializeSchema(database) {
-  assert.equal(String(database.port), '5434', 'Las pruebas MCP requieren PostgreSQL de pruebas en el puerto 5434');
+  const expectedPort = expectedMcpTestDatabasePort();
+  assert.equal(
+    String(database.port),
+    expectedPort,
+    `Las pruebas MCP requieren PostgreSQL de pruebas en el puerto ${expectedPort}`,
+  );
 
   const migration = spawnSync(
     process.execPath,
@@ -190,6 +210,7 @@ function requestJson(baseUrl, method, route, token, body, extraHeaders = {}) {
 
 module.exports = {
   TEST_JWT_SECRET,
+  assertTestDatabasePort,
   withMcpTestDatabase,
   withMcpApi,
   createUser,
