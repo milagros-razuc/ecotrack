@@ -115,7 +115,7 @@ Requiere un endpoint HTTPS de test detrás de Caddy y una credencial personal de
 2. Conectar y comprobar que el cliente descubre solo `estado_dispositivos`.
 3. Consultar dispositivos del tenant de prueba; confirmar respuesta con metadata, zona horaria y fecha de generación.
 4. Revisar auditoría con el usuario de prueba: herramienta y parámetros permitidos presentes; resultado y secreto ausentes.
-5. Revocar esa credencial como admin y verificar que la siguiente llamada queda rechazada. La interfaz prevista para esta gestión es la subpestaña Credenciales MCP de API Pública (T031; pendiente de implementación).
+5. Revocar esa credencial desde la subpestaña Credenciales MCP de API Pública y verificar que la siguiente llamada queda rechazada.
 6. Documentar cliente/versión, fecha, resultado y cualquier limitación sin secretos.
 
 **Gate**: si Claude exige OAuth y no acepta una credencial personal en header, detenerse aquí. No implementar las herramientas de lecturas, alertas o umbrales hasta recibir una nueva decisión de producto.
@@ -279,6 +279,18 @@ sin puerto, `[::1]` y URL `https` con puerto; rechaza rutas, credenciales,
 variables, nombrando la variable sin incluir el valor. La validación end-to-end
 usa una sola llamada a `spawnSync` con timeout de 20000 ms.
 
+## Gestionar credenciales desde API Pública
+
+Solo una persona con rol `admin` puede abrir la pestaña **Credenciales MCP** y
+crear, listar o revocar sus propias credenciales. En esa pestaña, primero lee
+el aviso de privacidad; luego ingresa un nombre y elige una vigencia de 30, 90
+o 180 días (90 por defecto). Al crear, guarda o copia el secreto que se muestra
+una única vez. Al cerrar el bloque, el secreto se elimina de la página y no se
+puede recuperar. La tabla muestra nombre, cliente, prefijo, fechas, último uso
+y el estado derivado de revocación/vencimiento. Para revocar, usa el botón de
+la fila y confirma dentro de la página. Las solicitudes sin sesión siguen el
+flujo de login; las denegadas muestran el mensaje devuelto por el backend.
+
 ## Evidencia T030 — gestión de credenciales solo para admin — 2026-12-08
 
 Pruebas focalizadas ejecutadas secuencialmente desde `backend/`, cargando solo
@@ -299,7 +311,8 @@ listado sin secreto/hash, cliente informativo y vencimientos 30/90/180
 (incluido 90 por defecto). Los tests de ciclo de vida y MCP común emiten la
 credencial mientras el propietario es admin y cambian su rol después, para
 conservar los escenarios existentes sin permitir que un usuario común emita.
-T031, la interfaz de la subpestaña, sigue pendiente; no se ejecutó `test:ci`.
+T031 se completó después; su prueba focalizada se registra a continuación. No
+se ejecutó `test:ci`.
 
 ## Evidencia de `test:ci` — 2026-12-08
 

@@ -2,7 +2,7 @@
 
 **Feature Branch**: `main`
 **Creada**: 2026-12-08
-**Estado**: Implementación parcial; gestión MCP admin-only (T030) implementada y validada, pestaña Credenciales MCP de API Pública (T031) pendiente
+**Estado**: Implementación parcial; gestión MCP admin-only (T030) y pestaña Credenciales MCP de API Pública (T031) implementadas y validadas; conexión real desde Claude (T011) pendiente
 **Requisitos relacionados**: RF11, RF13, RF14, RF18, RF19, RF20; RI06, RI09, RI14, RI15, RI17, RI20, RI25; RNF01, RNF03, RNF05, RNF06, RNF08, RNF18, RNF19, RNF21
 **Entrada**: Una persona usuaria conecta un proveedor de IA de su confianza a EcoTrack por MCP para consultar información propia y recibir explicaciones en lenguaje natural.
 

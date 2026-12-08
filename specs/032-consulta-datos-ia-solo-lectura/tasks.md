@@ -6,7 +6,7 @@
 
 **Pruebas**: Cada tarea nombra su prueba asociada. Las pruebas PostgreSQL se ejecutan solo contra la base aislada del puerto 5434 y se limpian por caso. No usar Docker ni bases reales.
 
-**Alcance aprobado para esta ejecución**: T001-T003, T005-T010 y T030. T004 (pantalla de Mi cuenta) queda reemplazada por T031 en la página API Pública. T011 (conexión real desde Claude) queda pendiente.
+**Alcance aprobado para esta ejecución**: T001-T003, T005-T010 y T030-T031. T004 (pantalla de Mi cuenta) queda reemplazada por T031 en la página API Pública. T011 (conexión real desde Claude) queda pendiente.
 
 **Correcciones aprobadas posteriores**: T025-T028 están completadas y commiteadas.
 
@@ -83,8 +83,8 @@
 
 **Prueba independiente**: comprobar 401 sin sesión, 403 para común y `platform_admin` en crear/listar/revocar sin mutaciones, éxito admin, propiedad propia entre dos admins, lista sin secreto/hash y vencimientos 30/90/180 con 90 por defecto; verificar pestaña accesible, navegación de teclado y render seguro sin dependencias nuevas.
 
-- [X] T030 Restringir creación, listado y revocación de credenciales MCP al rol `admin`, incluir nombre del cliente vigente y aceptar `dias_vigencia` 30/90/180 (90 por defecto); probar autorización, ausencia de mutaciones y DTO en `backend/src/test/mcp-credentials.integration.test.js`.
-- [ ] T031 Reemplazar T004 con la pestaña Credenciales MCP en `frontend/api-keys.html`, con tabla, creación, revocación, secreto efímero y render seguro; probar ARIA/teclado y seguridad DOM en `frontend/shared/api-credentials-tab.test.js`, y documentar el flujo en `specs/032-consulta-datos-ia-solo-lectura/quickstart.md`.
+- [X] T030 [US1] Restringir creación, listado y revocación de credenciales MCP al rol `admin`, incluir nombre del cliente vigente y aceptar `dias_vigencia` 30/90/180 (90 por defecto); probar autorización, ausencia de mutaciones y DTO en `backend/src/test/mcp-credentials.integration.test.js`.
+- [X] T031 [US1] Reemplazar T004 con la pestaña Credenciales MCP en `frontend/api-keys.html`, con tabla, creación, revocación, secreto efímero y render seguro; probar ARIA/teclado y seguridad DOM en `frontend/shared/api-credentials-tab.test.js`, y documentar el flujo en `specs/032-consulta-datos-ia-solo-lectura/quickstart.md`.
 
 ## Dependencias
 

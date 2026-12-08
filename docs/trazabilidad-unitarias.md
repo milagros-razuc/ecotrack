@@ -617,5 +617,20 @@ Resultados observados: 12, 8 y 9 tests aprobados respectivamente; 0 fallidos,
 `comun` y `platform_admin` en crear/listar/revocar sin mutaciones, acceso admin,
 DTO sin secreto/hash, vencimientos configurables y los escenarios MCP de
 contraseña y rol común preexistentes. No se ejecutó `test:ci`; la interfaz de
-Credenciales MCP (T031) sigue pendiente. Estos tests de integración no cambian
-los conteos unitarios de CP-RF.
+Credenciales MCP se completó después en T031. Estos tests de integración no
+cambian los conteos unitarios de CP-RF.
+
+### Pestaña frontend de credenciales MCP — 2026-12-08
+
+Prueba focalizada ejecutada desde `backend/`:
+
+```text
+node --test --test-timeout=30000 --test-concurrency=1 ../frontend/shared/api-credentials-tab.test.js
+```
+
+Resultado observado: 6 tests aprobados, 0 fallidos, 0 cancelados y 0 TODO. Se
+verifica estructura ARIA de las pestañas y paneles, navegación con flechas,
+Home/End, render por `textContent` con valores adversariales, ausencia de
+persistencia del secreto y borrado del DOM/variable al cerrar, estado derivado
+por revocación/vencimiento, vigencia numérica y manejo de 401/403/404. No se
+ejecutó `test:ci` ni una validación con navegador/backend real.
