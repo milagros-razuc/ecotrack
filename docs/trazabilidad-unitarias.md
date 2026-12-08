@@ -519,3 +519,22 @@ Resultado observado: 8 tests, 8 aprobados, 0 fallidos, 0 cancelados y 0 TODO.
 La cobertura de integración verifica auditoría para creación y revocación, y
 rollback de cada mutación cuando falla la escritura de auditoría. Esta prueba
 no cambia los conteos de pruebas unitarias CP-RF existentes.
+
+### Ciclo de vida y concurrencia de credenciales MCP — 2026-12-08
+
+Pruebas focalizadas ejecutadas desde `backend/`, cargando únicamente
+`.env.test` y usando bases temporales aisladas del puerto 5434:
+
+```text
+node --test --test-timeout=30000 --test-concurrency=1 src/test/mcp-password-lifecycle.integration.test.js src/test/mcp-credentials.integration.test.js src/test/mcp-readonly.integration.test.js src/test/auth.test.js
+node --test src/test/password-reset.integration.test.js
+```
+
+Resultado conjunto focalizado: 31 tests aprobados, 0 fallidos y 0 cancelados.
+La suite preexistente `password-reset.integration.test.js`, ejecutada sin
+cambios ni timeout nuevo, pasó 13/13 en 32.6 s. La nueva cobertura de
+integración verifica los caminos de cambio propio y reset admin/plataforma,
+revocación y auditoría atómicas, rollback cuando falla auditoría, bloqueo MCP
+por estado de contraseña/cliente y concurrencia con autenticación/creación.
+No se alteran los conteos unitarios CP-RF; se registra aquí como evidencia de
+integración.

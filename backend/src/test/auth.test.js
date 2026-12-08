@@ -54,6 +54,7 @@ const fakePool = {
       user.token_version += 1;
       return { rows: [{ token_version: user.token_version, username: user.username, rol: user.rol, cliente_id: user.cliente_id }] };
     }
+    if (sql.includes('FROM mcp_credentials')) return { rows: [] };
     if (sql.includes('UPDATE usuarios SET nombre')) {
       user.nombre = params[0];
       return { rows: [{ id: user.id, username: user.username, nombre: user.nombre, rol: user.rol }] };
@@ -220,6 +221,10 @@ test('Feature 021 auth usa PostgreSQL real para restringir el primer login y com
       ));
       await realPool.query(fs.readFileSync(
         path.resolve(__dirname, '../../migrations/021_password_reset.sql'),
+        'utf8',
+      ));
+      await realPool.query(fs.readFileSync(
+        path.resolve(__dirname, '../../migrations/030_mcp_credentials.sql'),
         'utf8',
       ));
       const hash = await bcrypt.hash(temporaryPassword, 10);

@@ -20,6 +20,7 @@ router.post('/', validar(crearMcpCredentialSchema), async (req, res, next) => {
     const result = await mcpCredentialsService.crear({
       usuarioId: req.usuario.sub,
       nombre: req.body.nombre,
+      tokenVersion: req.usuario.tv,
     });
     res.set('Cache-Control', 'no-store').status(201).json({
       ...result.credential,

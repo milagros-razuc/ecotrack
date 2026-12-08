@@ -2,6 +2,7 @@ const crypto = require('node:crypto');
 const bcrypt = require('bcryptjs');
 const pool = require('../config/db');
 const auditoriaService = require('./auditoria.service');
+const mcpCredentialsService = require('./mcpCredentials.service');
 const { getActiveRegistry } = require('../realtime/socketRegistry');
 const { BCRYPT_COST } = require('../config/security');
 const { MIN_TEMP_PASSWORD_LENGTH } = require('./password-policy.service');
@@ -55,21 +56,24 @@ async function resetearPassword({ solicitanteId, objetivoId, ip }) {
 
   try {
     await client.query('BEGIN');
-    const { rows: actores } = await client.query(
-      'SELECT id, username, rol, cliente_id FROM usuarios WHERE id = $1 FOR UPDATE',
-      [solicitanteId],
-    );
-    const solicitante = actores[0];
+    // Lock multiple users in one deterministic order before locking credentials.
+    const userIds = [...new Set([Number(solicitanteId), Number(objetivoId)])]
+      .sort((left, right) => left - right);
+    const lockedUsers = new Map();
+    for (const userId of userIds) {
+      const { rows } = await client.query(
+        'SELECT id, username, nombre, rol, cliente_id FROM usuarios WHERE id = $1 FOR UPDATE',
+        [userId],
+      );
+      if (rows[0]) lockedUsers.set(rows[0].id, rows[0]);
+    }
+
+    const solicitante = lockedUsers.get(Number(solicitanteId));
     if (!solicitante) {
       throw new PasswordResetError('NOT_FOUND', 404, 'Usuario no encontrado');
     }
 
-    const { rows: objetivos } = await client.query(
-      `SELECT id, username, nombre, rol, cliente_id
-       FROM usuarios WHERE id = $1 FOR UPDATE`,
-      [objetivoId],
-    );
-    objetivo = objetivos[0];
+    objetivo = lockedUsers.get(Number(objetivoId));
 
     if (!objetivo) {
       throw new PasswordResetError('NOT_FOUND', 404, 'Usuario no encontrado');
@@ -109,6 +113,15 @@ async function resetearPassword({ solicitanteId, objetivoId, ip }) {
        RETURNING id, username, nombre, password_temporal_expira`,
       [passwordHash, objetivo.id],
     );
+
+    await mcpCredentialsService.revocarCredencialesEnTransaccion(client, {
+      usuarioId: objetivo.id,
+      clienteId: objetivo.cliente_id,
+      actorUsuarioId: solicitante.id,
+      actorUsuarioUsername: solicitante.username,
+      actorTipo: solicitante.rol === 'platform_admin' ? 'platform_admin' : 'tenant',
+      detalle: 'Credencial MCP revocada por restablecimiento de contraseña',
+    });
 
     await auditoriaService.registrarEnTransaccion(client, {
       clienteId: objetivo.cliente_id,

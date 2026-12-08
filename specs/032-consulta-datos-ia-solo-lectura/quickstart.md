@@ -176,6 +176,46 @@ falla la auditoría y rollback de revocación sin responder `204` cuando falla.
 La base temporal de la prueba fue eliminada por el helper al finalizar. No se
 ejecutó `test:ci`: las correcciones T026-T028 siguen pendientes de aprobación.
 
+## Evidencia T026 — ciclo de vida y concurrencia de credenciales
+
+Los únicos caminos de producción encontrados que reemplazan una contraseña
+existente son `POST /api/auth/change-password`, atendido por
+`auth.service.cambiarPassword`, y `POST /api/usuarios/:id/reset-password`,
+atendido por `password-reset.service.resetearPassword` tanto para admin como
+para platform_admin. La creación de usuarios (incluidos aprovisionamiento y
+seeds) inserta una contraseña inicial; `usuarios.service.actualizar` cambia
+nombre/rol, no la contraseña. No se encontró otro camino de actualización.
+
+El orden de bloqueo es: filas de usuario primero (si hay dos, por ID numérico
+ascendente), después filas `mcp_credentials` por ID ascendente. Crear, revocar,
+cambiar contraseña y autenticar respetan ese orden. Autenticar hace primero
+una búsqueda no bloqueante para descubrir el dueño de la credencial; luego
+bloquea al usuario, vuelve a validar y bloquea la credencial. La creación
+compara `token_version` bajo el bloqueo del usuario, por lo que una sesión que
+quedó obsoleta mientras esperaba no puede emitir una credencial.
+`autenticar()` mantiene `FOR UPDATE OF u` sobre `usuarios` para respetar el
+orden de bloqueo y leer consistentemente `must_change_password` frente a los
+cambios de contraseña concurrentes.
+
+Pruebas focalizadas ejecutadas desde `backend/`, cargando solo `.env.test` y
+usando bases temporales aisladas en el puerto 5434:
+
+```powershell
+$env:NODE_ENV = 'test'
+$env:DOTENV_CONFIG_PATH = '.env.test'
+$env:NODE_OPTIONS = '--require=dotenv/config'
+node --test --test-timeout=30000 --test-concurrency=1 src/test/mcp-password-lifecycle.integration.test.js src/test/mcp-credentials.integration.test.js src/test/mcp-readonly.integration.test.js src/test/auth.test.js
+node --test src/test/password-reset.integration.test.js
+```
+
+Resultado conjunto focalizado: 31 tests aprobados, 0 fallidos y 0 cancelados.
+La suite existente de password reset, ejecutada aparte y sin modificarla:
+13 tests aprobados, 0 fallidos y 0 cancelados (32.6 s). La prueba nueva de
+ciclo de vida cubre cambio propio, reset por admin y platform_admin, rollback
+si falla auditoría, bloqueo por cambio obligatorio/cliente inactivo y la
+carrera concurrente entre cambio, autenticación y creación. No se ejecutó
+`test:ci`; los puntos T027-T028 quedan pendientes de aprobación.
+
 ## Regresión y dependencias
 
 Después de incorporar SDK en una fase aprobada, comprobar publicación de cada versión exacta con al menos 14 días de antigüedad, revisar `backend/package-lock.json`, ejecutar `npm audit`, verificar que Zod compartido sigue en 3.x y el alias `zod4` resuelve la versión fijada. Ejecutar los tests de esquema existentes, luego todos los tests focalizados MCP, después la suite backend. Registrar comandos y resultados reales en `docs/trazabilidad-unitarias.md` únicamente si cambia cobertura, mapeo o estado.
