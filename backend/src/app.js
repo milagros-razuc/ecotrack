@@ -14,6 +14,7 @@ const usuariosRouter = require('./routes/usuarios');
 const auditoriaRouter = require('./routes/auditoria');
 const apiKeysRouter = require('./routes/apiKeys.routes');
 const mcpCredentialsRouter = require('./routes/mcpCredentials.routes');
+const mcpRouter = require('./routes/mcp.routes');
 const plataformaRouter = require('./routes/plataforma');
 const publicRouter = require('./routes/public.routes');
 const firmwareRouter = require('./routes/firmware');
@@ -200,6 +201,7 @@ app.use('/api/auditoria', verificarToken, extraerCliente, auditoriaRouter);
 // restricción a rol admin ya está dentro de apiKeys.routes.js.
 app.use('/api/api-keys', verificarToken, extraerCliente, apiKeysRouter);
 app.use('/api/me/mcp-credentials', verificarToken, mcpCredentialsRouter);
+app.use('/api/mcp', mcpRouter);
 
 // API pública de solo lectura (RF19/RI20): a propósito NO lleva
 // verificarToken ni extraerCliente. No es tráfico de sesión del

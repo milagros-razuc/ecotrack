@@ -1,6 +1,6 @@
 # Contrato MCP: herramientas de consulta de EcoTrack
 
-**Estado**: propuesto; no implementado
+**Estado**: MVP implementado (`estado_dispositivos`); las demás herramientas siguen propuestas
 **Endpoint remoto**: `https://<host-publico>/api/mcp`
 **Transporte**: MCP Streamable HTTP
 **Autenticación**: credencial personal opaca en `Authorization: Bearer <secreto>`; no es un token de servicio compartido.
@@ -114,7 +114,7 @@ La duración se calcula como `recuperada_en - timestamp` solo para alertas recup
 | `RESULT_LIMIT_EXCEEDED` | error de herramienta | Más de 300 filas; no se devuelven filas parciales |
 | `NOT_FOUND_OR_EMPTY` | HTTP 404 o `data: []` | Dispositivo fuera de tenant o ausencia de datos; no revelar existencia ajena |
 | `RATE_LIMITED` | HTTP 429 | Límite por credencial o IP |
-| `AUDIT_UNAVAILABLE` | HTTP 503 / error de herramienta | No se pudo registrar la consulta; no devolver datos |
-| `INTERNAL_ERROR` | HTTP 500 / error de herramienta saneado | Error de consulta sin SQL, resultados, secretos ni detalles internos |
+| `AUDIT_UNAVAILABLE` | error MCP de herramienta | No se pudo registrar la consulta; no devolver datos |
+| `INTERNAL_ERROR` | error MCP de herramienta saneado | Error de consulta sin SQL, resultados, secretos ni detalles internos |
 
 Los mensajes externos no deben revelar la existencia de otras cuentas, clientes, credenciales, hashes, nombres de usuario ni resultados de consultas fallidas.

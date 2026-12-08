@@ -113,6 +113,51 @@ Requiere un endpoint HTTPS de test detrás de Caddy y una credencial personal de
 
 **Gate**: si Claude exige OAuth y no acepta una credencial personal en header, detenerse aquí. No implementar las herramientas de lecturas, alertas o umbrales hasta recibir una nueva decisión de producto.
 
+## Evidencia T007–T010 — 2026-12-08
+
+Se implementó `/api/mcp` como endpoint Streamable HTTP stateless, con autenticación
+Bearer de credencial personal, validación de Host/Origin, autorización actual
+por usuario y cliente, y una única herramienta: `estado_dispositivos`. La
+herramienta reutiliza el estado de dispositivos existente, limita la salida a
+300 filas, sanitiza nombres/ubicaciones como datos no confiables y adjunta
+instante aplicado, zona horaria y fecha de generación. La auditoría se inserta
+antes de consultar datos y no guarda el resultado ni la credencial.
+
+Los límites son independientes del limitador de la API Pública: 100 solicitudes
+cada cinco minutos por credencial y 300 por IP. Son contadores en memoria del
+proceso, igual que el limitador existente; cada instancia del backend mantiene
+sus propios contadores.
+
+Prueba focalizada ejecutada desde `backend/`, con `backend/.env.test` y base
+aislada del puerto 5434:
+
+```powershell
+$env:NODE_ENV = 'test'
+$env:DOTENV_CONFIG_PATH = '.env.test'
+$env:NODE_OPTIONS = '--require=dotenv/config'
+node --test --test-timeout=30000 --test-concurrency=1 src/test/mcp-readonly.integration.test.js
+```
+
+Resultado observado el 2026-12-08: 4 tests, 4 aprobados, 0 fallidos, 0
+cancelados. Incluye la respuesta máxima de 300 filas y rechazo sin datos a 301,
+descubrimiento de herramienta única, aislamiento A/B, roles admin/común y
+rechazo de `platform_admin`, metadata, rechazo de Host no permitido, auditoría
+fail-closed y contadores por credencial/IP. Esta evidencia no sustituye T011:
+no se realizó una conexión desde Claude ni se probó un endpoint HTTPS público.
+
+La suite completa solicitada se ejecutó una vez desde `backend/`:
+
+```text
+npm.cmd run test:ci
+```
+
+Resultado observado el 2026-12-08: 705 tests, 673 aprobados, 0 fallidos, 1
+cancelado y 31 TODO. La única cancelación fue
+`password-reset.integration.test.js`, por el timeout existente de 30 segundos
+durante la ejecución completa. Sin modificar el test ni su timeout, se ejecutó
+aislado con `node --test src/test/password-reset.integration.test.js`: 13
+tests, 13 aprobados, 0 fallidos y 0 cancelados. Duración observada: 32906 ms.
+
 ## Regresión y dependencias
 
 Después de incorporar SDK en una fase aprobada, comprobar publicación de cada versión exacta con al menos 14 días de antigüedad, revisar `backend/package-lock.json`, ejecutar `npm audit`, verificar que Zod compartido sigue en 3.x y el alias `zod4` resuelve la versión fijada. Ejecutar los tests de esquema existentes, luego todos los tests focalizados MCP, después la suite backend. Registrar comandos y resultados reales en `docs/trazabilidad-unitarias.md` únicamente si cambia cobertura, mapeo o estado.

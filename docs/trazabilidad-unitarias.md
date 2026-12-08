@@ -470,3 +470,38 @@ duración observada por el proceso: 35065.2 ms (35.2 s). No hubo fallos de
 aserción en la corrida completa ni se modificaron endpoints, backend,
 timeouts o aserciones existentes. No se ejecutó Docker ni se usaron bases
 reales.
+
+## Consulta MCP de solo lectura — 2026-12-08
+
+Prueba de integración ejecutada desde `backend/` con `.env.test` y base temporal
+aislada en el puerto 5434:
+
+```text
+node --test --test-timeout=30000 --test-concurrency=1 src/test/mcp-readonly.integration.test.js
+```
+
+Resultado observado: 4 tests, 4 aprobados, 0 fallidos y 0 cancelados. Cubre la
+herramienta única `estado_dispositivos`, metadata, aislamiento A/B, admin/común,
+rechazo de `platform_admin`, autenticación, límite de 300 filas, validación de
+Host, auditoría fail-closed y límites por credencial/IP. Esta prueba es de
+integración y no cambia los conteos de pruebas unitarias CP-RF existentes. La
+conexión real desde Claude (T011) sigue pendiente y no se declara aprobada.
+
+Suite completa ejecutada una vez desde `backend/` con `.env.test` y base de
+pruebas aislada en el puerto 5434:
+
+```text
+npm.cmd run test:ci
+```
+
+Resultado observado: 705 tests, 673 aprobados, 0 fallidos, 1 cancelado y 31
+TODO. La cancelación fue `password-reset.integration.test.js` por el timeout
+existente de 30000 ms durante la suite. Ejecutada sola, sin modificar pruebas ni
+timeouts:
+
+```text
+node --test src/test/password-reset.integration.test.js
+```
+
+Resultado aislado: 13 tests, 13 aprobados, 0 fallidos y 0 cancelados; duración
+32906 ms. No hubo fallos de aserción en la suite completa.

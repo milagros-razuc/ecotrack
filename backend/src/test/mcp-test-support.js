@@ -21,6 +21,7 @@ function databaseEnvironment(database) {
     DB_PASS: database.password,
     DB_NAME: database.database,
     JWT_SECRET: TEST_JWT_SECRET,
+    MCP_ALLOWED_HOSTS: '127.0.0.1',
   };
 }
 
@@ -118,13 +119,16 @@ async function withMcpApi(callback) {
   });
 }
 
-async function createUser(pool, role = 'comun') {
+async function createUser(pool, role = 'comun', existingClienteId = null) {
   const suffix = `${Date.now()}_${Math.random().toString(16).slice(2, 8)}`;
-  const { rows: clients } = await pool.query(
-    'INSERT INTO clientes (nombre) VALUES ($1) RETURNING id',
-    [`mcp-client-${suffix}`],
-  );
-  const clienteId = clients[0].id;
+  let clienteId = existingClienteId;
+  if (clienteId === null) {
+    const { rows: clients } = await pool.query(
+      'INSERT INTO clientes (nombre) VALUES ($1) RETURNING id',
+      [`mcp-client-${suffix}`],
+    );
+    clienteId = clients[0].id;
+  }
   const { rows: users } = await pool.query(
     `INSERT INTO usuarios (username, password_hash, nombre, rol, cliente_id, token_version)
      VALUES ($1, 'test-only-password-hash', $2, $3, $4, 1)
@@ -134,7 +138,7 @@ async function createUser(pool, role = 'comun') {
   return users[0];
 }
 
-function requestJson(baseUrl, method, route, token, body) {
+function requestJson(baseUrl, method, route, token, body, extraHeaders = {}) {
   const target = new URL(route, baseUrl);
   const serializedBody = body === undefined ? null : JSON.stringify(body);
 
@@ -147,6 +151,7 @@ function requestJson(baseUrl, method, route, token, body) {
           'content-type': 'application/json',
           'content-length': Buffer.byteLength(serializedBody),
         }),
+        ...extraHeaders,
       },
     }, (response) => {
       const chunks = [];
@@ -156,7 +161,16 @@ function requestJson(baseUrl, method, route, token, body) {
         let responseBody = null;
         if (rawBody.length > 0) {
           try {
-            responseBody = JSON.parse(rawBody);
+            const contentType = response.headers['content-type'] || '';
+            if (contentType.includes('text/event-stream')) {
+              const messages = rawBody
+                .split(/\r?\n/)
+                .filter((line) => line.startsWith('data: '))
+                .map((line) => JSON.parse(line.slice(6)));
+              responseBody = messages[messages.length - 1] || null;
+            } else {
+              responseBody = JSON.parse(rawBody);
+            }
           } catch (error) {
             reject(error);
             return;
