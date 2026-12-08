@@ -76,6 +76,15 @@ las pantallas deben funcionar en celular.
 - Monitoreo resume equipos en línea, sin datos recientes y con alertas
   pendientes, y ordena primero los dispositivos con problemas. No inventa
   lecturas ni metadatos ausentes.
+- Configuración > Umbrales obtiene el estado de conexión del dispositivo
+  seleccionado desde `GET /api/dispositivos/estado` y usa el campo `estado`
+  calculado por el servidor. La última lectura sigue mostrándose desde
+  `lecturas[0].timestamp` y no se usa para inferir la conexión.
+- Configuración actualiza ese estado al recibir `ecotrack:lectura` del
+  dispositivo seleccionado y con un sondeo de respaldo cada 30 segundos. La
+  actualización no vuelve a cargar ni modifica umbrales, y el sondeo se limpia
+  al salir de la página. Se conservan las etiquetas existentes y el umbral de
+  conexión del servidor.
 
 ### Exportaciones CSV
 
@@ -120,3 +129,6 @@ Docker.
    neutralización y registro de metadatos sin contenido.
 6. La corrección OTA se prueba en una base aislada nueva y queda sin commit
    hasta recibir aprobación del usuario.
+7. Configuración muestra el mismo estado de conexión que Monitoreo usando el
+   endpoint existente, conserva la hora de última lectura independiente y
+   actualiza el estado en vivo y por sondeo sin pisar cambios de umbrales.

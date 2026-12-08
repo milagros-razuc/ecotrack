@@ -874,6 +874,7 @@
   <script src="shared/app.js"></script>
   <script src="shared/alerta-visual.js"></script>
   <script src="shared/config-dirty-state.js"></script>
+  <script src="shared/config-device-status.js"></script>
   <script src="shared/telegram-link-status.js"></script>
 
 
@@ -1038,6 +1039,42 @@
         ? `Última lectura: ${fecha.toLocaleString('es-AR')}`
         : 'Última lectura: Sin lecturas registradas';
     }
+
+    async function refrescarEstadoConexion() {
+      const codigo = dispositivoActual;
+      if (!codigo) return;
+
+      try {
+        const response = await fetch(`${API}/api/dispositivos/estado`, {
+          headers: { Authorization: token },
+        });
+        if (response.status === 401) return manejarNoAutorizado();
+        if (!response.ok) throw new Error('No se pudo actualizar el estado de conexión');
+
+        const dispositivos = await response.json();
+        if (codigo !== dispositivoActual) return;
+        const estadoActualizado = dispositivos.find(item => item.codigo === codigo);
+        const dispositivo = dispositivosFirmware.find(item => item.codigo === codigo);
+        if (!estadoActualizado || !dispositivo) return;
+
+        dispositivo.estado = estadoActualizado.estado;
+        dispositivo.ultima_conexion = estadoActualizado.ultima_conexion;
+        actualizarEstadoConexionDispositivo();
+      } catch (error) {
+        console.error('Error actualizando estado de conexión:', error);
+      }
+    }
+
+    const sondeoEstadoConexion =
+      window.ecotrackConfigDeviceStatus.crearSondeoEstadoConexion({
+        eventTarget: window,
+        obtenerCodigoActual: () => dispositivoActual,
+        refrescar: refrescarEstadoConexion,
+        iniciarIntervalo: (callback, milisegundos) => (
+          window.setInterval(callback, milisegundos)
+        ),
+        detenerIntervalo: intervalo => window.clearInterval(intervalo),
+      });
 
 
     const modoLectura =
@@ -1645,7 +1682,7 @@
 
         const response =
           await fetch(
-            `${API}/api/dispositivos`,
+            `${API}/api/dispositivos/estado`,
             {
               headers: {
                 Authorization: token
@@ -2840,6 +2877,7 @@
         await cargarConfiguracionTelegram();
 
         await cargarDispositivos();
+        sondeoEstadoConexion.iniciar();
 
         await cargarUmbrales();
 

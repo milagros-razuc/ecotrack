@@ -20,7 +20,7 @@ subconjunto unitario trazable. Un CP-ID con al menos un `TODO` queda como
 | CP-RF10 | Notificar alertas activas con un pop-up dentro del dashboard. | [brechas-conocidas.test.js](../backend/src/test/brechas-conocidas.test.js) | 1 | Pendiente |
 | CP-RF11 | Registrar un log de alertas (variable, valor, umbral, fecha y hora) y permitir gestionar su estado. | [alertas.test.js](../backend/src/test/alertas.test.js) | 4 | Aprobado |
 | CP-RF12 | Gestionar dispositivos (alta, baja y modificación) asociados a un cliente. | [dispositivos.test.js](../backend/src/test/dispositivos.test.js) | 2 | Aprobado |
-| CP-RF13 | Panel de control con estado de dispositivos, alertas activas y resumen, del cliente del usuario. | [dispositivos.test.js](../backend/src/test/dispositivos.test.js) | 2 | Pendiente |
+| CP-RF13 | Panel de control con estado de dispositivos, alertas activas y resumen, del cliente del usuario. | [dispositivos.test.js](../backend/src/test/dispositivos.test.js), [config-device-status.test.js](../frontend/shared/config-device-status.test.js) | 6 | Pendiente |
 | CP-RF14 | Registrar logs de actividad para auditoría y trazabilidad. | [brechas-conocidas.test.js](../backend/src/test/brechas-conocidas.test.js) | 1 | Pendiente |
 | CP-RF15 | Configuración inicial del WiFi de cada ESP32 mediante un portal cautivo SoftAP temporal, accesible desde una app o página móvil, sin reprogramar el firmware por unidad. | [pending-gaps.test.js](../backend/src/test/pending-gaps.test.js) | 1 | Pendiente |
 | CP-RF16 | El admin crea, modifica y elimina cuentas dentro de su cliente, asignando rol. | [usuarios.test.js](../backend/src/test/usuarios.test.js) | 4 | Aprobado |
@@ -349,3 +349,36 @@ Resultado final observado: 679 tests, 648 aprobados, 0 fallidos, 0 cancelados,
 0 omitidos y 31 TODO. Duración: 237402.6 ms. Esta ejecución valida el código
 hasta el punto 6; el punto 7 solo modifica documentación. No se usaron bases
 reales ni Docker y no se tocaron los archivos de firmware protegidos.
+
+## Estado de conexión en Configuración — 2026-12-07
+
+Pruebas enfocadas ejecutadas desde la raíz:
+
+```text
+node --test frontend/shared/config-device-status.test.js frontend/shared/config-dirty-state.test.js frontend/shared/dashboard-sensors.test.js
+```
+
+Resultado: 20 tests, 20 aprobados, 0 fallidos y 0 cancelados. Los cuatro casos
+CP-RF13 nuevos verifican el endpoint y los estados, el timestamp independiente
+de la última lectura, el refresco por evento y polling, y la limpieza del
+intervalo.
+
+Suite completa ejecutada desde `backend/` con `NODE_ENV=test` y la base aislada
+en `127.0.0.1:5434/ecotrack_test`:
+
+```text
+npm.cmd run test:ci
+```
+
+Resultado observado: 683 tests, 651 aprobados, 0 fallidos, 1 cancelado,
+0 omitidos y 31 TODO. La única cancelación fue `password-reset.integration.test.js`,
+que alcanzó el timeout existente de 30 segundos durante la ejecución en
+paralelo. Sin modificar esa suite, se ejecutó aislada:
+
+```text
+node --test src/test/password-reset.integration.test.js
+```
+
+Resultado aislado: 13 tests, 13 aprobados, 0 fallidos y 0 cancelados; duración
+26956.6 ms. La suite completa no registró fallos de aserción. No se modificaron
+timeouts ni aserciones; no se usaron Docker ni bases reales.

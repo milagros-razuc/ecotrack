@@ -184,6 +184,19 @@ initializer and runner and verify there are no duplicates.
 - [X] T041 [US6] Run the isolated fresh-database test and inspect the complete final OTA diff; show the diff and wait for explicit user approval before staging or committing any path in `backend/src/config/migrate.js` or `backend/src/test/device-ota.test.js`.
 - [X] T042 [US6] After approval only, commit the startup OTA correction separately with explicit paths and the passing fresh-database test in `backend/src/test/device-ota.test.js`.
 
+## Phase 10: Keep Configuración connection status current
+
+**Goal**: Show the server-provided device connection state in Configuración
+and refresh it without reloading or overwriting unsaved threshold edits.
+
+### Tests
+
+- [X] T043 [US4] Add focused frontend cases for the `/api/dispositivos/estado` source, online/non-online states, independent reading timestamp, selected-device `ecotrack:lectura` refresh, 30-second fallback polling, and polling cleanup in `frontend/shared/config-device-status.test.js`.
+
+### Implementation
+
+- [X] T044 [US4] Load device status from `/api/dispositivos/estado` in Configuración and refresh only connection fields on the selected-device reading event and 30-second fallback, without reloading thresholds; preserve current labels and clear the timer on page exit in `frontend/configuracion.html`.
+
 ## Dependencies & Execution Order
 
 ### Required delivery sequence
