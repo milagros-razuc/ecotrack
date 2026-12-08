@@ -1,0 +1,133 @@
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const test = require('node:test');
+const {
+  withMcpApi,
+  createUser,
+  requestJson,
+} = require('./mcp-test-support');
+
+const credentialsRoute = '/api/me/mcp-credentials';
+
+test('credenciales MCP personales respetan propiedad, límites, vencimiento y revocación', async (context) => {
+  await withMcpApi(async ({ pool, baseUrl, sessionToken }) => {
+    await context.test('el secreto se revela una vez y solo se conserva su hash', async () => {
+      const user = await createUser(pool);
+      const token = sessionToken(user.id);
+      const created = await requestJson(baseUrl, 'POST', credentialsRoute, token, {
+        nombre: 'Claude personal',
+      });
+
+      assert.equal(created.status, 201);
+      assert.equal(typeof created.body.secreto, 'string');
+      assert.equal(created.body.prefijo, created.body.secreto.slice(0, 12));
+
+      const { rows: stored } = await pool.query(
+        `SELECT c.secreto_hash, c.prefijo,
+                EXTRACT(EPOCH FROM (c.vence_en - c.creado_en)) / 86400 AS dias,
+                c.usuario_id, c.cliente_id
+         FROM mcp_credentials c
+         WHERE c.id = $1`,
+        [created.body.id],
+      );
+      assert.equal(stored[0].secreto_hash, crypto.createHash('sha256').update(created.body.secreto).digest('hex'));
+      assert.notEqual(stored[0].secreto_hash, created.body.secreto);
+      assert.equal(stored[0].prefijo, created.body.prefijo);
+      assert.equal(Number(stored[0].dias), 90);
+      assert.equal(stored[0].usuario_id, user.id);
+      assert.equal(stored[0].cliente_id, user.cliente_id);
+
+      const listed = await requestJson(baseUrl, 'GET', credentialsRoute, token);
+      assert.equal(listed.status, 200);
+      assert.equal(listed.body.length, 1);
+      assert.equal(Object.prototype.hasOwnProperty.call(listed.body[0], 'secreto'), false);
+      assert.equal(Object.prototype.hasOwnProperty.call(listed.body[0], 'secreto_hash'), false);
+      assert.equal(Object.prototype.hasOwnProperty.call(listed.body[0], 'hash'), false);
+    });
+
+    await context.test('no permite más de dos credenciales activas aun con solicitudes simultáneas', async () => {
+      const user = await createUser(pool);
+      const token = sessionToken(user.id);
+      const attempts = await Promise.all([1, 2, 3].map(() => (
+        requestJson(baseUrl, 'POST', credentialsRoute, token, { nombre: 'concurrente' })
+      )));
+
+      assert.deepEqual(attempts.map((result) => result.status).sort(), [201, 201, 409]);
+      const { rows: active } = await pool.query(
+        `SELECT COUNT(*)::int AS count
+         FROM mcp_credentials
+         WHERE usuario_id = $1 AND revocada_en IS NULL AND vence_en > NOW()`,
+        [user.id],
+      );
+      assert.equal(active[0].count, 2);
+    });
+
+    await context.test('solo el dueño puede listar o revocar y la revocación invalida el secreto', async () => {
+      const owner = await createUser(pool);
+      const other = await createUser(pool);
+      const ownerToken = sessionToken(owner.id);
+      const otherToken = sessionToken(other.id);
+      const created = await requestJson(baseUrl, 'POST', credentialsRoute, ownerToken, {
+        nombre: 'revocable',
+      });
+      assert.equal(created.status, 201);
+
+      const otherList = await requestJson(baseUrl, 'GET', credentialsRoute, otherToken);
+      assert.equal(otherList.status, 200);
+      assert.deepEqual(otherList.body, []);
+      const otherRevocation = await requestJson(
+        baseUrl,
+        'DELETE',
+        `${credentialsRoute}/${created.body.id}`,
+        otherToken,
+      );
+      assert.equal(otherRevocation.status, 404);
+
+      const credentialService = require('../services/mcpCredentials.service');
+      assert.equal((await credentialService.autenticar(created.body.secreto)).usuario_id, owner.id);
+
+      const revoked = await requestJson(
+        baseUrl,
+        'DELETE',
+        `${credentialsRoute}/${created.body.id}`,
+        ownerToken,
+      );
+      assert.equal(revoked.status, 204);
+      assert.equal(await credentialService.autenticar(created.body.secreto), null);
+    });
+
+    await context.test('rechaza credenciales vencidas y platform_admin no puede gestionarlas', async () => {
+      const user = await createUser(pool);
+      const created = await requestJson(baseUrl, 'POST', credentialsRoute, sessionToken(user.id), {
+        nombre: 'expirada',
+      });
+      assert.equal(created.status, 201);
+
+      await pool.query(
+        'UPDATE mcp_credentials SET vence_en = NOW() - INTERVAL \'1 second\' WHERE id = $1',
+        [created.body.id],
+      );
+      const credentialService = require('../services/mcpCredentials.service');
+      assert.equal(await credentialService.autenticar(created.body.secreto), null);
+
+      const platformAdmin = await createUser(pool, 'platform_admin');
+      const rejected = await requestJson(
+        baseUrl,
+        'POST',
+        credentialsRoute,
+        sessionToken(platformAdmin.id),
+        { nombre: 'no permitido' },
+      );
+      assert.equal(rejected.status, 403);
+    });
+
+    await context.test('rechaza campos no declarados en la creación', async () => {
+      const user = await createUser(pool);
+      const rejected = await requestJson(baseUrl, 'POST', credentialsRoute, sessionToken(user.id), {
+        nombre: 'inválida',
+        cliente_id: user.cliente_id,
+      });
+      assert.equal(rejected.status, 400);
+    });
+  });
+});

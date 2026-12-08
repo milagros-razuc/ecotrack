@@ -289,6 +289,34 @@ duración, ausencia de datos y parámetros/controles de filtro accesibles.
 `backend/src/test/trazabilidad-alertas.integration.test.js` aporta 2 casos
 para persistencia de recuperación y búsqueda tenant-scoped.
 
+### Credenciales MCP personales — 2026-12-08
+
+Pruebas enfocadas ejecutadas desde `backend/`. Cada comando cargó la
+configuración exclusivamente desde `.env.test`, con `NODE_ENV=test`; las
+pruebas de PostgreSQL crearon y eliminaron una base temporal `hardening_*` en
+el puerto 5434.
+
+```text
+$env:NODE_ENV = 'test'; $env:DOTENV_CONFIG_PATH = '.env.test'; $env:NODE_OPTIONS = '--require=dotenv/config'; node --test --test-concurrency=1 src/test/mcp-credentials-migration.test.js src/test/mcp-credentials.integration.test.js
+```
+
+Resultado observado: 7 tests, 7 aprobados, 0 fallidos, 0 cancelados. Se
+comprobó la aplicación repetida de la migración 030, sus índices y claves
+foráneas, la ausencia de CHECK sobre `auditoria.actor_tipo`, y aceptación de
+`actor_tipo='tenant'`. Las pruebas de credenciales verificaron hash SHA-256,
+prefijo, vencimiento de 90 días, secreto de revelado único, límite concurrente
+de dos, pertenencia, revocación inmediata, expiración y rechazo de
+`platform_admin`.
+
+Regresión de esquemas ejecutada desde `backend/`, también cargando únicamente
+`.env.test`:
+
+```text
+$env:NODE_ENV = 'test'; $env:DOTENV_CONFIG_PATH = '.env.test'; $env:NODE_OPTIONS = '--require=dotenv/config'; node --test src/test/schemas.test.js
+```
+
+Resultado observado: 41 tests, 41 aprobados, 0 fallidos, 0 cancelados y 0 TODO.
+
 Suite CI completa ejecutada desde `backend/`, con `NODE_ENV=test` y la base de
 pruebas en `127.0.0.1:5434/ecotrack_test`:
 

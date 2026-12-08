@@ -6,6 +6,7 @@ Este documento define comprobaciones para cuando se apruebe la implementación. 
 
 - Node y dependencias del repositorio instaladas en la fase de implementación aprobada.
 - PostgreSQL de pruebas dedicado en `127.0.0.1:5434`; `TEST_DATABASE_URL` debe apuntar a `hardening_*` o `*_test`, y diferir de cualquier URL de desarrollo.
+- Para tests, cargar únicamente `backend/.env.test`: en PowerShell establecer `NODE_ENV=test`, `DOTENV_CONFIG_PATH=.env.test` y `NODE_OPTIONS=--require=dotenv/config` antes de cada comando. No cargar `backend/.env` ni imprimir `TEST_DATABASE_URL`.
 - No imprimir `TEST_DATABASE_URL` ni guardar su usuario/contraseña en documentación, logs o evidencia.
 - La base no contiene datos reales. Usar fixtures con clientes A y B y códigos de dispositivo distinguibles.
 
@@ -39,13 +40,32 @@ Estos hallazgos preexistentes no se corrigen ni se silencian como parte de T005.
 
 ## Comandos focalizados previstos
 
-Desde `backend/`, definir `TEST_DATABASE_URL` en el entorno local sin imprimirlo y ejecutar:
+Desde `backend/`, cada comando de prueba carga `TEST_DATABASE_URL` desde `.env.test` y fija `NODE_ENV=test`:
 
 ```powershell
+$env:NODE_ENV = 'test'
+$env:DOTENV_CONFIG_PATH = '.env.test'
+$env:NODE_OPTIONS = '--require=dotenv/config'
 node --test --test-timeout=30000 --test-concurrency=1 src/test/mcp-credentials-migration.test.js
+
+$env:NODE_ENV = 'test'
+$env:DOTENV_CONFIG_PATH = '.env.test'
+$env:NODE_OPTIONS = '--require=dotenv/config'
 node --test --test-timeout=30000 --test-concurrency=1 src/test/mcp-credentials.integration.test.js
+
+$env:NODE_ENV = 'test'
+$env:DOTENV_CONFIG_PATH = '.env.test'
+$env:NODE_OPTIONS = '--require=dotenv/config'
 node --test --test-timeout=30000 --test-concurrency=1 src/test/mcp-readonly.integration.test.js
+
+$env:NODE_ENV = 'test'
+$env:DOTENV_CONFIG_PATH = '.env.test'
+$env:NODE_OPTIONS = '--require=dotenv/config'
 node --test --test-timeout=30000 --test-concurrency=1 src/test/mcp-read-tools.integration.test.js
+
+$env:NODE_ENV = 'test'
+$env:DOTENV_CONFIG_PATH = '.env.test'
+$env:NODE_OPTIONS = '--require=dotenv/config'
 node --test --test-timeout=30000 --test-concurrency=1 src/test/mcp-alert-thresholds.integration.test.js
 ```
 

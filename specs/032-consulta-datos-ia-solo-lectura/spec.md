@@ -2,7 +2,7 @@
 
 **Feature Branch**: `main`
 **Creada**: 2026-12-08
-**Estado**: Borrador aprobado para documentación; pendiente de aprobación antes de implementación
+**Estado**: Implementación parcial aprobada; T001–T003 completadas, T004–T011 pendientes o fuera del alcance de esta entrega
 **Requisitos relacionados**: RF11, RF13, RF14, RF18, RF19, RF20; RI06, RI09, RI14, RI15, RI17, RI20, RI25; RNF01, RNF03, RNF05, RNF06, RNF08, RNF18, RNF19, RNF21
 **Entrada**: Una persona usuaria conecta un proveedor de IA de su confianza a EcoTrack por MCP para consultar información propia y recibir explicaciones en lenguaje natural.
 
