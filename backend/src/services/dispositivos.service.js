@@ -154,16 +154,23 @@ async function listar(clienteId) {
 
 async function listarConEstado(clienteId) {
   const result = await pool.query(
-    `SELECT id, codigo, nombre, ubicacion, activo, creado_en, ultima_conexion,
-      cliente_id, reclamado_en, firmware_version, firmware_reported_at,
+    `SELECT d.id, d.codigo, d.nombre, d.ubicacion, d.activo, d.creado_en, d.ultima_conexion,
+      d.cliente_id, d.reclamado_en, d.firmware_version, d.firmware_reported_at,
+      COALESCE(alertas_abiertas.cantidad, 0)::INTEGER AS alertas_abiertas,
       CASE
-        WHEN ultima_conexion IS NULL THEN 'nunca_conectado'
-        WHEN ultima_conexion > NOW() - INTERVAL '2 minutes' THEN 'online'
+        WHEN d.ultima_conexion IS NULL THEN 'nunca_conectado'
+        WHEN d.ultima_conexion > NOW() - INTERVAL '2 minutes' THEN 'online'
         ELSE 'offline'
       END AS estado
-    FROM dispositivos
-    WHERE activo = true AND cliente_id = $1
-    ORDER BY ultima_conexion DESC NULLS LAST`,
+    FROM dispositivos d
+    LEFT JOIN (
+      SELECT dispositivo_codigo, COUNT(*) AS cantidad
+      FROM alertas
+      WHERE cliente_id = $1 AND estado = 'pendiente'
+      GROUP BY dispositivo_codigo
+    ) alertas_abiertas ON alertas_abiertas.dispositivo_codigo = d.codigo
+    WHERE d.activo = true AND d.cliente_id = $1
+    ORDER BY d.ultima_conexion DESC NULLS LAST`,
     [clienteId]
   );
   return result.rows.map(formatearVersionFirmware);

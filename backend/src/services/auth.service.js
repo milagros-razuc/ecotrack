@@ -3,6 +3,7 @@ const jwt = require('jsonwebtoken');
 const pool = require('../config/db');
 const { getActiveRegistry } = require('../realtime/socketRegistry');
 const auditoriaService = require('./auditoria.service');
+const mcpCredentialsService = require('./mcpCredentials.service');
 const { validarPasswordNueva } = require('./password-policy.service');
 const { BCRYPT_COST } = require('../config/security');
 
@@ -143,6 +144,14 @@ async function cambiarPassword(
       [nuevoHash, id],
     );
     const u = actualizados[0];
+    await mcpCredentialsService.revocarCredencialesEnTransaccion(client, {
+      usuarioId: u.id,
+      clienteId: u.cliente_id,
+      actorUsuarioId: u.id,
+      actorUsuarioUsername: u.username,
+      actorTipo: u.rol === 'platform_admin' ? 'platform_admin' : 'tenant',
+      detalle: 'Credencial MCP revocada por cambio de contraseña',
+    });
     await auditoriaService.registrarEnTransaccion(client, {
       clienteId: u.cliente_id,
       usuarioId: u.id,

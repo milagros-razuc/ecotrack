@@ -35,6 +35,13 @@ function request(port, { method, path: requestPath, headers = {}, body } = {}) {
   });
 }
 
+function redactSecrets(value, secrets) {
+  return secrets.filter(Boolean).reduce(
+    (result, secret) => result.split(secret).join('[REDACTED]'),
+    value,
+  );
+}
+
 test('Feature 021 HTTP real permite me y change-password pero bloquea rutas operativas', async () => {
   await withTemporaryMigrationDatabase(async ({ connectionString }) => {
     const databaseUrl = new URL(connectionString);
@@ -48,6 +55,7 @@ test('Feature 021 HTTP real permite me y change-password pero bloquea rutas oper
     const pool = new Pool(databaseConfig);
     let appProcess;
     let port;
+    const stderrChunks = [];
     try {
       await pool.query(fs.readFileSync(
         path.resolve(__dirname, '../../migrations/018_audit_actor.sql'),
@@ -59,6 +67,10 @@ test('Feature 021 HTTP real permite me y change-password pero bloquea rutas oper
       ));
       await pool.query(fs.readFileSync(
         path.resolve(__dirname, '../../migrations/021_password_reset.sql'),
+        'utf8',
+      ));
+      await pool.query(fs.readFileSync(
+        path.resolve(__dirname, '../../migrations/030_mcp_credentials.sql'),
         'utf8',
       ));
       const password = 'Temporal-Password-123';
@@ -89,6 +101,9 @@ test('Feature 021 HTTP real permite me y change-password pero bloquea rutas oper
           NODE_ENV: 'test',
         },
         stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      appProcess.stderr.on('data', (chunk) => {
+        stderrChunks.push(chunk.toString('utf8'));
       });
       port = await new Promise((resolve, reject) => {
         let output = '';
@@ -138,7 +153,17 @@ test('Feature 021 HTTP real permite me y change-password pero bloquea rutas oper
         headers: authorization,
         body: { passwordNueva: 'Nueva-Segura-456' },
       });
-      assert.equal(changed.statusCode, 200);
+      const failureDiagnostic = changed.statusCode === 500
+        ? `Backend stderr:\n${redactSecrets(stderrChunks.join(''), [
+          databaseConfig.password,
+          databaseConfig.user,
+          password,
+          'http-test-secret',
+          'Nueva-Segura-456',
+          token,
+        ])}`
+        : undefined;
+      assert.equal(changed.statusCode, 200, failureDiagnostic);
       assert.equal(changed.body.ok, true);
       assert.equal(typeof changed.body.token, 'string');
 

@@ -8,14 +8,19 @@ const dispositivosPath = path.resolve(__dirname, '../services/dispositivos.servi
 const lecturasPath = path.resolve(__dirname, '../services/lecturas.service.js');
 const umbralesPath = path.resolve(__dirname, '../services/umbrales.service.js');
 const alertasPath = path.resolve(__dirname, '../services/alertas.service.js');
+const telegramPath = path.resolve(__dirname, '../services/telegram.service.js');
 
 const queries = [];
 const emittedActions = [];
 const actionRows = [];
+const telegramCalls = [];
+const telegramRequests = [];
 const alerts = new Map();
+const episodes = new Map();
 let nextAlertId = 1;
 let thresholdByVariable = new Map();
 let deviceContext = { activo: true, cliente_id: 10, reclamado_en: null };
+let telegramEnabledForUser = false;
 
 const fakeClient = {
   async query(sql, params = []) {
@@ -24,7 +29,45 @@ const fakeClient = {
     if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') {
       return { rows: [], rowCount: 0 };
     }
-    if (sql.includes('INSERT INTO alertas')) {
+    if (sql.includes('INSERT INTO alertas_episodios')) {
+      const key = `${params[0]}:${params[1]}`;
+      if (!episodes.has(key)) {
+        episodes.set(key, {
+          dispositivo_codigo: params[0],
+          variable: params[1],
+          cliente_id: params[2],
+          fuera_de_rango: false,
+          alerta_id: null,
+        });
+      }
+      return { rows: [], rowCount: 1 };
+    }
+    if (sql.includes('SELECT fuera_de_rango, alerta_id, cliente_id FROM alertas_episodios')) {
+      const episode = episodes.get(`${params[0]}:${params[1]}`);
+      return { rows: episode ? [{ ...episode }] : [], rowCount: episode ? 1 : 0 };
+    }
+    if (sql.includes('UPDATE alertas_episodios')) {
+      const episode = episodes.get(`${params[0]}:${params[1]}`);
+      if (episode) {
+        if (sql.includes('SET fuera_de_rango = FALSE, alerta_id = NULL')) {
+          episode.fuera_de_rango = false;
+          episode.alerta_id = null;
+          episode.cliente_id = params[2];
+        } else if (sql.includes('SET fuera_de_rango = TRUE')) {
+          episode.fuera_de_rango = true;
+          episode.alerta_id = params[2];
+          episode.ultimo_valor = params[3];
+          episode.cliente_id = params[4];
+        } else if (sql.includes('SET fuera_de_rango = FALSE')) {
+          episode.fuera_de_rango = false;
+          episode.ultimo_valor = params[2];
+        } else {
+          episode.ultimo_valor = params[2];
+        }
+      }
+      return { rows: [], rowCount: episode ? 1 : 0 };
+    }
+    if (/INSERT INTO alertas\s*\(/.test(sql)) {
       if (deviceContext.cliente_id === null) return { rows: [], rowCount: 0 };
       const alerta = {
         id: nextAlertId++,
@@ -131,6 +174,17 @@ require.cache[umbralesPath] = {
     },
   },
 };
+require.cache[telegramPath] = {
+  id: telegramPath,
+  filename: telegramPath,
+  loaded: true,
+  exports: {
+    async enviarACliente(clienteId, texto) {
+      telegramRequests.push({ clienteId, texto });
+      if (telegramEnabledForUser) telegramCalls.push({ clienteId, texto });
+    },
+  },
+};
 const { procesarMensaje } = require('../mqtt/client');
 const fakeIo = {
   emitted: [],
@@ -145,12 +199,16 @@ function reset() {
   queries.length = 0;
   emittedActions.length = 0;
   actionRows.length = 0;
+  telegramCalls.length = 0;
+  telegramRequests.length = 0;
+  episodes.clear();
   savedReadings.length = 0;
   fakeIo.emitted.length = 0;
   thresholdByVariable = new Map();
   alerts.clear();
   nextAlertId = 1;
   deviceContext = { activo: true, cliente_id: 10, reclamado_en: null };
+  telegramEnabledForUser = false;
 }
 
 test('CP-RF09 registra una alerta con valor y umbrales de origen', async () => {
@@ -217,7 +275,8 @@ test('CP-RF09 no registra alertas para un dispositivo sin cliente', async () => 
       notificaciones_activas: true,
     });
 
-    for (const valor of [9.99, 30.01]) {
+    // Dos episodios distintos: la lectura en el mínimo rearma el episodio.
+    for (const valor of [9.99, 10, 30.01]) {
       await procesarMensaje(
         fakeIo,
         'ecotrack/DEV-A/lecturas',
@@ -259,6 +318,83 @@ test('CP-RF09 no registra alertas para un dispositivo sin cliente', async () => 
 
     assert.equal(alerts.size, 0);
     assert.equal(fakeIo.emitted.filter(({ event }) => event === 'alerta').length, 0);
+    assert.equal(telegramCalls.length, 0);
+  });
+
+  test('CP-RF09 entrega Telegram sin notificaciones de plataforma y conserva deduplicación y recuperación', async () => {
+    reset();
+    telegramEnabledForUser = true;
+    thresholdByVariable.set('temperatura', {
+      umbral_min: 10,
+      umbral_max: 30,
+      notificaciones_activas: false,
+    });
+
+    for (const temperatura of [31, 32, 20]) {
+      await procesarMensaje(
+        fakeIo,
+        'ecotrack/DEV-A/lecturas',
+        Buffer.from(JSON.stringify({ temperatura, humedad: 50, luminosidad: 50 })),
+        new Date('2026-01-01T12:00:00.000Z')
+      );
+    }
+
+    assert.equal(alerts.size, 0);
+    assert.equal(telegramRequests.length, 2);
+    assert.equal(telegramCalls.length, 2);
+    assert.equal(telegramCalls[0].clienteId, 10);
+    assert.match(telegramCalls[0].texto, /Alarma de umbral/);
+    assert.match(telegramCalls[1].texto, /Recuperación/);
+    assert.equal(fakeIo.emitted.filter(({ event }) => event === 'alerta').length, 0);
+  });
+
+  test('CP-RF09 una preferencia Telegram pausada no entrega mensajes', async () => {
+    reset();
+    thresholdByVariable.set('temperatura', {
+      umbral_min: 10,
+      umbral_max: 30,
+      notificaciones_activas: true,
+    });
+
+    await procesarMensaje(
+      fakeIo,
+      'ecotrack/DEV-A/lecturas',
+      Buffer.from(JSON.stringify({ temperatura: 31, humedad: 50, luminosidad: 50 })),
+      new Date('2026-01-01T12:00:00.000Z')
+    );
+
+    assert.equal(alerts.size, 1);
+    assert.equal(telegramRequests.length, 1);
+    assert.equal(telegramCalls.length, 0);
+    assert.equal(fakeIo.emitted.filter(({ event }) => event === 'alerta').length, 1);
+  });
+
+  test('CP-RF09 una lectura diferida más de cinco minutos no dispara Telegram', async () => {
+    reset();
+    telegramEnabledForUser = true;
+    thresholdByVariable.set('temperatura', {
+      umbral_min: 10,
+      umbral_max: 30,
+      notificaciones_activas: false,
+    });
+    const capturedAt = Math.floor(Date.parse('2026-01-01T12:00:00.000Z') / 1000);
+
+    await procesarMensaje(
+      fakeIo,
+      'ecotrack/DEV-A/lecturas',
+      Buffer.from(JSON.stringify({
+        temperatura: 31,
+        humedad: 50,
+        luminosidad: 50,
+        ts: capturedAt,
+      })),
+      new Date('2026-01-01T12:05:01.000Z')
+    );
+
+    assert.equal(savedReadings.length, 1);
+    assert.equal(episodes.size, 0);
+    assert.equal(telegramRequests.length, 0);
+    assert.equal(telegramCalls.length, 0);
   });
 
   test('CP-RF09 genera una alerta por cada variable fuera de rango', async () => {

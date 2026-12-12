@@ -9,9 +9,12 @@ const createEnrollmentRouter = require('./routes/enrolamiento');
 const lecturasRouter = require('./routes/lecturas');
 const alertasRouter = require('./routes/alertas');
 const umbralesRouter = require('./routes/umbrales');
+const telegramRouter = require('./routes/telegram');
 const usuariosRouter = require('./routes/usuarios');
 const auditoriaRouter = require('./routes/auditoria');
 const apiKeysRouter = require('./routes/apiKeys.routes');
+const mcpCredentialsRouter = require('./routes/mcpCredentials.routes');
+const mcpRouter = require('./routes/mcp.routes');
 const plataformaRouter = require('./routes/plataforma');
 const publicRouter = require('./routes/public.routes');
 const firmwareRouter = require('./routes/firmware');
@@ -183,6 +186,7 @@ app.use('/api/dispositivos', verificarToken, extraerCliente, dispositivosRouter)
 app.use('/api/lecturas', verificarToken, extraerCliente, lecturasRouter);
 app.use('/api/alertas', verificarToken, extraerCliente, alertasRouter);
 app.use('/api/umbrales', verificarToken, extraerCliente, umbralesRouter);
+app.use('/api/telegram', verificarToken, telegramRouter);
 app.post(
   '/api/usuarios/:id/reset-password',
   verificarToken,
@@ -196,6 +200,8 @@ app.use('/api/auditoria', verificarToken, extraerCliente, auditoriaRouter);
 // dashboard, igual que el resto — sesión + clienteId del token. La
 // restricción a rol admin ya está dentro de apiKeys.routes.js.
 app.use('/api/api-keys', verificarToken, extraerCliente, apiKeysRouter);
+app.use('/api/me/mcp-credentials', verificarToken, mcpCredentialsRouter);
+app.use('/api/mcp', mcpRouter);
 
 // API pública de solo lectura (RF19/RI20): a propósito NO lleva
 // verificarToken ni extraerCliente. No es tráfico de sesión del

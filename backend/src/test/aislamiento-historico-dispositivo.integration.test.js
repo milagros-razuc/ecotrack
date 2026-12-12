@@ -39,7 +39,7 @@ test('US3: la transferencia conserva el historico de A y aisla los datos de B', 
 
   const historicalReadings = await lecturasService.listar({ dispositivo: deviceCode, clienteId: a.id });
   const historicalAlerts = await alertasService.listar({ dispositivo: deviceCode, clienteId: a.id });
-  assert.strictEqual(historicalReadings.length, 1);
+  assert.strictEqual(historicalReadings.data.length, 1);
   assert.strictEqual(historicalAlerts.total, 1);
 
   const released = await dispositivosService.eliminar(deviceCode, a.id);
@@ -78,8 +78,8 @@ test('US3: la transferencia conserva el historico de A y aisla los datos de B', 
   const clientAAlerts = await alertasService.listar({ dispositivo: deviceCode, clienteId: a.id });
   const clientBAlerts = await alertasService.listar({ dispositivo: deviceCode, clienteId: b.id });
 
-  assert.strictEqual(clientAReadings.length, 1);
-  assert.strictEqual(clientBReadings.length, 1);
+  assert.strictEqual(clientAReadings.data.length, 1);
+  assert.strictEqual(clientBReadings.data.length, 1);
   assert.strictEqual(clientAAlerts.total, 1);
   assert.strictEqual(clientBAlerts.total, 0);
 });

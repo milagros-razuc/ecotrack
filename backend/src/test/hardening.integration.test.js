@@ -2,6 +2,8 @@ const assert = require('assert');
 const test = require('node:test');
 const { spawnSync } = require('child_process');
 const http = require('http');
+const fs = require('fs');
+const path = require('path');
 const { Pool } = require('pg');
 const { io } = require('socket.io-client');
 const { obtenerOrigenesPermitidos } = require('../config/cors');
@@ -172,7 +174,7 @@ test('desarrollo conserva defaults y producción no crea el usuario de prueba', 
   });
 });
 
-test('la migración es repetible y protege roles, estados y la FK de alertas', async (context) => {
+test('las migraciones son repetibles y eliminan Telegram por umbral', async (context) => {
   if (!process.env.TEST_DATABASE_URL) {
     context.skip('Configure TEST_DATABASE_URL para ejecutar las pruebas de hardening');
     return;
@@ -208,6 +210,21 @@ test('la migración es repetible y protege roles, estados y la FK de alertas', a
         constraints.map((constraint) => constraint.conname),
         ['chk_alertas_estado', 'chk_usuarios_rol', 'fk_alertas_dispositivo']
       );
+
+      const cleanupMigration = fs.readFileSync(
+        path.resolve(__dirname, '../../migrations/028_remove_telegram_threshold.sql'),
+        'utf8'
+      );
+      await pool.query(cleanupMigration);
+      await pool.query(cleanupMigration);
+      const { rows: telegramColumn } = await pool.query(`
+        SELECT column_name
+        FROM information_schema.columns
+        WHERE table_schema = current_schema()
+          AND table_name = 'umbrales'
+          AND column_name = 'telegram_activo'
+      `);
+      assert.equal(telegramColumn.length, 0);
 
       const { rows: cliente } = await pool.query(
         "SELECT id FROM clientes WHERE nombre = 'Cliente Principal' LIMIT 1"

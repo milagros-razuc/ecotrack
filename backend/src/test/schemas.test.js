@@ -2,7 +2,20 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const path = require('node:path');
 
-const { lecturaMqttSchema } = require('../schemas');
+const { lecturaMqttSchema, umbralSchema } = require('../schemas');
+
+test('CP-RF08 no conserva una preferencia Telegram dentro del umbral', () => {
+  const base = {
+    dispositivoCodigo: 'DEV-A',
+    variable: 'temperatura',
+    umbralMin: 10,
+    umbralMax: 30,
+  };
+
+  const parsed = umbralSchema.safeParse({ ...base, telegramActivo: true });
+  assert.equal(parsed.success, true);
+  assert.equal(Object.hasOwn(parsed.data, 'telegramActivo'), false);
+});
 
 const servicePaths = {
   dispositivos: path.resolve(__dirname, '../services/dispositivos.service.js'),

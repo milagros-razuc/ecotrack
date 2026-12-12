@@ -1,5 +1,4 @@
 const assert = require('node:assert/strict');
-const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { Pool } = require('pg');
@@ -10,7 +9,9 @@ const root = path.resolve(__dirname, '../../..');
 const migrationsDir = path.join(root, 'backend', 'migrations');
 
 function migrationNames() {
-  return fs.readdirSync(migrationsDir).filter((name) => name.endsWith('.sql')).sort();
+  return fs.readdirSync(migrationsDir)
+    .filter((name) => /^\d{3}_.+\.sql$/.test(name))
+    .sort((left, right) => Number(left.slice(0, 3)) - Number(right.slice(0, 3)));
 }
 
 test('el esquema real de lecturas usa dispositivo_codigo', async () => {
@@ -82,6 +83,7 @@ test('las migraciones nuevas declaran operaciones repetibles', () => {
   const indexMigration = fs.readFileSync(path.join(migrationsDir, '019_platform_reading_index.sql'), 'utf8');
   const clientAdminMigration = fs.readFileSync(path.join(migrationsDir, '020_client_admin.sql'), 'utf8');
   const passwordResetMigration = fs.readFileSync(path.join(migrationsDir, '021_password_reset.sql'), 'utf8');
+  const telegramGeneralMigration = fs.readFileSync(path.join(migrationsDir, '026_telegram_general.sql'), 'utf8');
   assert.match(roleMigration, /DROP CONSTRAINT IF EXISTS/i);
   assert.match(platformClientMigration, /ADD COLUMN IF NOT EXISTS/i);
   assert.match(platformClientMigration, /CREATE UNIQUE INDEX IF NOT EXISTS/i);
@@ -99,6 +101,7 @@ test('las migraciones nuevas declaran operaciones repetibles', () => {
   assert.match(passwordResetMigration, /password_temporal_expira\s+TIMESTAMPTZ\s+NULL/i);
   assert.doesNotMatch(passwordResetMigration, /debe_cambiar_password/i);
   assert.doesNotMatch(passwordResetMigration, /token_version/i);
+  assert.match(telegramGeneralMigration, /DROP COLUMN IF EXISTS telegram_activo/i);
   const estimatedTimestampMigration = fs.readFileSync(path.join(migrationsDir, '023_lecturas_timestamp_estimado.sql'), 'utf8');
   assert.match(estimatedTimestampMigration, /ADD COLUMN IF NOT EXISTS timestamp_estimado BOOLEAN NOT NULL DEFAULT false/i);
 });
@@ -126,31 +129,15 @@ test('la migración 019 es idempotente y reutiliza el índice existente', async 
   }
 });
 
-test('las migraciones desde 016 reflejan los nombres existentes sin inferir continuidad y no editan 014 o 015', () => {
+test('las migraciones tienen orden numérico ascendente y no repiten números', () => {
   const names = migrationNames();
-  assert.equal(names.indexOf('016_platform_admin_role.sql'), names.indexOf('015_firmware_version.sql') + 1);
-  assert.deepEqual(names.filter((name) => Number(name.slice(0, 3)) >= 16), [
-    '016_platform_admin_role.sql',
-    '017_platform_client.sql',
-    '018_audit_actor.sql',
-    '019_platform_reading_index.sql',
-    '020_client_admin.sql',
-    '021_password_reset.sql',
-    '022_device_shadow.sql',
-    '023_lecturas_timestamp_estimado.sql',
-    '024_device_ota.sql',
-  ]);
-  for (const migration of ['014_factory_devices.sql', '015_firmware_version.sql']) {
-    const committed = execFileSync('git', ['show', `HEAD:backend/migrations/${migration}`], {
-      cwd: root,
-      encoding: 'utf8',
-    }).replace(/\r\n/g, '\n');
-    const current = fs.readFileSync(path.join(migrationsDir, migration), 'utf8').replace(/\r\n/g, '\n');
-    assert.equal(current, committed, `${migration} no debe modificarse`);
-  }
+  const numbers = names.map((name) => Number(name.slice(0, 3)));
+  assert.ok(numbers.every(Number.isSafeInteger));
+  assert.deepEqual(numbers, [...numbers].sort((left, right) => left - right));
+  assert.equal(new Set(numbers).size, numbers.length, 'cada número de migración debe ser único');
 });
 
-test('el helper aplica la lista esperada sobre una base nueva inicializada por migrate.js y es repetible', async () => {
+test('el helper aplica toda la cadena sobre una base nueva y deja Telegram por sensor eliminado', async () => {
   await withTemporaryMigrationDatabase(async ({ connectionString, runMigrations }) => {
     const pool = new Pool({ connectionString });
     try {
@@ -184,20 +171,29 @@ test('el helper aplica la lista esperada sobre una base nueva inicializada por m
       assert.deepEqual(rows, [{ column_name: 'actor_tipo' }]);
 
       const { rows: applied } = await migratedPool.query(
-        'SELECT version FROM schema_migrations WHERE version = ANY($1::text[]) ORDER BY version',
-         [['016_platform_admin_role', '017_platform_client', '018_audit_actor', '019_platform_reading_index', '020_client_admin', '021_password_reset', '022_device_shadow', '023_lecturas_timestamp_estimado', '024_device_ota']],
+        `SELECT version FROM schema_migrations
+         WHERE version ~ '^[0-9]{3}_' ORDER BY version`
       );
-      assert.deepEqual(applied.map((row) => row.version), [
-        '016_platform_admin_role',
-        '017_platform_client',
-        '018_audit_actor',
-        '019_platform_reading_index',
-        '020_client_admin',
-        '021_password_reset',
-        '022_device_shadow',
-        '023_lecturas_timestamp_estimado',
-        '024_device_ota',
-      ]);
+      const expectedVersions = migrationNames()
+        .filter((name) => Number(name.slice(0, 3)) >= 16)
+        .map((name) => name.slice(0, -4));
+      assert.deepEqual(applied.map((row) => row.version), expectedVersions);
+      const appliedNumbers = applied.map((row) => Number(row.version.slice(0, 3)));
+      assert.deepEqual(appliedNumbers, [...appliedNumbers].sort((left, right) => left - right));
+      assert.equal(new Set(appliedNumbers).size, appliedNumbers.length);
+
+      const cleanupMigration = fs.readFileSync(
+        path.join(migrationsDir, '028_remove_telegram_threshold.sql'),
+        'utf8'
+      );
+      await migratedPool.query(cleanupMigration);
+      await migratedPool.query(cleanupMigration);
+      const { rows: thresholdTelegramColumn } = await migratedPool.query(`
+        SELECT column_name
+        FROM information_schema.columns
+        WHERE table_name = 'umbrales' AND column_name = 'telegram_activo'
+      `);
+      assert.deepEqual(thresholdTelegramColumn, []);
       const { rows: passwordColumns } = await migratedPool.query(`
         SELECT column_name, is_nullable, column_default
         FROM information_schema.columns

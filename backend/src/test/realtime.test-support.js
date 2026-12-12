@@ -211,6 +211,10 @@ async function createRealtimeFixture() {
     path.resolve(__dirname, '../../migrations/024_device_ota.sql'),
     'utf8',
   ));
+  await pool.query(fs.readFileSync(
+    path.resolve(__dirname, '../../migrations/030_mcp_credentials.sql'),
+    'utf8',
+  ));
   const seed = await seedDatabase(pool);
 
   async function close() {

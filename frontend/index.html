@@ -366,19 +366,72 @@
 
         </section>
 
+        <section
+          id="fleet-summary"
+          class="grid grid-cols-1 sm:grid-cols-3 gap-gutter"
+          aria-label="Resumen de la flota"
+        >
+          <article class="bg-surface-container-lowest border border-outline-variant rounded-xl p-4">
+            <h2 class="text-label-bold text-on-surface-variant uppercase">En línea</h2>
+            <p id="fleet-online-count" class="mt-1 text-headline-lg font-bold text-on-surface">—</p>
+          </article>
+          <article class="bg-surface-container-lowest border border-outline-variant rounded-xl p-4">
+            <h2 class="text-label-bold text-on-surface-variant uppercase">Sin datos recientes</h2>
+            <p id="fleet-no-data-count" class="mt-1 text-headline-lg font-bold text-on-surface">—</p>
+          </article>
+          <article class="bg-surface-container-lowest border border-outline-variant rounded-xl p-4">
+            <h2 class="text-label-bold text-on-surface-variant uppercase">Dispositivos con alertas abiertas</h2>
+            <p id="fleet-alert-count" class="mt-1 text-headline-lg font-bold text-on-surface">—</p>
+          </article>
+          <p id="fleet-summary-status" class="sr-only" role="status" aria-live="polite">
+            Cargando estado de la flota
+          </p>
+        </section>
+
+
+        <section
+          class="bg-surface-container-lowest border border-outline-variant rounded-xl px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+          aria-label="Lecturas del dispositivo seleccionado"
+        >
+          <label for="dashboard-device-select" class="flex flex-col gap-1 text-label-sm text-on-surface-variant">
+            Dispositivo activo
+            <select
+              id="dashboard-device-select"
+              class="min-h-11 min-w-60 rounded-lg border border-outline-variant bg-surface px-3 py-2 text-body-sm text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
+              aria-label="Seleccionar dispositivo para las tarjetas del dashboard"
+            >
+              <option value="">Cargando dispositivos...</option>
+            </select>
+          </label>
+          <div class="sm:text-right">
+            <p id="dashboard-reading-status" class="text-body-sm text-on-surface-variant" role="status" aria-live="polite">
+              Cargando lectura...
+            </p>
+            <p id="dashboard-reading-time" class="mt-1 text-label-sm text-on-surface-variant">
+              Última lectura: —
+            </p>
+          </div>
+        </section>
+
 
         <!-- ===================================================
              Cards sensores
              =================================================== -->
 
-        <section
-          class="grid grid-cols-1 md:grid-cols-3 gap-gutter"
-        >
+        <section class="space-y-stack-md" aria-label="Lecturas de sensores">
+          <div class="flex flex-wrap items-baseline gap-2">
+            <h2 class="font-headline-md font-bold text-on-surface">Lecturas del dispositivo</h2>
+            <p id="dashboard-card-device-code" class="text-body-sm text-on-surface-variant">
+              Sin dispositivo seleccionado
+            </p>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-gutter">
 
 
           <!-- Temperatura -->
 
           <article
+            id="card-temp"
             class="dashboard-card bg-surface-container-lowest border border-outline-variant p-5 rounded-xl shadow-sm"
           >
 
@@ -390,13 +443,6 @@
 
                 <p class="text-label-bold text-on-surface-variant uppercase">
                   Temperatura
-                </p>
-
-                <p
-                  id="sub-temp"
-                  class="text-body-sm text-on-surface-variant mt-1"
-                >
-                  —
                 </p>
 
               </div>
@@ -444,6 +490,7 @@
           <!-- Humedad -->
 
           <article
+            id="card-hum"
             class="dashboard-card bg-surface-container-lowest border border-outline-variant p-5 rounded-xl shadow-sm"
           >
 
@@ -455,13 +502,6 @@
 
                 <p class="text-label-bold text-on-surface-variant uppercase">
                   Humedad
-                </p>
-
-                <p
-                  id="sub-hum"
-                  class="text-body-sm text-on-surface-variant mt-1"
-                >
-                  —
                 </p>
 
               </div>
@@ -509,6 +549,7 @@
           <!-- Luminosidad -->
 
           <article
+            id="card-lux"
             class="dashboard-card bg-surface-container-lowest border border-outline-variant p-5 rounded-xl shadow-sm"
           >
 
@@ -520,13 +561,6 @@
 
                 <p class="text-label-bold text-on-surface-variant uppercase">
                   Luminosidad
-                </p>
-
-                <p
-                  id="sub-lux"
-                  class="text-body-sm text-on-surface-variant mt-1"
-                >
-                  —
                 </p>
 
               </div>
@@ -570,6 +604,7 @@
 
           </article>
 
+          </div>
         </section>
 
 
@@ -1001,6 +1036,8 @@
   <script src="shared/html-escape.js"></script>
   <script src="shared/role-routing.js"></script>
   <script src="shared/sidebar-role.js"></script>
+  <script src="shared/dashboard-sensors.js"></script>
+  <script src="shared/device-selector.js"></script>
   <script src="shared/app.js"></script>
   <script src="shared/alerta-visual.js"></script>
 
@@ -1017,6 +1054,9 @@
 
     let grafico = null;
     let ultimaLectura = null;
+    let ultimasLecturasDashboard = [];
+    let dispositivoDashboard = '';
+    let consultaUltimaDashboardId = 0;
     let todosDispositivos = [];
     let alertasDashboard = [];
 
@@ -1048,6 +1088,12 @@
 
     const altaError =
       document.getElementById('alta-error');
+
+    const selectorDispositivoDashboard =
+      document.getElementById('dashboard-device-select');
+
+    const estadoLecturaDashboard =
+      document.getElementById('dashboard-reading-status');
 
 
     // ─────────────────────────────────────────────────────────
@@ -1118,7 +1164,177 @@
       document.getElementById(
         'tiempo-lectura'
       ).textContent =
-        `Última lectura ${tiempoDesde(ultimaLectura)}`;
+        `Última lectura ${new Date(ultimaLectura).toLocaleTimeString('es-AR')} (${tiempoDesde(ultimaLectura)})`;
+
+      const desactualizada =
+        window.ecotrackDashboardSensors.lecturaDesactualizada(
+          { timestamp: ultimaLectura }
+        );
+      document.getElementById('dashboard-reading-time').textContent =
+        `Última lectura: ${new Date(ultimaLectura).toLocaleString('es-AR')}`;
+      estadoLecturaDashboard.textContent =
+        window.ecotrackDashboardSensors.estadoLectura({ timestamp: ultimaLectura });
+      estadoLecturaDashboard.classList.toggle('text-error', desactualizada);
+      estadoLecturaDashboard.classList.toggle('font-bold', desactualizada);
+      if (desactualizada) {
+        ['val-temp', 'val-hum', 'val-lux'].forEach(id => {
+          document.getElementById(id).textContent = '--';
+        });
+        ['bar-temp', 'bar-hum', 'bar-lux'].forEach(id => {
+          document.getElementById(id).style.width = '0%';
+        });
+      }
+      document.querySelectorAll('.dashboard-card').forEach(card => {
+        card.classList.toggle('opacity-60', desactualizada);
+      });
+    }
+
+    function actualizarTarjetas(lectura) {
+      const sensores = [
+        {
+          variable: 'temperatura',
+          valorId: 'val-temp',
+          barraId: 'bar-temp',
+          formato: valor => `${valor.toFixed(1)}ºC`,
+          ancho: valor => Math.min((valor / 50) * 100, 100),
+        },
+        {
+          variable: 'humedad',
+          valorId: 'val-hum',
+          barraId: 'bar-hum',
+          formato: valor => `${valor.toFixed(1)}%`,
+          ancho: valor => Math.min(valor, 100),
+        },
+        {
+          variable: 'luminosidad',
+          valorId: 'val-lux',
+          barraId: 'bar-lux',
+          formato: valor => `${Math.round(valor)}%`,
+          ancho: valor => Math.min(valor, 100),
+        },
+      ];
+
+      const codigo = dispositivoDashboard || '';
+      document.getElementById('dashboard-card-device-code').textContent =
+        codigo ? `Dispositivo: ${codigo}` : 'Sin dispositivo seleccionado';
+      const coincide = lectura
+        && window.ecotrackDashboardSensors.codigoDispositivo(lectura) === codigo;
+      const anterior = ultimaLectura
+        ? { timestamp: ultimaLectura }
+        : null;
+      const puedeAplicar = coincide && window.ecotrackDashboardSensors.lecturaNoEsAnterior(
+        lectura,
+        anterior,
+      );
+      if (coincide && !puedeAplicar && anterior) return;
+
+      sensores.forEach(sensor => {
+        const valor = puedeAplicar ? Number(lectura[sensor.variable]) : NaN;
+        const valido = Number.isFinite(valor);
+        document.getElementById(sensor.valorId).textContent =
+          valido ? sensor.formato(valor) : '--';
+        document.getElementById(sensor.barraId).style.width =
+          valido ? `${sensor.ancho(valor)}%` : '0%';
+      });
+
+      if (!puedeAplicar) {
+        ultimaLectura = null;
+        document.getElementById('tiempo-lectura').classList.add('hidden');
+        document.getElementById('dashboard-reading-time').textContent = 'Última lectura: —';
+        estadoLecturaDashboard.textContent = codigo
+          ? 'No hay lecturas registradas para este dispositivo'
+          : 'Seleccioná un dispositivo para ver sus lecturas';
+        estadoLecturaDashboard.classList.remove('text-error', 'font-bold');
+        document.querySelectorAll('.dashboard-card').forEach(card => {
+          card.classList.remove('opacity-60');
+        });
+        return;
+      }
+
+      ultimaLectura = lectura.timestamp;
+      document.getElementById('tiempo-lectura').classList.remove('hidden');
+      actualizarTiempo();
+    }
+
+    function actualizarSelectorDispositivo(lecturas) {
+      const activos = todosDispositivos.filter(dispositivo => dispositivo.activo !== false);
+      const codigoActual = dispositivoDashboard;
+      const existeActual = activos.some(dispositivo => dispositivo.codigo === codigoActual);
+      const codigoPreferido = existeActual ? codigoActual : '';
+      const sugerido = window.ecotrackDashboardSensors.seleccionarDispositivoInicial(
+        activos,
+        lecturas,
+        codigoPreferido,
+      );
+      dispositivoDashboard = window.ecotrackDeviceSelector
+        ? window.ecotrackDeviceSelector.setDevices(activos, {
+          allowAll: false,
+          fallback: sugerido,
+          onChange: codigo => {
+            selectorDispositivoDashboard.value = codigo;
+            selectorDispositivoDashboard.dispatchEvent(new Event('change', { bubbles: true }));
+          },
+        })
+        : sugerido;
+      if (codigoActual !== dispositivoDashboard) ultimaLectura = null;
+
+      selectorDispositivoDashboard.replaceChildren();
+      activos.forEach(dispositivo => {
+        const option = document.createElement('option');
+        option.value = dispositivo.codigo;
+        option.textContent = dispositivo.codigo;
+        selectorDispositivoDashboard.appendChild(option);
+      });
+
+      if (!activos.length) {
+        const option = document.createElement('option');
+        option.value = '';
+        option.textContent = 'Sin dispositivos activos';
+        selectorDispositivoDashboard.appendChild(option);
+      }
+
+      selectorDispositivoDashboard.disabled = activos.length === 0;
+      selectorDispositivoDashboard.value = dispositivoDashboard;
+      actualizarTarjetas(
+        window.ecotrackDashboardSensors.obtenerUltimaLectura(lecturas, dispositivoDashboard),
+      );
+      if (codigoActual !== dispositivoDashboard
+          && !window.ecotrackDashboardSensors.obtenerUltimaLectura(lecturas, dispositivoDashboard)) {
+        cargarUltimaLecturaSeleccionada(dispositivoDashboard);
+      }
+    }
+
+    async function cargarUltimaLecturaSeleccionada(codigo) {
+      const consultaId = ++consultaUltimaDashboardId;
+      if (!codigo) {
+        actualizarTarjetas(null);
+        return;
+      }
+
+      try {
+        const response = await fetch(
+          `${API}/api/lecturas?dispositivo=${encodeURIComponent(codigo)}&limite=1`,
+          { headers: { Authorization: token } },
+        );
+        if (response.status === 401) return manejarNoAutorizado();
+        if (!response.ok) throw new Error('No se pudo obtener la última lectura del dispositivo');
+        const lecturas = await response.json();
+        if (consultaId !== consultaUltimaDashboardId || codigo !== dispositivoDashboard) return;
+
+        const lectura = lecturas[0] || null;
+        ultimasLecturasDashboard = [
+          ...ultimasLecturasDashboard.filter(item =>
+            window.ecotrackDashboardSensors.codigoDispositivo(item) !== codigo
+          ),
+          ...(lectura ? [lectura] : []),
+        ];
+        actualizarTarjetas(lectura);
+      } catch (error) {
+        if (consultaId !== consultaUltimaDashboardId || codigo !== dispositivoDashboard) return;
+        console.error('Error cargando lectura del dispositivo seleccionado:', error);
+        estadoLecturaDashboard.textContent = 'No se pudo cargar la lectura del dispositivo';
+        estadoLecturaDashboard.classList.add('text-error', 'font-bold');
+      }
     }
 
 
@@ -1160,10 +1376,16 @@
 
 
       tablaDispositivos.innerHTML =
-        dispositivos.map(dispositivo => {
+        window.ecotrackDashboardSensors.ordenarPorProblemas(dispositivos).map(dispositivo => {
 
           const online =
             dispositivo.estado === 'online';
+          const tieneAlertasAbiertas =
+            Number(dispositivo.alertas_abiertas) > 0;
+          const nombre =
+            String(dispositivo.nombre || '').trim() || 'Sin nombre asignado';
+          const ubicacion =
+            String(dispositivo.ubicacion || '').trim() || 'Sin ubicación asignada';
 
 
           const timestamp =
@@ -1223,15 +1445,9 @@
                       ${escaparHtml(dispositivo.codigo)}
                     </p>
 
-                    ${
-                      dispositivo.nombre
-                        ? `
-                          <p class="text-label-sm text-on-surface-variant">
-                            ${escaparHtml(dispositivo.nombre)}
-                          </p>
-                        `
-                        : ''
-                    }
+                    <p class="text-label-sm text-on-surface-variant">
+                      ${escaparHtml(nombre)}
+                    </p>
 
                   </div>
 
@@ -1250,7 +1466,7 @@
                     location_on
                   </span>
 
-                  ${escaparHtml(dispositivo.ubicacion || '—')}
+                  ${escaparHtml(ubicacion)}
 
                 </div>
 
@@ -1261,7 +1477,7 @@
 
                 <span
                   class="inline-flex items-center gap-2 ${
-                    online
+                    online && !tieneAlertasAbiertas
                       ? 'text-primary'
                       : 'text-error'
                   } font-bold"
@@ -1269,13 +1485,15 @@
 
                   <span
                     class="h-2 w-2 rounded-full ${
-                      online
+                      online && !tieneAlertasAbiertas
                         ? 'bg-primary animate-pulse'
                         : 'bg-error'
                     }"
                   ></span>
 
-                  ${online ? 'Online' : 'Offline'}
+                  ${escaparHtml(
+                    window.ecotrackDashboardSensors.estadoVisibleDispositivo(dispositivo)
+                  )}
 
                 </span>
 
@@ -1477,96 +1695,7 @@
           await resUltima.json();
 
 
-        if (ultimas.length > 0) {
-
-          const lectura = ultimas[0];
-
-          ultimaLectura =
-            lectura.timestamp;
-
-
-          const temperatura =
-            parseFloat(lectura.temperatura);
-
-          const humedad =
-            parseFloat(lectura.humedad);
-
-          const luminosidad =
-            parseInt(lectura.luminosidad);
-
-
-          document.getElementById(
-            'val-temp'
-          ).textContent =
-            `${temperatura.toFixed(1)}ºC`;
-
-
-          document.getElementById(
-            'val-hum'
-          ).textContent =
-            `${humedad.toFixed(1)}%`;
-
-
-          document.getElementById(
-            'val-lux'
-          ).textContent =
-            `${luminosidad}%`;
-
-
-          document.getElementById(
-            'bar-temp'
-          ).style.width =
-            `${Math.min(
-              (temperatura / 50) * 100,
-              100
-            )}%`;
-
-
-          document.getElementById(
-            'bar-hum'
-          ).style.width =
-            `${Math.min(
-              humedad,
-              100
-            )}%`;
-
-
-          document.getElementById(
-            'bar-lux'
-          ).style.width =
-            `${Math.min(
-              luminosidad,
-              100
-            )}%`;
-
-
-          document.getElementById(
-            'sub-temp'
-          ).textContent =
-            `${lectura.dispositivo_codigo} · ${lectura.ubicacion || 'Sin ubicación'}`;
-
-
-          document.getElementById(
-            'sub-hum'
-          ).textContent =
-            new Date(
-              lectura.timestamp
-            ).toLocaleTimeString('es-AR');
-
-
-          document.getElementById(
-            'sub-lux'
-          ).textContent =
-            `Nodo: ${lectura.nombre || lectura.dispositivo_codigo}`;
-
-
-          actualizarTiempo();
-
-
-          document.getElementById(
-            'tiempo-lectura'
-          ).classList.remove('hidden');
-        }
+        ultimasLecturasDashboard = ultimas;
 
 
         // -----------------------------------------------------
@@ -1668,6 +1797,8 @@
         todosDispositivos =
           await resDispositivos.json();
 
+        actualizarSelectorDispositivo(ultimasLecturasDashboard);
+
         const resAlertas =
           await fetch(
             `${API}/api/alertas?pagina=1&limite=20`,
@@ -1713,7 +1844,7 @@
             .trim();
 
 
-        if (busqueda) {
+        if (busqueda && busqueda !== dispositivoDashboard) {
           filtrarDispositivos();
         } else {
           renderDispositivos(
@@ -1839,6 +1970,14 @@
           'hidden'
         );
       }
+
+      const resumen = window.ecotrackDashboardSensors.resumirFlota(todosDispositivos);
+      document.getElementById('fleet-online-count').textContent = resumen.enLinea;
+      document.getElementById('fleet-no-data-count').textContent = resumen.sinDatos;
+      document.getElementById('fleet-alert-count').textContent = resumen.conAlertasAbiertas;
+      document.getElementById('fleet-summary-status').textContent =
+        `${resumen.enLinea} en línea, ${resumen.sinDatos} sin datos recientes, `
+        + `${resumen.conAlertasAbiertas} dispositivos con alertas abiertas`;
 
       renderNotificaciones(offline);
     }
@@ -2437,10 +2576,49 @@
 
     window.addEventListener(
       'ecotrack:lectura',
-      () => {
+      (event) => {
+        const lectura = event.detail || {};
+        if (window.ecotrackDashboardSensors.eventoPerteneceAlDispositivo(
+          lectura,
+          dispositivoDashboard,
+        )) {
+          const timestamp = Number.isFinite(lectura.ts)
+            ? new Date(lectura.ts * 1000).toISOString()
+            : lectura.timestamp;
+          const lecturaNormalizada = {
+            ...lectura,
+            dispositivo_codigo: lectura.dispositivoCodigo,
+            timestamp,
+          };
+          const actual = window.ecotrackDashboardSensors.obtenerUltimaLectura(
+            ultimasLecturasDashboard,
+            dispositivoDashboard,
+          );
+          if (window.ecotrackDashboardSensors.lecturaNoEsAnterior(lecturaNormalizada, actual)) {
+            ultimasLecturasDashboard = [
+              ...ultimasLecturasDashboard.filter(item =>
+                window.ecotrackDashboardSensors.codigoDispositivo(item) !== dispositivoDashboard
+              ),
+              lecturaNormalizada,
+            ];
+            actualizarTarjetas(lecturaNormalizada);
+          }
+        }
         cargarDatos();
       }
     );
+
+    selectorDispositivoDashboard.addEventListener('change', () => {
+      dispositivoDashboard = selectorDispositivoDashboard.value;
+      ultimaLectura = null;
+      actualizarTarjetas(
+        window.ecotrackDashboardSensors.obtenerUltimaLectura(
+          ultimasLecturasDashboard,
+          dispositivoDashboard,
+        ),
+      );
+      cargarUltimaLecturaSeleccionada(dispositivoDashboard);
+    });
 
     window.addEventListener(
       'ecotrack:alerta',

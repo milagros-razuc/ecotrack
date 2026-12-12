@@ -5,16 +5,19 @@ const app = require('./src/app');
 const inicializarDB = require('./src/config/migrate');
 const iniciarMQTT = require('./src/mqtt/client');
 const deviceOtaService = require('./src/services/deviceOta.service');
+const telegramService = require('./src/services/telegram.service');
 const { validarToken } = require('./src/middleware/auth');
 const { createSocketRegistry, setActiveRegistry } = require('./src/realtime/socketRegistry');
 const { obtenerOrigenesPermitidos } = require('./src/config/cors');
 const { startCleanupTimer, stopCleanupTimer } = require('./src/middleware/deviceOtaClaimLimiter');
+const handleMcpConnect = require('./src/middleware/mcpConnectHandler');
 
 const PORT = process.env.PORT || 3000;
 
 function crearServidor({ iniciarMqtt = true } = {}) {
   // Crear servidor HTTP y socket.io sobre el mismo puerto
   const server = http.createServer(app);
+  server.on('connect', handleMcpConnect);
   const io = new Server(server, {
     cors: { origin: obtenerOrigenesPermitidos(), methods: ['GET', 'POST'] }
   });
@@ -73,9 +76,11 @@ async function iniciar({ port = PORT, inicializarBase = true, iniciarMqtt = true
   }, 60_000);
   otaTokenExpiryTimer.unref();
   startCleanupTimer();
+  const detenerTelegram = await telegramService.iniciarRecepcion();
   instancia.server.once('close', () => {
     clearInterval(otaTokenExpiryTimer);
     stopCleanupTimer();
+    detenerTelegram?.();
   });
   return instancia;
 }

@@ -298,6 +298,6 @@ test('configuración detiene polling al ocultar la pestaña, salir y cambiar dis
   const source = fs.readFileSync(path.join(__dirname, 'configuracion.html'), 'utf8');
   assert.match(source, /document\.visibilityState === 'hidden'\) sondeoFirmware\.detener\(\)/);
   assert.match(source, /window\.addEventListener\('pagehide', \(\) => \{\s*paginaFirmwareActiva = false;\s*sondeoFirmware\.detener\(\)/);
-  assert.match(source, /if \(seleccionado !== dispositivoActual\) \{\s*sondeoFirmware\.detener\(\)/);
+  assert.match(source, /if \(seleccionado !== dispositivoActual\) \{[\s\S]*?sondeoFirmware\.detener\(\)/);
   assert.match(source, /iniciarSondeo && paginaFirmwareActiva && document\.visibilityState !== 'hidden'/);
 });

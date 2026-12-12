@@ -1,6 +1,11 @@
 const pool = require('../config/db');
 
-const ACCIONES_VALIDAS = ['generar_alerta', 'marcar_atendida', 'reabrir_alerta'];
+const ACCIONES_VALIDAS = [
+  'generar_alerta',
+  'marcar_atendida',
+  'reabrir_alerta',
+  'agregar_comentario',
+];
 
 async function insertar(client, {
   alertaId,

@@ -61,7 +61,26 @@ test('CP-RF08 actualiza el umbral usando UNIQUE(dispositivo_codigo, variable) co
   const upsertQuery = poolQueries[1];
   assert.match(upsertQuery.sql, /ON CONFLICT \(dispositivo_codigo, variable\)/);
   assert.match(upsertQuery.sql, /DO UPDATE SET/);
+  assert.match(upsertQuery.sql, /notificaciones_activas = \$5/);
+  assert.doesNotMatch(upsertQuery.sql, /telegram_activo/i);
   assert.deepEqual(upsertQuery.params, ['DEV-A', 'humedad', 20, 80, false]);
+});
+
+test('CP-RF08 guarda solo la preferencia de alertas de plataforma por variable', async () => {
+  reset();
+
+  await umbralesService.crearOActualizar({
+    dispositivoCodigo: 'DEV-A',
+    variable: 'luminosidad',
+    umbralMin: 5,
+    umbralMax: 95,
+    notificacionesActivas: false,
+    clienteId: 10,
+  });
+
+  assert.match(poolQueries[1].sql, /notificaciones_activas/);
+  assert.doesNotMatch(poolQueries[1].sql, /telegram_activo/i);
+  assert.deepEqual(poolQueries[1].params, ['DEV-A', 'luminosidad', 5, 95, false]);
 });
 
 test.todo('CP-RF08 rechaza umbral con mínimo igual al máximo en el servicio; hoy la validación vive en umbralSchema');

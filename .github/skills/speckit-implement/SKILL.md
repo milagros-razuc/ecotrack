@@ -98,6 +98,7 @@ You **MUST** consider the user input before proceeding (if not empty).
    - **IF EXISTS**: Read research.md for technical decisions and constraints
    - **IF EXISTS**: Read .specify/memory/constitution.md for governance constraints
    - **IF EXISTS**: Read quickstart.md for integration scenarios
+   - **REQUIRED**: Inspect existing tests related to the affected requirements, contracts, and files before implementation. Identify which tests need to be added or updated and ensure those changes are represented in tasks.md.
 
 4. **Project Setup Verification**:
    - **REQUIRED**: Create/verify ignore files based on actual project setup:
@@ -162,6 +163,9 @@ You **MUST** consider the user input before proceeding (if not empty).
    - **Core development**: Implement models, services, CLI commands, endpoints
    - **Integration work**: Database connections, middleware, logging, external services
    - **Polish and validation**: Unit tests, performance optimization, documentation
+   - **Regression tests**: For a reported defect, add or update a focused test that reproduces the failure before applying the fix when practical. Do not change an expected result solely to make a failing test green; first confirm the intended contract in the spec and update spec, implementation, and test together when behavior intentionally changes.
+   - **Test isolation**: Integration tests MUST isolate per-case database and external-service state. Reset shared episode/state rows or use distinct fixtures, and clean up side effects so earlier cases cannot change later assertions.
+   - **Traceability**: When test coverage, test-to-requirement mapping, or observed results change, update `docs/trazabilidad-unitarias.md` from executed evidence. Never mark tests approved or revise counts based only on source inspection.
 
 8. Progress tracking and error handling:
    - Report progress after each completed task
@@ -174,7 +178,8 @@ You **MUST** consider the user input before proceeding (if not empty).
 9. Completion validation:
    - Verify all required tasks are completed
    - Check that implemented features match the original specification
-   - Validate that tests pass and coverage meets requirements
+   - Validate that affected focused tests pass; run the broader suite when practical and state any test environment blockers. Do not claim a coverage threshold unless the project defines one.
+   - Confirm test-to-requirement traceability is updated when its mapping, coverage, or execution status changed
    - Confirm the implementation follows the technical plan
 
 Note: This command assumes a complete task breakdown exists in tasks.md. If tasks are incomplete or missing, suggest running `/speckit-tasks` first to regenerate the task list.

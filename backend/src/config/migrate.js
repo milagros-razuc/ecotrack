@@ -46,6 +46,96 @@ async function asegurarMigracionTimestampEstimado() {
   console.log('Migración 023_lecturas_timestamp_estimado aplicada');
 }
 
+async function asegurarMigracionDeviceOta() {
+  const version = '024_device_ota';
+  const { rows } = await pool.query(
+    'SELECT 1 FROM schema_migrations WHERE version = $1',
+    [version],
+  );
+  if (rows.length > 0) return;
+
+  const migrationPath = path.resolve(__dirname, '../../migrations/024_device_ota.sql');
+  const sql = fs.readFileSync(migrationPath, 'utf8');
+  await pool.query(sql);
+  await pool.query(
+    'INSERT INTO schema_migrations (version) VALUES ($1) ON CONFLICT (version) DO NOTHING',
+    [version],
+  );
+  console.log('Migración 024_device_ota aplicada');
+}
+
+async function asegurarMigracionTelegramAlertas() {
+  const version = '025_telegram_alerts';
+  const { rows } = await pool.query(
+    'SELECT 1 FROM schema_migrations WHERE version = $1',
+    [version],
+  );
+  if (rows.length > 0) return;
+
+  const migrationPath = path.resolve(__dirname, '../../migrations/025_telegram_alerts.sql');
+  const sql = fs.readFileSync(migrationPath, 'utf8');
+  await pool.query(sql);
+  await pool.query(
+    'INSERT INTO schema_migrations (version) VALUES ($1) ON CONFLICT (version) DO NOTHING',
+    [version],
+  );
+  console.log('Migración 025_telegram_alerts aplicada');
+}
+
+async function asegurarMigracionTelegramGeneral() {
+  const version = '026_telegram_general';
+  const { rows } = await pool.query(
+    'SELECT 1 FROM schema_migrations WHERE version = $1',
+    [version],
+  );
+  if (rows.length > 0) return;
+
+  const migrationPath = path.resolve(__dirname, '../../migrations/026_telegram_general.sql');
+  const sql = fs.readFileSync(migrationPath, 'utf8');
+  await pool.query(sql);
+  await pool.query(
+    'INSERT INTO schema_migrations (version) VALUES ($1) ON CONFLICT (version) DO NOTHING',
+    [version],
+  );
+  console.log('Migración 026_telegram_general aplicada');
+}
+
+async function asegurarMigracionTelegramUmbral() {
+  const version = '027_telegram_threshold';
+  const { rows } = await pool.query(
+    'SELECT 1 FROM schema_migrations WHERE version = $1',
+    [version],
+  );
+  if (rows.length > 0) return;
+
+  const migrationPath = path.resolve(__dirname, '../../migrations/027_telegram_threshold.sql');
+  const sql = fs.readFileSync(migrationPath, 'utf8');
+  await pool.query(sql);
+  await pool.query(
+    'INSERT INTO schema_migrations (version) VALUES ($1) ON CONFLICT (version) DO NOTHING',
+    [version],
+  );
+  console.log('Migración 027_telegram_threshold aplicada');
+}
+
+async function asegurarMigracionTelegramUmbralCleanup() {
+  const version = '028_remove_telegram_threshold';
+  const { rows } = await pool.query(
+    'SELECT 1 FROM schema_migrations WHERE version = $1',
+    [version],
+  );
+  if (rows.length > 0) return;
+
+  const migrationPath = path.resolve(__dirname, '../../migrations/028_remove_telegram_threshold.sql');
+  const sql = fs.readFileSync(migrationPath, 'utf8');
+  await pool.query(sql);
+  await pool.query(
+    'INSERT INTO schema_migrations (version) VALUES ($1) ON CONFLICT (version) DO NOTHING',
+    [version],
+  );
+  console.log('Migración 028_remove_telegram_threshold aplicada');
+}
+
 async function inicializarDB() {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS dispositivos (
@@ -458,6 +548,11 @@ async function inicializarDB() {
 
   await asegurarMigracionDeviceShadow();
   await asegurarMigracionTimestampEstimado();
+  await asegurarMigracionDeviceOta();
+  await asegurarMigracionTelegramAlertas();
+  await asegurarMigracionTelegramGeneral();
+  await asegurarMigracionTelegramUmbral();
+  await asegurarMigracionTelegramUmbralCleanup();
   console.log('Base de datos lista');
 }
 

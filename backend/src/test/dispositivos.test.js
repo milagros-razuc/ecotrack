@@ -124,9 +124,9 @@ const fakePool = {
     if (sql.includes('CASE') && sql.includes('NOW() - INTERVAL')) {
       return {
         rows: [
-          { codigo: 'DEV-ONLINE', cliente_id: params[0], estado: 'online', ultima_conexion: '2026-10-31T16:20:16.000Z' },
-          { codigo: 'DEV-OFFLINE', cliente_id: params[0], estado: 'offline', ultima_conexion: '2026-10-31T16:20:14.000Z' },
-          { codigo: 'DEV-NEVER', cliente_id: params[0], estado: 'nunca_conectado', ultima_conexion: null },
+          { codigo: 'DEV-ONLINE', cliente_id: params[0], estado: 'online', ultima_conexion: '2026-10-31T16:20:16.000Z', alertas_abiertas: 1 },
+          { codigo: 'DEV-OFFLINE', cliente_id: params[0], estado: 'offline', ultima_conexion: '2026-10-31T16:20:14.000Z', alertas_abiertas: 0 },
+          { codigo: 'DEV-NEVER', cliente_id: params[0], estado: 'nunca_conectado', ultima_conexion: null, alertas_abiertas: 0 },
         ],
       };
     }
@@ -323,9 +323,15 @@ test('CP-RF13 estado con reloj controlado clasifica 119 segundos online, 121 off
       { codigo: 'DEV-OFFLINE', estado: 'offline' },
       { codigo: 'DEV-NEVER', estado: 'nunca_conectado' },
     ]);
+    assert.deepEqual(result.map(({ alertas_abiertas }) => alertas_abiertas), [1, 0, 0]);
     assert.deepEqual(queries[0].params, [10]);
     assert.match(queries[0].sql, /ultima_conexion > NOW\(\) - INTERVAL '2 minutes'/);
     assert.match(queries[0].sql, /cliente_id = \$1/);
+    assert.match(queries[0].sql, /FROM alertas[\s\S]*cliente_id = \$1[\s\S]*estado = 'pendiente'/);
+    assert.match(
+      queries[0].sql,
+      /COALESCE\(alertas_abiertas\.cantidad, 0\)::INTEGER AS alertas_abiertas/,
+    );
   } finally {
     Date.now = realDateNow;
   }

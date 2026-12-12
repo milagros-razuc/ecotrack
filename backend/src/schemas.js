@@ -17,6 +17,8 @@ const fechaLecturaSchema = z.string()
 const rangoFechasLecturasSchema = z.object({
   fechaDesde: fechaLecturaSchema.optional(),
   fechaHasta: fechaLecturaSchema.optional(),
+  pagina: z.coerce.number().int().min(1).max(2147483647).optional(),
+  limite: z.coerce.number().int().min(1).max(1000).optional(),
 }).passthrough().superRefine((data, context) => {
   if (!data.fechaDesde || !data.fechaHasta) return;
 
@@ -38,6 +40,53 @@ const rangoFechasLecturasSchema = z.object({
     });
   }
 });
+
+const rangoExportacionShape = {
+  fechaDesde: fechaLecturaSchema,
+  fechaHasta: fechaLecturaSchema,
+  separador: z.enum([',', ';']).default(','),
+};
+
+function validarOrdenFechasExportacion(data, context) {
+  if (data.fechaDesde > data.fechaHasta) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['fechaHasta'],
+      message: 'fechaDesde no puede ser posterior a fechaHasta',
+    });
+  }
+}
+
+const exportLecturasQuerySchema = z.object({
+  ...rangoExportacionShape,
+  dispositivo: z.string().min(1).max(100).optional(),
+}).strict().superRefine((data, context) => {
+  validarOrdenFechasExportacion(data, context);
+  const desde = Date.parse(`${data.fechaDesde}T00:00:00Z`);
+  const hasta = Date.parse(`${data.fechaHasta}T00:00:00Z`);
+  const dias = (hasta - desde) / (24 * 60 * 60 * 1000);
+  if (dias > 366) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['fechaHasta'],
+      message: 'El rango de fechas no puede superar los 366 días',
+    });
+  }
+});
+
+const exportAlertasQuerySchema = z.object({
+  ...rangoExportacionShape,
+  dispositivo: z.string().min(1).max(100).optional(),
+  estado: z.enum(['pendiente', 'atendida']).optional(),
+  variable: z.enum(['temperatura', 'humedad', 'luminosidad']).optional(),
+  busqueda: z.string().trim().max(100).optional(),
+}).strict().superRefine(validarOrdenFechasExportacion);
+
+const exportAuditoriaQuerySchema = z.object({
+  ...rangoExportacionShape,
+  entidad: z.string().trim().min(1).max(100).optional(),
+  accion: z.string().trim().min(1).max(100).optional(),
+}).strict().superRefine(validarOrdenFechasExportacion);
 
 const loginSchema = z.object({
   username: z.string().min(1),
@@ -82,6 +131,14 @@ const actualizarEstadoAlertaSchema = z.object({
   estado: z.enum(['pendiente', 'atendida']),
   comentario: z.string().trim().min(3).max(500),
 });
+
+const agregarComentarioAlertaSchema = z.object({
+  comentario: z.string().trim().min(3).max(500),
+}).strict();
+
+const alertasListadoQuerySchema = z.object({
+  busqueda: z.string().trim().max(100).optional(),
+}).passthrough();
 
 // Para el mensaje MQTT entrante en ecotrack/<codigo>/lecturas (RF04/RNF03).
 // Era el único canal de ingesta sin validar: un payload con campos
@@ -206,6 +263,14 @@ const crearApiKeySchema = z.object({
   nombre: z.string().trim().min(1, 'El nombre es obligatorio').max(100, 'El nombre es demasiado largo'),
 });
 
+const crearMcpCredentialSchema = z.object({
+  nombre: z.string().trim().min(1, 'El nombre es obligatorio').max(100, 'El nombre es demasiado largo'),
+  dias_vigencia: z.number()
+    .int()
+    .refine((dias) => [30, 90, 180].includes(dias), 'Debe ser 30, 90 o 180')
+    .default(90),
+}).strict();
+
 const provisionarDispositivosSchema = z.object({
   motivo: z.string().trim().min(3).max(200),
   cantidad: z.number().int().min(1).max(10).default(1),
@@ -226,6 +291,8 @@ module.exports = {
   enrolamientoSchema,
   umbralSchema,
   actualizarEstadoAlertaSchema,
+  agregarComentarioAlertaSchema,
+  alertasListadoQuerySchema,
   crearUsuarioSchema,
   actualizarUsuarioSchema,
   lecturaMqttSchema,
@@ -237,7 +304,11 @@ module.exports = {
   otaReportedSchema,
   actualizarPerfilSchema,
   crearApiKeySchema,
+  crearMcpCredentialSchema,
   provisionarDispositivosSchema,
   crearClienteAdminSchema,
   rangoFechasLecturasSchema,
+  exportLecturasQuerySchema,
+  exportAlertasQuerySchema,
+  exportAuditoriaQuerySchema,
 };

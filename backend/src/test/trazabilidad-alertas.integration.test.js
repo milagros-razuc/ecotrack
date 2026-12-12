@@ -27,6 +27,16 @@ test.after(async () => {
 });
 
 async function seedThreshold(deviceCode) {
+  // Cada caso usa el mismo dispositivo dentro de un fixture compartido.
+  // Limpiar episodio y alertas evita que acciones previas contaminen el caso.
+  await fixture.pool.query(
+    'DELETE FROM alertas_episodios WHERE dispositivo_codigo = $1',
+    [deviceCode]
+  );
+  await fixture.pool.query(
+    'DELETE FROM alertas WHERE dispositivo_codigo = $1',
+    [deviceCode]
+  );
   await fixture.pool.query(
     `INSERT INTO umbrales
       (dispositivo_codigo, variable, umbral_min, umbral_max, notificaciones_activas)
@@ -504,4 +514,76 @@ test('US3: Registro de actividad mantiene autorización admin', async () => {
   } finally {
     await fixture.pool.query('DELETE FROM usuarios WHERE id = $1', [commonUser.id]);
   }
+});
+
+test('US4: guarda la recuperación observada sin alterar el estado de gestión', async () => {
+  await seedThreshold(fixture.seed.devices.a);
+  const topic = `ecotrack/${fixture.seed.devices.a}/lecturas`;
+  await fixture.procesarMensaje(topic, reading(23.4));
+
+  const { rows: [alertaInicial] } = await fixture.pool.query(
+    `SELECT id, estado, timestamp, recuperada_en
+     FROM alertas WHERE dispositivo_codigo = $1 ORDER BY id DESC LIMIT 1`,
+    [fixture.seed.devices.a]
+  );
+  assert.ok(alertaInicial);
+  assert.strictEqual(alertaInicial.estado, 'pendiente');
+  assert.strictEqual(alertaInicial.recuperada_en, null);
+
+  await fixture.procesarMensaje(topic, reading(20));
+  const { rows: [recuperada] } = await fixture.pool.query(
+    `SELECT estado, timestamp, recuperada_en
+     FROM alertas WHERE id = $1`,
+    [alertaInicial.id]
+  );
+  assert.strictEqual(recuperada.estado, 'pendiente');
+  assert.ok(recuperada.recuperada_en instanceof Date);
+  assert.ok(recuperada.recuperada_en >= recuperada.timestamp);
+});
+
+test('US4: busca alertas por ubicación antes de paginar y sin cruzar clientes', async () => {
+  for (const dispositivoCodigo of [fixture.seed.devices.a, fixture.seed.devices.b]) {
+    await seedThreshold(dispositivoCodigo);
+    await fixture.procesarMensaje(
+      `ecotrack/${dispositivoCodigo}/lecturas`,
+      reading(23.4)
+    );
+  }
+
+  const url = new URL(`${baseUrl}/api/alertas`);
+  url.searchParams.set('variable', 'temperatura');
+  url.searchParams.set('busqueda', 'Test A');
+  url.searchParams.set('pagina', '1');
+  url.searchParams.set('limite', '1');
+
+  const propia = await fetch(url, {
+    headers: { Authorization: fixture.signToken(fixture.seed.users.a) },
+  });
+  assert.strictEqual(propia.status, 200);
+  const resultadoPropio = await propia.json();
+  assert.strictEqual(resultadoPropio.total, 1);
+  assert.strictEqual(resultadoPropio.data.length, 1);
+  assert.strictEqual(resultadoPropio.data[0].dispositivo_codigo, fixture.seed.devices.a);
+
+  url.searchParams.set('busqueda', 'Test B');
+  const ajena = await fetch(url, {
+    headers: { Authorization: fixture.signToken(fixture.seed.users.a) },
+  });
+  assert.strictEqual(ajena.status, 200);
+  const resultadoAjeno = await ajena.json();
+  assert.strictEqual(resultadoAjeno.total, 0);
+  assert.strictEqual(resultadoAjeno.data.length, 0);
+
+  url.searchParams.set('busqueda', '%');
+  const comodinLiteral = await fetch(url, {
+    headers: { Authorization: fixture.signToken(fixture.seed.users.a) },
+  });
+  assert.strictEqual(comodinLiteral.status, 200);
+  assert.strictEqual((await comodinLiteral.json()).total, 0);
+
+  url.searchParams.set('busqueda', 'x'.repeat(101));
+  const busquedaInvalida = await fetch(url, {
+    headers: { Authorization: fixture.signToken(fixture.seed.users.a) },
+  });
+  assert.strictEqual(busquedaInvalida.status, 400);
 });

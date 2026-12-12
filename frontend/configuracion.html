@@ -63,6 +63,55 @@
         color 0.15s ease;
     }
 
+    .config-switch-track {
+      position: relative;
+      background: var(--color-surface-high);
+      border: 1px solid var(--color-border);
+    }
+
+    .config-switch-track::after {
+      content: '';
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 20px;
+      height: 20px;
+      border-radius: 9999px;
+      background: var(--color-surface);
+      transition: transform 0.2s ease;
+    }
+
+    .config-switch-input {
+      accent-color: var(--color-primary);
+    }
+
+    .config-switch-label,
+    .config-switch-state {
+      color: var(--color-text);
+    }
+
+    .config-permission-note {
+      color: var(--color-muted-text);
+    }
+
+    .config-switch-input:checked + .config-switch-track {
+      background: var(--color-primary);
+      border-color: var(--color-primary);
+    }
+
+    .config-switch-input:checked + .config-switch-track::after {
+      transform: translateX(100%);
+    }
+
+    .config-switch-input:focus-visible + .config-switch-track {
+      outline: 2px solid var(--color-primary);
+      outline-offset: 2px;
+    }
+
+    .config-switch-input:disabled + .config-switch-track {
+      opacity: 0.5;
+    }
+
   </style>
 
 </head>
@@ -216,10 +265,11 @@
          ======================================================= -->
 
     <main
-      class="flex-1 overflow-y-auto p-gutter lg:p-margin"
+      class="flex-1 overflow-y-auto p-gutter pb-28 lg:p-margin lg:pb-28"
     >
 
       <div
+        id="configuracion-secciones"
         class="max-w-container-max mx-auto space-y-stack-lg"
       >
 
@@ -229,6 +279,7 @@
              =================================================== -->
 
         <section
+          id="config-intro-section"
           class="flex flex-col lg:flex-row justify-between gap-5 border-b border-outline-variant pb-6"
         >
 
@@ -270,83 +321,60 @@
           </div>
 
 
-          <div
-            class="flex flex-col sm:flex-row lg:flex-col items-stretch lg:items-end gap-3"
-          >
-
-            <!-- Dispositivo seleccionado en mobile -->
-
-            <div
-              class="sm:hidden flex items-center gap-2"
-            >
-
-              <span
-                class="material-symbols-outlined text-on-surface-variant text-[18px]"
-                aria-hidden="true"
-              >
-                memory
-              </span>
-
-
-              <select
-                id="select-dispositivo-mobile"
-                class="flex-1 text-body-sm border border-outline-variant rounded-lg px-3 py-2 bg-surface-container-low outline-none focus:border-primary"
-              >
-
-                <option value="">
-                  Cargando dispositivos...
-                </option>
-
-              </select>
-
-            </div>
-
-
-            <button
-              data-admin-only
-              id="btn-guardar"
-              type="button"
-              class="px-5 py-2.5 bg-primary text-on-primary font-label-bold text-[11px] uppercase tracking-wider hover:brightness-110 transition-all flex items-center justify-center gap-2 rounded-lg"
-            >
-
-              <span
-                class="material-symbols-outlined text-[18px]"
-                aria-hidden="true"
-              >
-                save
-              </span>
-
-              Guardar cambios
-
-            </button>
-
-
-            <p
-              id="modo-lectura"
-              class="hidden text-label-sm text-on-surface-variant text-right"
-            >
-
-              <span
-                class="material-symbols-outlined align-middle text-[15px]"
-              >
-                lock
-              </span>
-
-              Solo lectura
-
-            </p>
-
-          </div>
-
         </section>
 
+
+        <section
+          id="telegram-config-section"
+          class="bg-surface border border-outline-variant rounded-xl p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
+          aria-labelledby="telegram-config-title"
+        >
+          <div class="max-w-2xl">
+            <h3 id="telegram-config-title" class="font-headline-md font-bold text-on-surface">
+              Mi cuenta · Canales de notificación
+            </h3>
+            <p class="mt-2 text-label-bold text-on-surface">Telegram</p>
+            <p class="text-body-sm text-on-surface-variant mt-1">
+              Vinculá tu chat privado y elegí si recibís alarmas y recuperaciones de los dispositivos de tu cliente.
+              La preferencia se guarda automáticamente; no requiere guardar los umbrales.
+            </p>
+            <p id="telegram-link-state" class="text-label-bold text-on-surface mt-3" role="status" aria-live="polite">
+              Estado: Consultando…
+            </p>
+            <p id="telegram-link-countdown" class="text-label-sm text-on-surface-variant mt-1"></p>
+            <p id="telegram-config-status" class="text-label-sm text-on-surface-variant mt-1" aria-live="polite">
+              Consultando el estado de Telegram…
+            </p>
+            <p id="telegram-save-note" class="text-label-sm text-on-surface-variant mt-1">
+              La preferencia se guarda automáticamente; no requiere guardar los umbrales.
+            </p>
+            <a id="telegram-open-link" class="hidden min-h-11 items-center text-primary underline text-body-sm mt-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2" target="_blank" rel="noopener noreferrer">
+              Abrir Telegram y enviar /start
+            </a>
+          </div>
+          <div class="flex flex-wrap items-center gap-3">
+            <label id="telegram-user-toggle-wrap" class="config-switch-label hidden min-h-11 items-center gap-3 text-body-sm text-on-surface">
+              <input id="telegram-user-active" type="checkbox" class="config-switch-input sr-only" aria-label="Recibir alarmas por Telegram" aria-describedby="telegram-preference-state" />
+              <span class="config-switch-track h-6 w-11 rounded-full" aria-hidden="true"></span>
+              <span>Recibir alarmas por Telegram</span>
+              <span id="telegram-preference-state" class="config-switch-state font-bold" role="status" aria-live="polite">Desactivado</span>
+            </label>
+            <button id="telegram-link-button" type="button" class="min-h-11 rounded-lg bg-primary px-4 py-2 font-label-bold text-on-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2">
+              Vincular Telegram
+            </button>
+            <button id="telegram-unlink-button" type="button" class="hidden min-h-11 rounded-lg border border-outline-variant px-4 py-2 font-label-bold text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2">
+              Desvincular
+            </button>
+          </div>
+        </section>
 
         <!-- ===================================================
              Dispositivo seleccionado
              =================================================== -->
 
         <section
-          class="bg-primary-container/40 border border-primary/20 rounded-xl px-5 py-4 flex items-center gap-4"
+          id="selected-device-section"
+          class="bg-primary-container/40 border border-primary/20 rounded-xl px-5 py-4 flex flex-wrap items-center gap-4"
         >
 
           <div
@@ -380,13 +408,69 @@
 
           </div>
 
+          <label for="select-dispositivo-mobile" class="sm:hidden ml-auto flex items-center gap-2 text-label-sm text-on-surface-variant">
+            Dispositivo
+            <select
+              id="select-dispositivo-mobile"
+              class="max-w-40 text-body-sm border border-outline-variant rounded-lg px-3 py-2 bg-surface-container-low outline-none focus:border-primary"
+            >
+              <option value="">Cargando...</option>
+            </select>
+          </label>
+
+          <div class="sm:ml-auto flex flex-col text-label-sm text-on-surface-variant">
+            <span id="estado-dispositivo" role="status" aria-live="polite">Estado: Sin cargar</span>
+            <span id="ultima-lectura-dispositivo">Última lectura: —</span>
+          </div>
+
         </section>
+
+        <nav
+          id="config-tabs"
+          class="flex flex-wrap gap-2 border-b border-outline-variant"
+          role="tablist"
+          aria-label="Secciones de configuración"
+        >
+          <button
+            id="config-tab-umbrales"
+            type="button"
+            class="config-tab-button min-h-11 rounded-t-lg border-b-2 border-primary px-4 py-2.5 font-bold text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+            role="tab"
+            aria-selected="true"
+            aria-controls="config-tab-panel-umbrales"
+            data-config-tab="config-tab-panel-umbrales"
+          >
+            Umbrales
+          </button>
+          <button
+            id="config-tab-intervalo"
+            type="button"
+            class="config-tab-button min-h-11 rounded-t-lg border-b-2 border-transparent px-4 py-2.5 font-bold text-on-surface-variant focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+            role="tab"
+            aria-selected="false"
+            aria-controls="config-tab-panel-intervalo"
+            data-config-tab="config-tab-panel-intervalo"
+            tabindex="-1"
+          >
+            Intervalo
+          </button>
+          <button
+            id="config-tab-firmware"
+            type="button"
+            class="config-tab-button min-h-11 rounded-t-lg border-b-2 border-transparent px-4 py-2.5 font-bold text-on-surface-variant focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+            role="tab"
+            aria-selected="false"
+            aria-controls="config-tab-panel-firmware"
+            data-config-tab="config-tab-panel-firmware"
+            tabindex="-1"
+          >
+            Firmware
+          </button>
+        </nav>
 
 
         <section
           id="firmware-ota-section"
-          data-admin-only
-          hidden
           aria-labelledby="firmware-ota-title"
           class="border border-outline-variant rounded-xl bg-surface-container-low p-5"
         >
@@ -400,7 +484,7 @@
             <button
               id="firmware-actualizar-estado"
               type="button"
-              class="rounded-lg border border-outline-variant px-4 py-2 font-bold text-on-surface hover:bg-surface-container-high"
+              class="min-h-11 rounded-lg border border-outline-variant px-4 py-2 font-bold text-on-surface hover:bg-surface-container-high disabled:cursor-not-allowed disabled:opacity-60"
             >
               Actualizar estado
             </button>
@@ -418,6 +502,9 @@
           </dl>
 
           <p id="firmware-aviso" class="mt-4 text-body-sm text-on-surface-variant" aria-live="polite"></p>
+          <p id="firmware-permission-note" hidden class="config-permission-note mt-2 text-body-sm text-on-surface-variant">
+            La versión instalada se muestra en solo lectura. Solo los administradores pueden solicitar o cancelar actualizaciones OTA.
+          </p>
           <p id="firmware-motivo" hidden class="mt-2 text-body-sm text-on-surface-variant"></p>
           <p id="firmware-no-cancelable" hidden class="mt-2 text-body-sm text-on-surface-variant"></p>
 
@@ -426,7 +513,7 @@
               Release disponible
               <select
                 id="firmware-release"
-                class="min-w-40 rounded-lg border border-outline-variant bg-surface px-3 py-2 text-on-surface"
+                class="min-h-11 min-w-40 rounded-lg border border-outline-variant bg-surface px-3 py-2 text-on-surface disabled:cursor-not-allowed disabled:opacity-60"
               ></select>
             </label>
             <button
@@ -434,7 +521,7 @@
               type="button"
               hidden
               disabled
-              class="rounded-lg bg-primary px-4 py-2 font-bold text-on-primary disabled:cursor-not-allowed disabled:opacity-60"
+              class="min-h-11 rounded-lg bg-primary px-4 py-2 font-bold text-on-primary disabled:cursor-not-allowed disabled:opacity-60"
             >
               Actualizar
             </button>
@@ -442,7 +529,7 @@
               id="firmware-cancelar"
               type="button"
               hidden
-              class="rounded-lg border border-error px-4 py-2 font-bold text-error hover:bg-error/10"
+              class="min-h-11 rounded-lg border border-error px-4 py-2 font-bold text-error hover:bg-error/10 disabled:cursor-not-allowed disabled:opacity-60"
             >
               Cancelar OTA
             </button>
@@ -487,7 +574,7 @@
             </div>
           </dl>
           <p id="shadow-rechazo" class="mt-3 hidden text-body-sm text-error"></p>
-          <div id="shadow-control" class="mt-4 hidden flex-wrap items-end gap-3 sm:flex">
+          <div id="shadow-control" class="mt-4 flex flex-wrap items-end gap-3">
             <label class="flex flex-col gap-1 text-label-sm text-on-surface-variant">
               Nuevo intervalo (segundos)
               <input
@@ -496,17 +583,20 @@
                 min="10"
                 max="3600"
                 step="1"
-                class="w-44 rounded-lg border border-outline-variant bg-surface px-3 py-2 text-on-surface"
+                class="min-h-11 w-44 rounded-lg border border-outline-variant bg-surface px-3 py-2 text-on-surface disabled:cursor-not-allowed disabled:opacity-60"
               />
             </label>
             <button
               id="shadow-aplicar"
               type="button"
-              class="rounded-lg bg-primary px-4 py-2 font-bold text-on-primary"
+              class="min-h-11 rounded-lg bg-primary px-4 py-2 font-bold text-on-primary disabled:cursor-not-allowed disabled:opacity-60"
             >
               Aplicar
             </button>
           </div>
+          <p id="shadow-permission-note" hidden class="config-permission-note mt-2 text-body-sm text-on-surface-variant">
+            Solo los administradores pueden cambiar el intervalo del dispositivo.
+          </p>
         </section>
 
 
@@ -515,6 +605,7 @@
              =================================================== -->
 
         <section
+          id="threshold-settings-section"
           class="config-card bg-surface-container-lowest border border-outline-variant rounded-xl shadow-sm overflow-hidden"
         >
 
@@ -592,7 +683,7 @@
                   <th
                     class="px-5 py-3.5 font-label-bold text-label-bold text-on-surface-variant uppercase text-center"
                   >
-                    Alertas
+                    Alertas de plataforma
                   </th>
 
                 </tr>
@@ -636,6 +727,11 @@
 
           </div>
 
+          <p id="modo-lectura" class="config-permission-note hidden border-t border-outline-variant px-5 py-4 text-label-sm text-on-surface-variant">
+            <span class="material-symbols-outlined align-middle text-[15px]" aria-hidden="true">lock</span>
+            Solo lectura: solo un administrador puede modificar umbrales y alertas de plataforma.
+          </p>
+
         </section>
 
 
@@ -644,6 +740,7 @@
              =================================================== -->
 
         <section
+          id="threshold-info-section"
           class="grid grid-cols-1 md:grid-cols-2 gap-gutter"
         >
 
@@ -731,6 +828,35 @@
 
     </main>
 
+    <div
+      id="config-save-bar"
+      hidden
+      class="fixed inset-x-0 bottom-0 z-30 border-t border-outline-variant bg-surface px-gutter py-3 shadow-xl md:left-64"
+    >
+      <div class="mx-auto flex max-w-container-max flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <p id="estado-cambios" class="text-body-sm font-bold text-error" role="status" aria-live="polite">
+          Tienes cambios sin guardar
+        </p>
+        <div class="flex flex-col-reverse gap-2 sm:flex-row">
+          <button
+            id="btn-descartar"
+            type="button"
+            class="min-h-11 rounded-lg border border-outline-variant px-5 py-2.5 font-label-bold text-on-surface hover:bg-surface-container-high focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+          >
+            Descartar
+          </button>
+          <button
+            id="btn-guardar"
+            type="button"
+            class="min-h-11 rounded-lg bg-primary px-5 py-2.5 font-label-bold text-on-primary hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+            aria-describedby="modo-lectura"
+          >
+            Guardar cambios
+          </button>
+        </div>
+      </div>
+    </div>
+
   </div>
 
 
@@ -744,8 +870,12 @@
   <script src="shared/device-ota.js"></script>
   <script src="shared/role-routing.js"></script>
   <script src="shared/sidebar-role.js"></script>
+  <script src="shared/device-selector.js"></script>
   <script src="shared/app.js"></script>
   <script src="shared/alerta-visual.js"></script>
+  <script src="shared/config-dirty-state.js"></script>
+  <script src="shared/config-device-status.js"></script>
+  <script src="shared/telegram-link-status.js"></script>
 
 
   <!-- =========================================================
@@ -791,6 +921,7 @@
     let dispositivoActual = '';
     let umbralesActuales = {};
     let ultimaLectura = null;
+    let estadoGuardadoUmbrales = null;
     let toastTimeout = null;
 
 
@@ -815,17 +946,254 @@
         'tabla-umbrales'
       );
 
+    function obtenerEstadoUmbrales() {
+      const sensores = [...document.querySelectorAll('#tabla-umbrales tr[data-variable]')]
+        .map(fila => ({
+          variable: fila.dataset.variable,
+          minimo: fila.querySelector('.input-min').value,
+          maximo: fila.querySelector('.input-max').value,
+          notificacionesActivas: fila.querySelector('.input-notif').checked,
+        }));
+      return { dispositivoCodigo: dispositivoActual, sensores };
+    }
+
+    function actualizarIndicadorCambios() {
+      const hayCambios = seguimientoCambios.hayCambios(obtenerEstadoUmbrales());
+      estadoCambios.textContent = hayCambios
+        ? 'Tienes cambios sin guardar'
+        : 'Todos los cambios guardados';
+      configSaveBar.hidden = !hayCambios;
+      return hayCambios;
+    }
+
+    function actualizarEtiquetasAlertas() {
+      document.querySelectorAll('#tabla-umbrales .input-notif').forEach(input => {
+        const estado = input.parentElement.querySelector('.input-notif-state');
+        if (estado) estado.textContent = input.checked ? 'Activado' : 'Desactivado';
+      });
+    }
+
+    function marcarUmbralesGuardados() {
+      const estado = obtenerEstadoUmbrales();
+      estadoGuardadoUmbrales = JSON.stringify(estado);
+      seguimientoCambios.marcarGuardado(estado);
+      actualizarIndicadorCambios();
+    }
+
+    function descartarCambiosUmbrales() {
+      if (!estadoGuardadoUmbrales) return;
+      const estadoGuardado = JSON.parse(estadoGuardadoUmbrales);
+      if (estadoGuardado.dispositivoCodigo !== dispositivoActual) return;
+
+      document.querySelectorAll('#tabla-umbrales tr[data-variable]').forEach(fila => {
+        const sensorGuardado = estadoGuardado.sensores.find(
+          sensor => sensor.variable === fila.dataset.variable,
+        );
+        if (!sensorGuardado) return;
+        fila.querySelector('.input-min').value = sensorGuardado.minimo;
+        fila.querySelector('.input-max').value = sensorGuardado.maximo;
+        fila.querySelector('.input-notif').checked = sensorGuardado.notificacionesActivas;
+      });
+
+      actualizarEtiquetasAlertas();
+      actualizarIndicadorCambios();
+    }
+
+    tablaUmbrales.addEventListener('input', actualizarIndicadorCambios);
+    tablaUmbrales.addEventListener('change', event => {
+      if (event.target.classList.contains('input-notif')) {
+        const estado = event.target.parentElement.querySelector('.input-notif-state');
+        if (estado) estado.textContent = event.target.checked ? 'Activado' : 'Desactivado';
+      }
+      actualizarIndicadorCambios();
+    });
+
 
     const dispositivoSeleccionado =
       document.getElementById(
         'dispositivo-seleccionado'
       );
 
+    const estadoDispositivo =
+      document.getElementById('estado-dispositivo');
+    const ultimaLecturaDispositivo =
+      document.getElementById('ultima-lectura-dispositivo');
+
+    function actualizarEstadoConexionDispositivo() {
+      const dispositivo = dispositivosFirmware.find(
+        item => item.codigo === dispositivoActual,
+      );
+      const estados = {
+        online: 'En línea',
+        offline: 'Sin conexión',
+        nunca_conectado: 'Nunca conectado',
+      };
+      estadoDispositivo.textContent = dispositivo
+        ? `Estado: ${estados[dispositivo.estado] || 'Sin datos de conexión'}`
+        : 'Estado: Sin dispositivo seleccionado';
+    }
+
+    function actualizarFechaUltimaLectura(lectura) {
+      const fecha = lectura?.timestamp ? new Date(lectura.timestamp) : null;
+      ultimaLecturaDispositivo.textContent = fecha && !Number.isNaN(fecha.getTime())
+        ? `Última lectura: ${fecha.toLocaleString('es-AR')}`
+        : 'Última lectura: Sin lecturas registradas';
+    }
+
+    async function refrescarEstadoConexion() {
+      const codigo = dispositivoActual;
+      if (!codigo) return;
+
+      try {
+        const response = await fetch(`${API}/api/dispositivos/estado`, {
+          headers: { Authorization: token },
+        });
+        if (response.status === 401) return manejarNoAutorizado();
+        if (!response.ok) throw new Error('No se pudo actualizar el estado de conexión');
+
+        const dispositivos = await response.json();
+        if (codigo !== dispositivoActual) return;
+        const estadoActualizado = dispositivos.find(item => item.codigo === codigo);
+        const dispositivo = dispositivosFirmware.find(item => item.codigo === codigo);
+        if (!estadoActualizado || !dispositivo) return;
+
+        dispositivo.estado = estadoActualizado.estado;
+        dispositivo.ultima_conexion = estadoActualizado.ultima_conexion;
+        actualizarEstadoConexionDispositivo();
+      } catch (error) {
+        console.error('Error actualizando estado de conexión:', error);
+      }
+    }
+
+    const sondeoEstadoConexion =
+      window.ecotrackConfigDeviceStatus.crearSondeoEstadoConexion({
+        eventTarget: window,
+        obtenerCodigoActual: () => dispositivoActual,
+        refrescar: refrescarEstadoConexion,
+        iniciarIntervalo: (callback, milisegundos) => (
+          window.setInterval(callback, milisegundos)
+        ),
+        detenerIntervalo: intervalo => window.clearInterval(intervalo),
+      });
+
 
     const modoLectura =
       document.getElementById(
         'modo-lectura'
       );
+
+    const seguimientoCambios =
+      window.ecotrackConfigDirtyState.crearSeguimientoCambios();
+    const estadoCambios =
+      document.getElementById('estado-cambios');
+    const configSaveBar =
+      document.getElementById('config-save-bar');
+    const btnGuardar =
+      document.getElementById('btn-guardar');
+    const btnDescartar =
+      document.getElementById('btn-descartar');
+    const seccionesConfiguracion =
+      document.getElementById('configuracion-secciones');
+    const botonesPestanaConfiguracion = [
+      ...document.querySelectorAll('[data-config-tab]'),
+    ];
+
+    const ordenSeccionesConfiguracion = [
+      'selected-device-section',
+      'config-tabs',
+      'config-tab-panel-umbrales',
+      'config-tab-panel-intervalo',
+      'config-tab-panel-firmware',
+      'telegram-config-section',
+    ];
+
+    const definicionesPestanasConfiguracion = [
+      {
+        id: 'config-tab-panel-umbrales',
+        tabId: 'config-tab-umbrales',
+        sections: ['config-intro-section', 'threshold-settings-section', 'threshold-info-section'],
+      },
+      {
+        id: 'config-tab-panel-intervalo',
+        tabId: 'config-tab-intervalo',
+        sections: ['shadow-dispositivo'],
+      },
+      {
+        id: 'config-tab-panel-firmware',
+        tabId: 'config-tab-firmware',
+        sections: ['firmware-ota-section'],
+      },
+    ];
+
+    definicionesPestanasConfiguracion.forEach((definition, index) => {
+      const panel = document.createElement('div');
+      panel.id = definition.id;
+      panel.className = 'space-y-stack-lg';
+      panel.setAttribute('role', 'tabpanel');
+      panel.setAttribute('aria-labelledby', definition.tabId);
+      panel.tabIndex = 0;
+      panel.hidden = index !== 0;
+      definition.sections.forEach(sectionId => {
+        const section = document.getElementById(sectionId);
+        if (!section) {
+          throw new Error(`No se encontró el contenido de configuración: ${sectionId}`);
+        }
+        panel.appendChild(section);
+      });
+      seccionesConfiguracion.appendChild(panel);
+    });
+
+    ordenSeccionesConfiguracion.forEach(id => {
+      const section = document.getElementById(id);
+      if (!section || section.parentElement !== seccionesConfiguracion) {
+        throw new Error(`No se pudo organizar la sección de configuración: ${id}`);
+      }
+      seccionesConfiguracion.appendChild(section);
+    });
+
+    function seleccionarPestanaConfiguracion(panelId, enfocar = false) {
+      const panelSeleccionado = document.getElementById(panelId);
+      if (!panelSeleccionado) {
+        throw new Error(`No existe la pestaña de configuración: ${panelId}`);
+      }
+
+      botonesPestanaConfiguracion.forEach(button => {
+        const seleccionado = button.dataset.configTab === panelId;
+        button.setAttribute('aria-selected', String(seleccionado));
+        button.tabIndex = seleccionado ? 0 : -1;
+        button.classList.toggle('border-primary', seleccionado);
+        button.classList.toggle('border-transparent', !seleccionado);
+        button.classList.toggle('text-primary', seleccionado);
+        button.classList.toggle('text-on-surface-variant', !seleccionado);
+        if (enfocar && seleccionado) button.focus();
+      });
+
+      definicionesPestanasConfiguracion.forEach(definition => {
+        document.getElementById(definition.id).hidden = definition.id !== panelId;
+      });
+    }
+
+    botonesPestanaConfiguracion.forEach((button, index) => {
+      button.addEventListener('click', () => {
+        seleccionarPestanaConfiguracion(button.dataset.configTab);
+      });
+      button.addEventListener('keydown', event => {
+        let nextIndex = index;
+        if (event.key === 'ArrowRight') nextIndex = (index + 1) % botonesPestanaConfiguracion.length;
+        else if (event.key === 'ArrowLeft') {
+          nextIndex = (index - 1 + botonesPestanaConfiguracion.length)
+            % botonesPestanaConfiguracion.length;
+        } else if (event.key === 'Home') nextIndex = 0;
+        else if (event.key === 'End') nextIndex = botonesPestanaConfiguracion.length - 1;
+        else return;
+
+        event.preventDefault();
+        seleccionarPestanaConfiguracion(
+          botonesPestanaConfiguracion[nextIndex].dataset.configTab,
+          true,
+        );
+      });
+    });
 
     let dispositivosFirmware = [];
     let releasesFirmware = [];
@@ -848,6 +1216,7 @@
       cancelar: document.getElementById('firmware-cancelar'),
       actualizarEstado: document.getElementById('firmware-actualizar-estado'),
       mensaje: document.getElementById('firmware-mensaje'),
+      permiso: document.getElementById('firmware-permission-note'),
     };
 
     const sondeoFirmware = window.ecotrackDeviceOta.crearSondeoAcotado({
@@ -922,6 +1291,169 @@
         }, 3000);
     }
 
+    let configuracionTelegramActual = null;
+    let telegramEnlaceUrlActual = '';
+    let telegramCountdownInterval = null;
+
+    function renderizarEstadoVinculacionTelegram() {
+      if (!configuracionTelegramActual) return;
+      const estado = window.ecotrackTelegramLinkStatus.obtenerEstadoVinculacion(
+        configuracionTelegramActual,
+      );
+      const linkState = document.getElementById('telegram-link-state');
+      const countdown = document.getElementById('telegram-link-countdown');
+      const link = document.getElementById('telegram-open-link');
+      const linkButton = document.getElementById('telegram-link-button');
+      const esPendiente = estado.estado === 'Esperando /start';
+
+      linkState.textContent = `Estado: ${estado.estado}`;
+      countdown.textContent = esPendiente
+        ? `Código válido durante ${estado.cuentaRegresiva}`
+        : '';
+      linkButton.textContent = configuracionTelegramActual.vinculado
+        ? 'Volver a vincular'
+        : esPendiente
+          ? 'Generar nuevo código'
+          : 'Vincular Telegram';
+
+      if (esPendiente && telegramEnlaceUrlActual) {
+        link.href = telegramEnlaceUrlActual;
+        link.classList.remove('hidden');
+        link.classList.add('inline-flex');
+      } else {
+        telegramEnlaceUrlActual = esPendiente ? telegramEnlaceUrlActual : '';
+        link.classList.add('hidden');
+        link.classList.remove('inline-flex');
+      }
+
+      if (!esPendiente && telegramCountdownInterval) {
+        clearInterval(telegramCountdownInterval);
+        telegramCountdownInterval = null;
+      }
+    }
+
+    function iniciarCuentaRegresivaTelegram() {
+      if (telegramCountdownInterval) clearInterval(telegramCountdownInterval);
+      telegramCountdownInterval = null;
+      renderizarEstadoVinculacionTelegram();
+      if (!configuracionTelegramActual
+          || window.ecotrackTelegramLinkStatus.obtenerEstadoVinculacion(
+            configuracionTelegramActual,
+          ).estado !== 'Esperando /start') return;
+
+      telegramCountdownInterval = setInterval(renderizarEstadoVinculacionTelegram, 1000);
+    }
+
+    async function cargarConfiguracionTelegram() {
+      const status = document.getElementById('telegram-config-status');
+      const toggleWrap = document.getElementById('telegram-user-toggle-wrap');
+      const toggle = document.getElementById('telegram-user-active');
+      const preferenceState = document.getElementById('telegram-preference-state');
+      const linkButton = document.getElementById('telegram-link-button');
+      const unlinkButton = document.getElementById('telegram-unlink-button');
+      try {
+        const response = await fetch(`${API}/api/telegram/me`, {
+          headers: { Authorization: token },
+        });
+        if (response.status === 401) return manejarNoAutorizado();
+        const config = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(config.error || 'No se pudo cargar Telegram');
+
+        configuracionTelegramActual = config;
+        iniciarCuentaRegresivaTelegram();
+        toggle.checked = config.activo === true;
+        preferenceState.textContent = toggle.checked ? 'Activado' : 'Desactivado';
+        toggleWrap.classList.toggle('hidden', !config.vinculado);
+        toggleWrap.classList.toggle('inline-flex', Boolean(config.vinculado));
+        unlinkButton.classList.toggle('hidden', !config.vinculado);
+        linkButton.disabled = !config.configurado;
+        linkButton.classList.toggle('opacity-50', !config.configurado);
+        linkButton.classList.toggle('cursor-not-allowed', !config.configurado);
+
+        if (!config.configurado) {
+          status.textContent = 'Telegram todavía no está configurado en el servidor.';
+        } else if (config.vinculado) {
+          status.textContent = config.activo
+            ? 'Recibirás alarmas y recuperaciones de los dispositivos de tu cliente.'
+            : 'La recepción de alarmas y recuperaciones está pausada para tu usuario.';
+        } else if (config.vinculacionExpiraEn) {
+          status.textContent = 'Abrí Telegram y enviá /start para completar la vinculación.';
+        } else {
+          status.textContent = 'Vinculá un chat privado para activar este canal.';
+        }
+      } catch (error) {
+        status.textContent = error.message;
+      }
+    }
+
+    document.getElementById('telegram-link-button').addEventListener('click', async () => {
+      const status = document.getElementById('telegram-config-status');
+      const linkButton = document.getElementById('telegram-link-button');
+      linkButton.disabled = true;
+      status.textContent = 'Generando un código de vinculación…';
+      try {
+        const response = await fetch(`${API}/api/telegram/me/link`, {
+          method: 'POST', headers: { Authorization: token },
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || 'No se pudo generar el enlace');
+        configuracionTelegramActual = {
+          ...configuracionTelegramActual,
+          vinculado: false,
+          vinculacionExpiraEn: result.vinculacionExpiraEn,
+        };
+        telegramEnlaceUrlActual = result.url;
+        status.textContent = 'Abrí el enlace y enviá /start al bot para confirmar el vínculo.';
+        iniciarCuentaRegresivaTelegram();
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        linkButton.disabled = !configuracionTelegramActual?.configurado;
+      }
+    });
+
+    document.getElementById('telegram-user-active').addEventListener('change', async (event) => {
+      const toggle = event.currentTarget;
+      const preferenceState = document.getElementById('telegram-preference-state');
+      const nuevoEstado = toggle.checked;
+      preferenceState.textContent = nuevoEstado ? 'Activado' : 'Desactivado';
+      try {
+        const response = await fetch(`${API}/api/telegram/me`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', Authorization: token },
+          body: JSON.stringify({ activo: nuevoEstado }),
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || 'No se pudo guardar la preferencia');
+        configuracionTelegramActual.activo = nuevoEstado;
+        document.getElementById('telegram-config-status').textContent = nuevoEstado
+          ? 'Recibirás alarmas y recuperaciones de los dispositivos de tu cliente.'
+          : 'La recepción de alarmas y recuperaciones está pausada para tu usuario.';
+      } catch (error) {
+        toggle.checked = !nuevoEstado;
+        preferenceState.textContent = toggle.checked ? 'Activado' : 'Desactivado';
+        mostrarToast(error.message, true);
+      }
+    });
+
+    document.getElementById('telegram-unlink-button').addEventListener('click', async () => {
+      try {
+        const response = await fetch(`${API}/api/telegram/me`, {
+          method: 'DELETE', headers: { Authorization: token },
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || 'No se pudo desvincular Telegram');
+        telegramEnlaceUrlActual = '';
+        configuracionTelegramActual = null;
+        if (telegramCountdownInterval) clearInterval(telegramCountdownInterval);
+        telegramCountdownInterval = null;
+        await cargarConfiguracionTelegram();
+        mostrarToast('Chat de Telegram desvinculado');
+      } catch (error) {
+        mostrarToast(error.message, true);
+      }
+    });
+
 
     // ─────────────────────────────────────────────────────────
     // Escapado HTML
@@ -938,13 +1470,29 @@
     }
 
     function actualizarVistaFirmware() {
-      if (!esAdmin) return;
-
       const dispositivo = dispositivosFirmware.find(
         item => item.codigo === dispositivoActual
       );
       elementosFirmware.dispositivo.textContent = dispositivo?.codigo || '—';
 
+      if (!esAdmin) {
+        elementosFirmware.version.textContent = dispositivo?.firmware_version || 'No disponible';
+        elementosFirmware.estado.textContent = 'Solo lectura';
+        elementosFirmware.aviso.textContent = '';
+        elementosFirmware.permiso.hidden = false;
+        elementosFirmware.actualizarEstado.disabled = true;
+        elementosFirmware.selectorLabel.classList.remove('hidden');
+        elementosFirmware.selector.disabled = true;
+        elementosFirmware.solicitar.hidden = false;
+        elementosFirmware.solicitar.disabled = true;
+        elementosFirmware.cancelar.hidden = false;
+        elementosFirmware.cancelar.disabled = true;
+        return;
+      }
+
+      elementosFirmware.permiso.hidden = true;
+      elementosFirmware.actualizarEstado.disabled = false;
+      elementosFirmware.selector.disabled = false;
       const versionSeleccionada =
         elementosFirmware.selector.value || seleccionFirmware;
       const modelo = window.ecotrackDeviceOta.crearModeloFirmware({
@@ -1134,7 +1682,7 @@
 
         const response =
           await fetch(
-            `${API}/api/dispositivos`,
+            `${API}/api/dispositivos/estado`,
             {
               headers: {
                 Authorization: token
@@ -1158,10 +1706,13 @@
         const dispositivos =
           await response.json();
 
-        dispositivosFirmware = dispositivos;
+        const dispositivosActivos =
+          dispositivos.filter(dispositivo => dispositivo.activo !== false);
 
+        dispositivosFirmware = dispositivosActivos;
 
-        if (!dispositivos.length) {
+        if (!dispositivosActivos.length) {
+          window.ecotrackDeviceSelector?.setDevices([], { allowAll: false });
 
           selectDispositivo.innerHTML = `
             <option value="">
@@ -1182,6 +1733,8 @@
 
           dispositivoSeleccionado.textContent =
             'Sin dispositivos disponibles';
+          actualizarEstadoConexionDispositivo();
+          actualizarFechaUltimaLectura(null);
 
 
           renderTablaVacia(
@@ -1194,7 +1747,7 @@
 
 
         const opciones =
-          dispositivos
+          dispositivosActivos
             .map(dispositivo => {
 
               const texto =
@@ -1222,9 +1775,18 @@
         selectDispositivoMobile.innerHTML =
           opciones;
 
-
-        dispositivoActual =
-          dispositivos[0].codigo;
+        dispositivoActual = window.ecotrackDeviceSelector
+          ? window.ecotrackDeviceSelector.setDevices(dispositivosActivos, {
+            allowAll: false,
+            fallback: dispositivosActivos[0].codigo,
+            onChange: codigo => {
+              selectDispositivo.value = codigo;
+              selectDispositivoMobile.value = codigo;
+              selectDispositivo.dispatchEvent(new Event('change', { bubbles: true }));
+              return selectDispositivo.value === codigo;
+            },
+          })
+          : dispositivosActivos[0].codigo;
 
 
         selectDispositivo.value =
@@ -1236,8 +1798,10 @@
 
 
         actualizarDispositivoSeleccionado(
-          dispositivos[0]
+          dispositivosActivos.find(dispositivo => dispositivo.codigo === dispositivoActual)
         );
+        actualizarEstadoConexionDispositivo();
+        actualizarFechaUltimaLectura(null);
 
       } catch (error) {
 
@@ -1378,17 +1942,22 @@
 
 
       if (!dispositivoActual) {
+        actualizarEstadoConexionDispositivo();
+        actualizarFechaUltimaLectura(null);
 
         renderTablaVacia(
           'Seleccioná un dispositivo para configurar sus umbrales.'
         );
 
+        marcarUmbralesGuardados();
         return;
       }
 
 
       dispositivoSeleccionado.textContent =
         dispositivoActual;
+      actualizarEstadoConexionDispositivo();
+      ultimaLecturaDispositivo.textContent = 'Última lectura: Cargando…';
 
       cargarShadow();
 
@@ -1466,8 +2035,10 @@
         ultimaLectura =
           lecturas[0] || null;
 
+        actualizarFechaUltimaLectura(ultimaLectura);
 
         renderTabla();
+        marcarUmbralesGuardados();
 
       } catch (error) {
 
@@ -1475,11 +2046,13 @@
           'Error cargando umbrales:',
           error
         );
+        ultimaLecturaDispositivo.textContent = 'Última lectura: No disponible';
 
 
         renderTablaVacia(
           'No se pudo cargar la configuración.'
         );
+        marcarUmbralesGuardados();
 
 
         mostrarToast(
@@ -1607,7 +2180,6 @@
               sensor.variable
             ];
 
-
           const valorActual =
             obtenerValorActual(
               sensor.variable
@@ -1717,6 +2289,7 @@
                       step="0.1"
                       value="${umbral ? umbral.umbral_min : ''}"
                       placeholder="—"
+                      aria-describedby="modo-lectura"
                       ${esAdmin ? '' : 'disabled'}
                     />
 
@@ -1741,6 +2314,7 @@
                       step="0.1"
                       value="${umbral ? umbral.umbral_max : ''}"
                       placeholder="—"
+                      aria-describedby="modo-lectura"
                       ${esAdmin ? '' : 'disabled'}
                     />
 
@@ -1758,7 +2332,7 @@
                 <div class="flex justify-center">
 
                   <label
-                    class="relative inline-flex items-center cursor-pointer"
+                    class="config-switch-label relative inline-flex items-center gap-2 cursor-pointer"
                     title="${
                       notificacionesActivas
                         ? 'Notificaciones activas'
@@ -1767,8 +2341,10 @@
                   >
 
                     <input
-                      class="input-notif sr-only peer"
+                      class="input-notif config-switch-input sr-only"
                       type="checkbox"
+                      aria-label="${sensor.label}: alertas de plataforma"
+                      aria-describedby="estado-alertas-${sensor.variable} modo-lectura"
                       ${
                         notificacionesActivas
                           ? 'checked'
@@ -1779,8 +2355,11 @@
 
 
                     <div
-                      class="w-11 h-6 bg-surface-container-high border border-outline-variant rounded-full peer peer-checked:bg-primary peer-checked:border-primary after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full peer-disabled:opacity-50"
+                      class="config-switch-track w-11 h-6 rounded-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all ${esAdmin ? '' : 'opacity-50'}"
                     ></div>
+                    <span id="estado-alertas-${sensor.variable}" class="config-switch-state input-notif-state text-label-sm text-on-surface">
+                      ${notificacionesActivas ? 'Activado' : 'Desactivado'}
+                    </span>
 
                   </label>
 
@@ -1847,7 +2426,7 @@
 
 
           <td
-            colspan="4"
+            colspan="5"
             class="px-5 py-5"
           >
 
@@ -1878,6 +2457,7 @@
         filasSensores +
         filaCO2;
 
+      actualizarIndicadorCambios();
 
       actualizarModoLectura();
     }
@@ -1901,6 +2481,7 @@
           'hidden'
         );
       }
+      btnGuardar.disabled = !esAdmin;
     }
 
 
@@ -1965,7 +2546,6 @@
             '.input-notif'
           );
 
-
         const umbralMin =
           parseFloat(
             inputMin.value
@@ -1980,7 +2560,6 @@
 
         const notificacionesActivas =
           inputNotif.checked;
-
 
         if (
           !Number.isFinite(umbralMin) ||
@@ -2060,7 +2639,6 @@
                 umbralMax,
 
                 notificacionesActivas
-
               })
 
             }
@@ -2178,6 +2756,12 @@
         selectDispositivoMobile.value ||
         '';
       if (seleccionado !== dispositivoActual) {
+        if (actualizarIndicadorCambios()
+            && !window.confirm('Hay cambios sin guardar. ¿Querés descartarlos y cambiar de dispositivo?')) {
+          selectDispositivo.value = dispositivoActual;
+          selectDispositivoMobile.value = dispositivoActual;
+          return;
+        }
         sondeoFirmware.detener();
         consultaFirmwareId += 1;
         seleccionFirmware = '';
@@ -2251,6 +2835,15 @@
         guardarTodo
       );
 
+    btnDescartar.addEventListener('click', descartarCambiosUmbrales);
+
+    window.addEventListener('beforeunload', (event) => {
+      return window.ecotrackConfigDirtyState.advertirAntesDeSalir(
+        event,
+        actualizarIndicadorCambios(),
+      );
+    });
+
     window.addEventListener('ecotrack:shadow', (event) => {
       const update = event.detail;
       if (!update || update.dispositivoCodigo !== dispositivoActual) return;
@@ -2260,11 +2853,15 @@
     const puedeCambiarShadow = typeof esAdmin !== 'undefined'
       ? esAdmin || (typeof esPlatformAdmin !== 'undefined' && esPlatformAdmin)
       : false;
+    const shadowControl = document.getElementById('shadow-control');
+    const shadowIntervalo = document.getElementById('shadow-intervalo');
+    const shadowAplicar = document.getElementById('shadow-aplicar');
+    const shadowPermiso = document.getElementById('shadow-permission-note');
+    shadowIntervalo.disabled = !puedeCambiarShadow;
+    shadowAplicar.disabled = !puedeCambiarShadow;
+    shadowPermiso.hidden = puedeCambiarShadow;
     if (puedeCambiarShadow) {
-      document.getElementById('shadow-control').classList.remove('hidden');
-      document.getElementById('shadow-control').classList.add('flex');
-      document.getElementById('shadow-aplicar')
-        .addEventListener('click', aplicarIntervaloShadow);
+      shadowAplicar.addEventListener('click', aplicarIntervaloShadow);
     }
 
 
@@ -2277,7 +2874,10 @@
 
         actualizarModoLectura();
 
+        await cargarConfiguracionTelegram();
+
         await cargarDispositivos();
+        sondeoEstadoConexion.iniciar();
 
         await cargarUmbrales();
 
@@ -2285,6 +2885,8 @@
           await cargarReleasesFirmware();
           actualizarVistaFirmware();
           await cargarEstadoFirmwareOta({ iniciarSondeo: true });
+        } else {
+          actualizarVistaFirmware();
         }
 
       });

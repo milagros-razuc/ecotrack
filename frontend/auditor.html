@@ -9,9 +9,6 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.0/dist/chart.umd.min.js"></script>
 <script src="shared/tailwind-config.js"></script>
 <link href="shared/common.css" rel="stylesheet"/>
-<style>
-.tab-auditor.active{background:var(--color-surface-high);font-weight:700;}
-</style>
 </head>
 <body class="bg-background font-body-md text-on-background flex h-screen overflow-hidden" data-page="auditor">
 
@@ -31,6 +28,19 @@
     <div class="flex justify-end gap-2">
       <button onclick="cerrarModalGestionar()" class="px-4 py-2 text-on-surface-variant font-label-bold text-label-bold uppercase rounded hover:bg-surface-container-low transition-all">Cancelar</button>
       <button id="modal-gestionar-confirmar" onclick="confirmarGestion()" disabled class="px-4 py-2 bg-primary text-on-primary font-label-bold text-label-bold uppercase rounded hover:opacity-90 transition-all disabled:opacity-40 disabled:cursor-not-allowed">Confirmar</button>
+    </div>
+  </div>
+</div>
+
+<div id="modal-comentario" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-labelledby="modal-comentario-titulo">
+  <div class="bg-surface rounded p-stack-lg w-full max-w-md mx-4 flex flex-col gap-stack-md">
+    <h3 id="modal-comentario-titulo" class="font-headline-md text-on-secondary-container">Agregar comentario</h3>
+    <label for="modal-comentario-texto" class="text-label-bold text-on-surface-variant">Comentario</label>
+    <textarea id="modal-comentario-texto" rows="3" minlength="3" maxlength="500" required class="min-h-24 px-3 py-2 border border-outline-variant rounded-lg text-body-sm outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" placeholder="Escribí entre 3 y 500 caracteres"></textarea>
+    <p id="modal-comentario-error" class="hidden text-body-sm text-error" role="alert"></p>
+    <div class="flex justify-end gap-2">
+      <button type="button" onclick="cerrarModalComentario()" class="min-h-11 px-4 py-2 text-on-surface-variant font-label-bold text-label-bold rounded hover:bg-surface-container-low focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">Cancelar</button>
+      <button id="modal-comentario-confirmar" type="button" onclick="confirmarComentario()" disabled class="min-h-11 px-4 py-2 bg-primary text-on-primary font-label-bold text-label-bold rounded hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-40 disabled:cursor-not-allowed">Guardar comentario</button>
     </div>
   </div>
 </div>
@@ -65,36 +75,89 @@
   <main class="flex-1 overflow-y-auto p-gutter lg:p-margin">
     <div class="max-w-container-max mx-auto space-y-stack-xl">
 
-      <!-- Pestañas: Alertas  -->
-      <div class="flex gap-2">
-        <button id="tab-btn-alertas" onclick="cambiarTab('alertas')" class="tab-auditor active px-4 py-2 rounded text-body-sm font-label-bold border border-outline-variant transition-colors">Alertas</button>
-        <button id="tab-btn-actividad" data-admin-only onclick="cambiarTab('actividad')" class="tab-auditor px-4 py-2 rounded text-body-sm font-label-bold border border-outline-variant transition-colors">Registro de actividad</button>
-      </div>
+      <nav id="auditor-tabs" class="tabs-underlined" role="tablist" aria-label="Secciones de auditoría">
+        <button id="tab-btn-alertas" type="button" role="tab" aria-selected="true" aria-controls="vista-alertas" tabindex="0" data-audit-tab="alertas" onclick="cambiarTab('alertas')" class="tab-underlined">Alertas</button>
+        <button id="tab-btn-actividad" data-admin-only type="button" role="tab" aria-selected="false" aria-controls="vista-actividad" tabindex="-1" data-audit-tab="actividad" onclick="cambiarTab('actividad')" class="tab-underlined">Registro de actividad</button>
+      </nav>
 
       <!-- ══════════════ Vista: Alertas ══════════════ -->
-      <div id="vista-alertas">
-        <div class="flex flex-wrap items-center gap-3 mb-stack-lg">
-          <div class="flex items-center gap-2">
-            <label class="text-label-bold text-on-surface-variant uppercase">Desde</label>
-            <input type="date" id="filtro-desde" onchange="cambiarFiltro()" class="text-body-sm border border-outline-variant rounded-lg px-3 py-2 bg-surface-container-low outline-none"/>
+      <div id="vista-alertas" role="tabpanel" aria-labelledby="tab-btn-alertas">
+        <section class="audit-filter-card" aria-label="Filtros de alertas">
+          <div class="audit-filter-row">
+            <div class="audit-filter-field">
+              <label for="filtro-desde">Desde</label>
+              <input type="date" id="filtro-desde" onchange="cambiarFiltro()"/>
+            </div>
+            <div class="audit-filter-field">
+              <label for="filtro-hasta">Hasta</label>
+              <input type="date" id="filtro-hasta" onchange="cambiarFiltro()"/>
+            </div>
+            <button type="button" onclick="limpiarFiltroFechas()" class="audit-filter-clear focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">Limpiar fechas</button>
+            <div class="audit-filter-field audit-filter-search">
+              <label for="filtro-busqueda">Buscar alerta</label>
+              <input id="filtro-busqueda" type="search" maxlength="100" onchange="cambiarFiltro()" placeholder="Código, nombre, ubicación o variable"/>
+            </div>
           </div>
-          <div class="flex items-center gap-2">
-            <label class="text-label-bold text-on-surface-variant uppercase">Hasta</label>
-            <input type="date" id="filtro-hasta" onchange="cambiarFiltro()" class="text-body-sm border border-outline-variant rounded-lg px-3 py-2 bg-surface-container-low outline-none"/>
+          <div class="audit-filter-row">
+            <div class="audit-filter-field">
+              <label for="filtro-estado">Estado</label>
+              <div class="audit-select-wrap">
+                <select id="filtro-estado" onchange="cambiarFiltro()">
+                  <option value="">Todos los estados</option>
+                  <option value="pendiente">Pendiente</option>
+                  <option value="atendida">Atendida</option>
+                </select>
+                <span class="material-symbols-outlined audit-select-chevron" aria-hidden="true">expand_more</span>
+              </div>
+            </div>
+            <div class="audit-filter-field">
+              <label for="filtro-variable">Variable</label>
+              <div class="audit-select-wrap">
+                <select id="filtro-variable" onchange="cambiarFiltro()">
+                  <option value="">Todas las variables</option>
+                  <option value="temperatura">Temperatura</option>
+                  <option value="humedad">Humedad</option>
+                  <option value="luminosidad">Luminosidad</option>
+                </select>
+                <span class="material-symbols-outlined audit-select-chevron" aria-hidden="true">expand_more</span>
+              </div>
+            </div>
+            <div class="audit-filter-field">
+              <label for="filtro-dispositivo">Dispositivo</label>
+              <div class="audit-select-wrap">
+                <select id="filtro-dispositivo" onchange="cambiarFiltro()">
+                  <option value="">Todos los dispositivos</option>
+                </select>
+                <span class="material-symbols-outlined audit-select-chevron" aria-hidden="true">expand_more</span>
+              </div>
+            </div>
           </div>
-          <button onclick="limpiarFiltroFechas()" class="text-body-sm text-on-surface-variant hover:underline">Limpiar fechas</button>
-          <select id="filtro-estado" onchange="cambiarFiltro()" class="text-body-sm border border-outline-variant rounded-lg px-3 py-2 bg-surface-container-low outline-none">
-            <option value="">Todos los estados</option>
-            <option value="pendiente">Pendiente</option>
-            <option value="atendida">Atendida</option>
-          </select>
-          <select id="filtro-dispositivo" onchange="cambiarFiltro()" class="text-body-sm border border-outline-variant rounded-lg px-3 py-2 bg-surface-container-low outline-none">
-            <option value="">Todos los dispositivos</option>
-          </select>
-        </div>
+        </section>
 
         <!-- Tabla de alertas -->
-        <section class="bg-white precision-border rounded overflow-hidden">
+        <section class="table-data-card">
+          <header class="table-data-header">
+            <div class="table-data-heading">
+              <h2 class="font-headline-md text-on-surface">Alertas de sensores</h2>
+              <p class="text-body-sm text-on-surface-variant mt-1">Estado, recuperación y acciones de las alertas</p>
+              <p id="info-paginacion" class="text-body-sm text-on-surface-variant mt-2">—</p>
+            </div>
+            <div class="csv-export-controls" data-admin-only>
+              <div class="csv-export-separator">
+                <label for="separador-alertas">Separador</label>
+                <select id="separador-alertas" class="focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+                  <option value=",">Coma</option>
+                  <option value=";">Punto y coma</option>
+                </select>
+              </div>
+              <button id="btn-exportar-alertas" type="button" onclick="exportarAlertasCsv()" data-admin-only class="csv-export-button focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" aria-disabled="true" aria-describedby="ayuda-exportar-alertas">
+                <span class="material-symbols-outlined" aria-hidden="true">download</span>
+                Exportar CSV
+              </button>
+              <p id="ayuda-exportar-alertas" class="csv-export-help">Completá las fechas Desde y Hasta para habilitar la exportación.</p>
+              <p id="error-exportar-alertas" role="alert" class="hidden csv-export-error"></p>
+            </div>
+          </header>
           <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse">
               <thead class="bg-surface-container-high text-on-surface-variant text-label-bold uppercase">
@@ -115,12 +178,11 @@
             </table>
           </div>
           <div class="px-6 py-4 flex justify-between items-center bg-white border-t border-outline-variant">
-            <span id="info-paginacion" class="text-body-sm text-on-surface-variant">—</span>
             <div class="flex gap-2">
-              <button id="btn-prev" onclick="cambiarPagina(-1)" class="p-2 border border-outline-variant hover:bg-surface-container transition-colors disabled:opacity-40" disabled>
+              <button id="btn-prev" onclick="cambiarPagina(-1)" class="min-h-11 min-w-11 p-2 border border-outline-variant hover:bg-surface-container transition-colors disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" aria-label="Página anterior" disabled>
                 <span class="material-symbols-outlined">chevron_left</span>
               </button>
-              <button id="btn-next" onclick="cambiarPagina(1)" class="p-2 border border-outline-variant hover:bg-surface-container transition-colors disabled:opacity-40">
+              <button id="btn-next" onclick="cambiarPagina(1)" class="min-h-11 min-w-11 p-2 border border-outline-variant hover:bg-surface-container transition-colors disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" aria-label="Página siguiente">
                 <span class="material-symbols-outlined">chevron_right</span>
               </button>
             </div>
@@ -152,22 +214,54 @@
       </div>
 
       <!-- ══════════════ Vista: Actividad ══════════════ -->
-      <div id="vista-actividad" class="hidden">
-        <div class="flex flex-wrap items-center gap-3 mb-stack-lg">
-          <div class="flex items-center gap-2">
-            <label class="text-label-bold text-on-surface-variant uppercase">Desde</label>
-            <input type="date" id="act-filtro-desde" onchange="cambiarFiltroActividad()" class="text-body-sm border border-outline-variant rounded-lg px-3 py-2 bg-surface-container-low outline-none"/>
+      <div id="vista-actividad" class="hidden" role="tabpanel" aria-labelledby="tab-btn-actividad">
+        <section class="audit-filter-card" aria-label="Filtros del registro de actividad">
+          <div class="audit-filter-row">
+            <div class="audit-filter-field">
+              <label for="act-filtro-desde">Desde</label>
+              <input type="date" id="act-filtro-desde" onchange="cambiarFiltroActividad()"/>
+            </div>
+            <div class="audit-filter-field">
+              <label for="act-filtro-hasta">Hasta</label>
+              <input type="date" id="act-filtro-hasta" onchange="cambiarFiltroActividad()"/>
+            </div>
+            <button type="button" onclick="limpiarFiltroFechasActividad()" class="audit-filter-clear focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">Limpiar fechas</button>
           </div>
-          <div class="flex items-center gap-2">
-            <label class="text-label-bold text-on-surface-variant uppercase">Hasta</label>
-            <input type="date" id="act-filtro-hasta" onchange="cambiarFiltroActividad()" class="text-body-sm border border-outline-variant rounded-lg px-3 py-2 bg-surface-container-low outline-none"/>
+          <div class="audit-filter-row">
+            <div class="audit-filter-field">
+              <label for="act-filtro-entidad">Entidad</label>
+              <input id="act-filtro-entidad" onkeyup="debounceFiltroActividad()" placeholder="Ej.: dispositivo"/>
+            </div>
+            <div class="audit-filter-field">
+              <label for="act-filtro-accion">Acción</label>
+              <input id="act-filtro-accion" onkeyup="debounceFiltroActividad()" placeholder="Ej.: crear"/>
+            </div>
           </div>
-          <button onclick="limpiarFiltroFechasActividad()" class="text-body-sm text-on-surface-variant hover:underline">Limpiar fechas</button>
-          <input id="act-filtro-entidad" onkeyup="debounceFiltroActividad()" placeholder="Entidad (ej: dispositivo)" class="text-body-sm border border-outline-variant rounded-lg px-3 py-2 bg-surface-container-low outline-none w-44"/>
-          <input id="act-filtro-accion" onkeyup="debounceFiltroActividad()" placeholder="Acción (ej: crear)" class="text-body-sm border border-outline-variant rounded-lg px-3 py-2 bg-surface-container-low outline-none w-44"/>
-        </div>
+        </section>
 
-        <section class="bg-white precision-border rounded overflow-hidden">
+        <section class="table-data-card">
+          <header class="table-data-header">
+            <div class="table-data-heading">
+              <h2 class="font-headline-md text-on-surface">Registro de actividad</h2>
+              <p class="text-body-sm text-on-surface-variant mt-1">Acciones registradas para este cliente</p>
+              <p id="act-info-paginacion" class="text-body-sm text-on-surface-variant mt-2">—</p>
+            </div>
+            <div class="csv-export-controls" data-admin-only>
+              <div class="csv-export-separator">
+                <label for="separador-actividad">Separador</label>
+                <select id="separador-actividad" class="focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+                  <option value=",">Coma</option>
+                  <option value=";">Punto y coma</option>
+                </select>
+              </div>
+              <button id="btn-exportar-actividad" type="button" onclick="exportarActividadCsv()" data-admin-only class="csv-export-button focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" aria-disabled="true" aria-describedby="ayuda-exportar-actividad">
+                <span class="material-symbols-outlined" aria-hidden="true">download</span>
+                Exportar CSV
+              </button>
+              <p id="ayuda-exportar-actividad" class="csv-export-help">Completá las fechas Desde y Hasta para habilitar la exportación.</p>
+              <p id="error-exportar-actividad" role="alert" class="hidden csv-export-error"></p>
+            </div>
+          </header>
           <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse">
               <thead class="bg-surface-container-high text-on-surface-variant text-label-bold uppercase">
@@ -185,12 +279,11 @@
             </table>
           </div>
           <div class="px-6 py-4 flex justify-between items-center bg-white border-t border-outline-variant">
-            <span id="act-info-paginacion" class="text-body-sm text-on-surface-variant">—</span>
             <div class="flex gap-2">
-              <button id="act-btn-prev" onclick="cambiarPaginaActividad(-1)" class="p-2 border border-outline-variant hover:bg-surface-container transition-colors disabled:opacity-40" disabled>
+              <button id="act-btn-prev" onclick="cambiarPaginaActividad(-1)" class="min-h-11 min-w-11 p-2 border border-outline-variant hover:bg-surface-container transition-colors disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" aria-label="Página anterior" disabled>
                 <span class="material-symbols-outlined">chevron_left</span>
               </button>
-              <button id="act-btn-next" onclick="cambiarPaginaActividad(1)" class="p-2 border border-outline-variant hover:bg-surface-container transition-colors disabled:opacity-40">
+              <button id="act-btn-next" onclick="cambiarPaginaActividad(1)" class="min-h-11 min-w-11 p-2 border border-outline-variant hover:bg-surface-container transition-colors disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" aria-label="Página siguiente">
                 <span class="material-symbols-outlined">chevron_right</span>
               </button>
             </div>
@@ -205,28 +298,69 @@
 <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
 <script src="shared/socket-auth.js"></script>
 <script src="shared/html-escape.js"></script>
+<script src="shared/audit-alerts.js"></script>
 <script src="shared/role-routing.js"></script>
 <script src="shared/sidebar-role.js"></script>
+<script src="shared/device-selector.js"></script>
 <script src="shared/app.js"></script>
 <script src="shared/alerta-visual.js"></script>
 <script>
 let paginaActual = 1;
 const LIMITE = 10;
 let chartDistribucion;
+let controlCsvAlertas = null;
+let controlCsvActividad = null;
 let alertaEnGestion = null; // { id, estadoActual }
+let alertaParaComentar = null;
 
 // ─── Pestañas ────────────────────────────────────────────────────────────
 function cambiarTab(tab) {
   const esAlertas = tab === 'alertas';
+  const tabAlertas = document.getElementById('tab-btn-alertas');
+  const tabActividad = document.getElementById('tab-btn-actividad');
   document.getElementById('vista-alertas').classList.toggle('hidden', !esAlertas);
   document.getElementById('vista-actividad').classList.toggle('hidden', esAlertas);
-  document.getElementById('tab-btn-alertas').classList.toggle('active', esAlertas);
-  document.getElementById('tab-btn-actividad').classList.toggle('active', !esAlertas);
+  tabAlertas.classList.toggle('active', esAlertas);
+  tabActividad.classList.toggle('active', !esAlertas);
+  tabAlertas.setAttribute('aria-selected', String(esAlertas));
+  tabActividad.setAttribute('aria-selected', String(!esAlertas));
+  tabAlertas.tabIndex = esAlertas ? 0 : -1;
+  tabActividad.tabIndex = esAlertas ? -1 : 0;
   if (!esAlertas && !actividadCargadaUnaVez) {
     actividadCargadaUnaVez = true;
     cargarActividad();
   }
 }
+
+function manejarTecladoPestanasAuditoria(event) {
+  const pestañas = Array.from(
+    document.querySelectorAll('#auditor-tabs [role="tab"]'),
+  ).filter(tab => !tab.hidden && !tab.classList.contains('hidden'));
+  const indiceActual = pestañas.indexOf(event.currentTarget);
+  if (indiceActual < 0) return;
+
+  let indiceSiguiente = indiceActual;
+  if (event.key === 'ArrowRight') {
+    indiceSiguiente = (indiceActual + 1) % pestañas.length;
+  } else if (event.key === 'ArrowLeft') {
+    indiceSiguiente = (indiceActual - 1 + pestañas.length) % pestañas.length;
+  } else if (event.key === 'Home') {
+    indiceSiguiente = 0;
+  } else if (event.key === 'End') {
+    indiceSiguiente = pestañas.length - 1;
+  } else {
+    return;
+  }
+
+  event.preventDefault();
+  const siguiente = pestañas[indiceSiguiente];
+  cambiarTab(siguiente.dataset.auditTab);
+  siguiente.focus();
+}
+
+document.querySelectorAll('#auditor-tabs [role="tab"]').forEach(tab => {
+  tab.addEventListener('keydown', manejarTecladoPestanasAuditoria);
+});
 
 function initChart() {
   const colors = coloresTema();
@@ -261,16 +395,55 @@ async function cargarDispositivos() {
   const sel = document.getElementById('filtro-dispositivo');
   sel.innerHTML = '<option value="">Todos los dispositivos</option>' +
     dispositivos.map(d => `<option value="${d.codigo}">${d.codigo}</option>`).join('');
+  if (window.ecotrackDeviceSelector) {
+    const seleccionado = window.ecotrackDeviceSelector.setDevices(dispositivos, {
+      allowAll: true,
+      onChange: codigo => {
+        sel.value = codigo === window.ecotrackDeviceSelectorCore.TODOS ? '' : codigo;
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+      },
+    });
+    sel.value = seleccionado === window.ecotrackDeviceSelectorCore.TODOS ? '' : seleccionado;
+  }
 }
 
 function cambiarFiltro() {
   paginaActual = 1;
+  if (controlCsvAlertas) controlCsvAlertas.actualizarEstado();
   cargarAlertas();
+}
+
+async function exportarAlertasCsv() {
+  if (!controlCsvAlertas || !controlCsvAlertas.tieneRango()) return;
+
+  const parametros = {
+    separador: document.getElementById('separador-alertas').value,
+  };
+  const filtros = {
+    dispositivo: document.getElementById('filtro-dispositivo').value,
+    estado: document.getElementById('filtro-estado').value,
+    variable: document.getElementById('filtro-variable').value,
+    busqueda: document.getElementById('filtro-busqueda').value.trim(),
+    fechaDesde: document.getElementById('filtro-desde').value,
+    fechaHasta: document.getElementById('filtro-hasta').value,
+  };
+  Object.entries(filtros).forEach(([clave, valor]) => {
+    if (valor) parametros[clave] = valor;
+  });
+
+  const { fechaDesde = '', fechaHasta = '' } = filtros;
+  await descargarCsvAutorizado(
+    '/api/alertas/exportar.csv',
+    parametros,
+    `alertas-${fechaDesde}-${fechaHasta}.csv`,
+    'error-exportar-alertas',
+  );
 }
 
 function limpiarFiltroFechas() {
   document.getElementById('filtro-desde').value = '';
   document.getElementById('filtro-hasta').value = '';
+  if (controlCsvAlertas) controlCsvAlertas.actualizarEstado();
   cambiarFiltro();
 }
 
@@ -290,12 +463,16 @@ async function cargarAlertas() {
     const h = { Authorization: token };
     const estado = document.getElementById('filtro-estado').value;
     const dispositivo = document.getElementById('filtro-dispositivo').value;
+    const variable = document.getElementById('filtro-variable').value;
+    const busqueda = document.getElementById('filtro-busqueda').value.trim();
     const fechaDesde = document.getElementById('filtro-desde').value;
     const fechaHasta = document.getElementById('filtro-hasta').value;
 
     const params = new URLSearchParams({ pagina: paginaActual, limite: LIMITE });
     if (estado) params.set('estado', estado);
     if (dispositivo) params.set('dispositivo', dispositivo);
+    if (variable) params.set('variable', variable);
+    if (busqueda) params.set('busqueda', busqueda);
     if (fechaDesde) params.set('fechaDesde', fechaDesde);
     if (fechaHasta) params.set('fechaHasta', fechaHasta);
 
@@ -304,7 +481,13 @@ async function cargarAlertas() {
     if (!res.ok) throw new Error('No se pudieron cargar las alertas');
     const resultado = await res.json();
 
-    document.getElementById('tabla-alertas').innerHTML = resultado.data.map(a => `
+    document.getElementById('tabla-alertas').innerHTML = resultado.data.map(a => {
+    const recuperacion = window.ecotrackAuditAlerts.formatearRecuperacion(a);
+    const recuperacionHtml = recuperacion === 'Sin dato de recuperación'
+      ? '<span class="audit-recovery-missing"><span aria-hidden="true">—</span><span class="sr-only">Sin dato de recuperación</span></span>'
+      : `<span class="text-label text-on-surface-variant">${escaparHtml(recuperacion)}</span>`;
+
+    return `
     <tr class="bg-white border-b border-outline-variant hover:bg-primary-container/10 transition-colors">
       <td class="px-6 py-4 text-on-surface-variant whitespace-nowrap">${new Date(a.timestamp).toLocaleString('es-AR')}</td>
       <td class="px-6 py-4 font-bold text-on-surface">${a.dispositivo_codigo}</td>
@@ -313,6 +496,7 @@ async function cargarAlertas() {
       <td class="px-6 py-4 text-on-surface-variant">[${parseFloat(a.umbral_min).toFixed(1)} – ${parseFloat(a.umbral_max).toFixed(1)}]</td>
       <td class="px-6 py-4">
         ${badgeEstado(a.estado)}
+        <span class="block mt-1">${recuperacionHtml}</span>
         ${a.comentario ? `<span class="material-symbols-outlined text-[16px] text-on-surface-variant align-middle ml-1 cursor-help" title="${a.comentario.replace(/"/g, '&quot;')}">comment</span>` : ''}
       </td>
       <td class="px-6 py-4 text-on-surface-variant">
@@ -321,16 +505,22 @@ async function cargarAlertas() {
           : '—'}
       </td>
       <td class="px-6 py-4 text-center">
-        <div class="flex flex-col items-center gap-1">
-          <button onclick='abrirModalGestionar(${a.id}, "${a.estado}")' class="text-primary hover:underline font-label-bold uppercase text-[12px]">
-            ${a.estado === 'atendida' ? 'Reabrir' : 'Gestionar'}
+        <div class="audit-row-actions">
+          ${esAdmin
+            ? `<button type="button" onclick='abrirModalGestionar(${a.id}, "${a.estado}")' class="min-h-11 px-3 text-primary hover:underline font-label-bold uppercase text-[12px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+                ${a.estado === 'atendida' ? 'Reabrir' : 'Gestionar'}
+              </button>`
+            : ''}
+          <button type="button" onclick="abrirModalComentario(${a.id})" aria-label="Agregar comentario a alerta ${a.id}" class="min-h-11 px-3 text-primary hover:underline font-label-bold uppercase text-[12px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+            Comentar
           </button>
-          <button onclick="abrirHistorialAlerta(${a.id})" class="text-on-surface-variant hover:underline font-label-bold uppercase text-[12px]">
+          <button type="button" onclick="abrirHistorialAlerta(${a.id})" class="min-h-11 px-3 text-on-surface-variant hover:underline font-label-bold uppercase text-[12px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
             Historial
           </button>
         </div>
       </td>
-      </tr>`).join('') || '<tr><td colspan="8" class="px-6 py-4 text-center text-on-surface-variant">Sin alertas registradas</td></tr>';
+      </tr>`;
+    }).join('') || '<tr><td colspan="8" class="px-6 py-4 text-center text-on-surface-variant">Sin alertas registradas</td></tr>';
 
     document.getElementById('info-paginacion').textContent =
       `Mostrando ${resultado.data.length ? (resultado.pagina - 1) * resultado.limite + 1 : 0}-${(resultado.pagina - 1) * resultado.limite + resultado.data.length} de ${resultado.total} alertas`;
@@ -364,6 +554,7 @@ function etiquetaAccion(accion) {
     generar_alerta: 'Generación',
     marcar_atendida: 'Marcada como atendida',
     reabrir_alerta: 'Reabierta',
+    agregar_comentario: 'Comentario agregado',
   }[accion] || accion;
 }
 
@@ -459,6 +650,58 @@ function actualizarValidezComentario() {
     comentario.length < 3 || comentario.length > 500;
 }
 
+function abrirModalComentario(id) {
+  alertaParaComentar = id;
+  document.getElementById('modal-comentario-texto').value = '';
+  document.getElementById('modal-comentario-error').classList.add('hidden');
+  actualizarValidezNuevoComentario();
+  document.getElementById('modal-comentario').classList.remove('hidden');
+  document.getElementById('modal-comentario-texto').focus();
+}
+
+function cerrarModalComentario() {
+  alertaParaComentar = null;
+  document.getElementById('modal-comentario-texto').value = '';
+  document.getElementById('modal-comentario-error').classList.add('hidden');
+  document.getElementById('modal-comentario-confirmar').disabled = true;
+  document.getElementById('modal-comentario').classList.add('hidden');
+}
+
+function actualizarValidezNuevoComentario() {
+  const comentario = document.getElementById('modal-comentario-texto').value.trim();
+  document.getElementById('modal-comentario-confirmar').disabled =
+    comentario.length < 3 || comentario.length > 500;
+}
+
+async function confirmarComentario() {
+  if (alertaParaComentar === null) return;
+  const comentario = document.getElementById('modal-comentario-texto').value.trim();
+  if (comentario.length < 3 || comentario.length > 500) return;
+
+  const alertaId = alertaParaComentar;
+  const boton = document.getElementById('modal-comentario-confirmar');
+  boton.disabled = true;
+  try {
+    const res = await fetch(`${API}/api/alertas/${alertaId}/comentarios`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: token },
+      body: JSON.stringify({ comentario }),
+    });
+    if (res.status === 401) return manejarNoAutorizado();
+    const resultado = await res.json();
+    if (!res.ok) throw new Error(resultado.error || 'No se pudo guardar el comentario');
+    cerrarModalComentario();
+    cargarAlertas();
+    if (historialAlertaId === alertaId) cargarHistorialAlerta();
+  } catch (error) {
+    console.error('Error guardando comentario de alerta:', error);
+    const mensaje = document.getElementById('modal-comentario-error');
+    mensaje.textContent = error.message;
+    mensaje.classList.remove('hidden');
+    actualizarValidezNuevoComentario();
+  }
+}
+
 async function confirmarGestion() {
   if (!alertaEnGestion) return;
   const nuevoEstado = alertaEnGestion.estadoActual === 'atendida' ? 'pendiente' : 'atendida';
@@ -490,6 +733,8 @@ async function confirmarGestion() {
 
 document.getElementById('modal-gestionar-comentario')
   .addEventListener('input', actualizarValidezComentario);
+document.getElementById('modal-comentario-texto')
+  .addEventListener('input', actualizarValidezNuevoComentario);
 
 async function cargarDistribucion() {
   const dispositivo = document.getElementById('filtro-dispositivo').value;
@@ -525,12 +770,38 @@ function debounceFiltroActividad() {
 
 function cambiarFiltroActividad() {
   actPaginaActual = 1;
+  if (controlCsvActividad) controlCsvActividad.actualizarEstado();
   cargarActividad();
+}
+
+async function exportarActividadCsv() {
+  if (!controlCsvActividad || !controlCsvActividad.tieneRango()) return;
+
+  const filtros = {
+    fechaDesde: document.getElementById('act-filtro-desde').value,
+    fechaHasta: document.getElementById('act-filtro-hasta').value,
+    entidad: document.getElementById('act-filtro-entidad').value.trim(),
+    accion: document.getElementById('act-filtro-accion').value.trim(),
+  };
+  const parametros = {
+    separador: document.getElementById('separador-actividad').value,
+  };
+  Object.entries(filtros).forEach(([clave, valor]) => {
+    if (valor) parametros[clave] = valor;
+  });
+
+  await descargarCsvAutorizado(
+    '/api/auditoria/exportar.csv',
+    parametros,
+    `actividad-${filtros.fechaDesde}-${filtros.fechaHasta}.csv`,
+    'error-exportar-actividad',
+  );
 }
 
 function limpiarFiltroFechasActividad() {
   document.getElementById('act-filtro-desde').value = '';
   document.getElementById('act-filtro-hasta').value = '';
+  if (controlCsvActividad) controlCsvActividad.actualizarEstado();
   cambiarFiltroActividad();
 }
 
@@ -591,6 +862,18 @@ async function cargarActividad() {
 
 // Init
 initShell().then(() => {
+  controlCsvAlertas = window.ecotrackConfigurarControlExportacionCsv({
+    boton: document.getElementById('btn-exportar-alertas'),
+    fechaDesde: document.getElementById('filtro-desde'),
+    fechaHasta: document.getElementById('filtro-hasta'),
+    ayuda: document.getElementById('ayuda-exportar-alertas'),
+  });
+  controlCsvActividad = window.ecotrackConfigurarControlExportacionCsv({
+    boton: document.getElementById('btn-exportar-actividad'),
+    fechaDesde: document.getElementById('act-filtro-desde'),
+    fechaHasta: document.getElementById('act-filtro-hasta'),
+    ayuda: document.getElementById('ayuda-exportar-actividad'),
+  });
   initChart();
   cargarDispositivos();
   cargarAlertas();

@@ -1,7 +1,9 @@
 const assert = require('node:assert/strict');
+const { execFile } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
+const { promisify } = require('node:util');
 const { Pool } = require('pg');
 
 const {
@@ -9,6 +11,7 @@ const {
   otaReportedSchema,
 } = require('../schemas');
 const { withTemporaryMigrationDatabase } = require('./platform-panel.test-support');
+const execFileAsync = promisify(execFile);
 
 test('migración OTA define releases, estado e historial sin URLs ni secretos claros', () => {
   const migrationPath = path.resolve(__dirname, '../../migrations/024_device_ota.sql');
@@ -94,6 +97,31 @@ async function loadOtaServiceForDatabase(connectionString) {
   };
 }
 
+async function repetirInicializacion(connectionString) {
+  const url = new URL(connectionString);
+  const env = {
+    ...process.env,
+    DB_HOST: url.hostname,
+    DB_PORT: url.port || '5432',
+    DB_NAME: decodeURIComponent(url.pathname.slice(1)),
+    DB_USER: decodeURIComponent(url.username),
+    DB_PASS: decodeURIComponent(url.password),
+    NODE_ENV: 'production',
+    ADMIN_PASS: 'temporary-migration-test-password',
+  };
+  const script = [
+    "const pool = require('./src/config/db');",
+    "require('./src/config/migrate')()",
+    "  .catch((error) => { console.error(error.stack || error.message); process.exitCode = 1; })",
+    "  .finally(() => pool.end());",
+  ].join('\n');
+
+  await execFileAsync(process.execPath, ['-e', script], {
+    cwd: path.resolve(__dirname, '../..'),
+    env,
+  });
+}
+
 async function createFixtures(pool) {
   const clientA = await pool.query(
     `INSERT INTO clientes (nombre) VALUES ($1) RETURNING id`,
@@ -131,32 +159,62 @@ async function createFixtures(pool) {
   return { clienteA, clienteB, usuarioId };
 }
 
-test('la migración OTA se aplica y repite sin duplicar tablas', async (context) => {
+test('el arranque registra OTA, tolera la marca heredada y el runner omite 024', async (context) => {
   if (!process.env.TEST_DATABASE_URL) {
     context.skip('TEST_DATABASE_URL no está configurada');
     return;
   }
   await withTemporaryMigrationDatabase(async ({ connectionString, runMigrations }) => {
-    await runMigrations();
-    await runMigrations();
     const pool = new Pool({ connectionString });
     try {
-      const { rows } = await pool.query(`
+      const { rows: tablasIniciales } = await pool.query(`
         SELECT table_name
         FROM information_schema.tables
         WHERE table_schema = current_schema()
           AND table_name IN ('firmware_release', 'device_ota', 'device_ota_history')
         ORDER BY table_name
       `);
-      assert.deepEqual(rows.map((row) => row.table_name), [
+      assert.deepEqual(tablasIniciales.map((row) => row.table_name), [
         'device_ota',
         'device_ota_history',
         'firmware_release',
       ]);
-      const { rows: applied } = await pool.query(
+      const { rows: ledgerInicial } = await pool.query(
         `SELECT version FROM schema_migrations WHERE version = '024_device_ota'`,
       );
-      assert.deepEqual(applied, [{ version: '024_device_ota' }]);
+      assert.deepEqual(ledgerInicial, [{ version: '024_device_ota' }]);
+
+      await repetirInicializacion(connectionString);
+      await runMigrations();
+      await runMigrations();
+      await pool.query("DELETE FROM schema_migrations WHERE version = '024_device_ota'");
+      await pool.query(
+        "INSERT INTO schema_migrations (version) VALUES ('023_device_ota')",
+      );
+      await repetirInicializacion(connectionString);
+      await runMigrations();
+
+      const { rows: tablasFinales } = await pool.query(`
+        SELECT table_name
+        FROM information_schema.tables
+        WHERE table_schema = current_schema()
+          AND table_name IN ('firmware_release', 'device_ota', 'device_ota_history')
+        ORDER BY table_name
+      `);
+      assert.deepEqual(tablasFinales.map((row) => row.table_name), [
+        'device_ota',
+        'device_ota_history',
+        'firmware_release',
+      ]);
+      const { rows: aplicadas } = await pool.query(
+        `SELECT version FROM schema_migrations
+         WHERE version = ANY($1::text[]) ORDER BY version`,
+        [['023_device_ota', '024_device_ota']],
+      );
+      assert.deepEqual(aplicadas, [
+        { version: '023_device_ota' },
+        { version: '024_device_ota' },
+      ]);
     } finally {
       await pool.end();
     }

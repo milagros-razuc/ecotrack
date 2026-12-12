@@ -38,3 +38,17 @@ test('decidirAcceso no concede privilegios a un rol desconocido', () => {
     { permitido: false, destino: 'index.html' },
   );
 });
+
+test('decidirAcceso reserva Usuarios y API Pública para admin', () => {
+  for (const pagina of ['usuarios', 'api-keys']) {
+    assert.deepEqual(decidirAcceso({ rol: 'admin', pagina, haySesion: true }), { permitido: true });
+    assert.deepEqual(decidirAcceso({ rol: 'comun', pagina, haySesion: true }), {
+      permitido: false,
+      destino: 'index.html',
+    });
+    assert.deepEqual(decidirAcceso({ rol: 'platform_admin', pagina, haySesion: true }), {
+      permitido: false,
+      destino: 'plataforma.html',
+    });
+  }
+});

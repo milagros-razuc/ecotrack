@@ -9,6 +9,9 @@
     "test:coverage": "node --experimental-test-coverage --test --test-timeout=30000 --test-concurrency=1 src/test/*.test.js"
   },
   "dependencies": {
+    "@modelcontextprotocol/express": "2.0.2",
+    "@modelcontextprotocol/node": "2.1.2",
+    "@modelcontextprotocol/server": "2.4.0",
     "bcryptjs": "^2.4.3",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
@@ -20,9 +23,16 @@
     "mqtt": "^5.3.4",
     "pg": "^8.11.0",
     "socket.io": "^4.7.5",
-    "zod": "^3.23.8"
+    "zod": "^3.23.8",
+    "zod4": "npm:zod@4.6.7"
   },
   "devDependencies": {
     "socket.io-client": "^4.8.4"
+  },
+  "overrides": {
+    "@modelcontextprotocol/node": {
+      "@hono/node-server": "2.1.6",
+      "hono": "4.13.16"
+    }
   }
 }
