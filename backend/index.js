@@ -6,6 +6,7 @@ const inicializarDB = require('./src/config/migrate');
 const iniciarMQTT = require('./src/mqtt/client');
 const deviceOtaService = require('./src/services/deviceOta.service');
 const telegramService = require('./src/services/telegram.service');
+const authService = require('./src/services/auth.service');
 const { validarToken } = require('./src/middleware/auth');
 const { createSocketRegistry, setActiveRegistry } = require('./src/realtime/socketRegistry');
 const { obtenerOrigenesPermitidos } = require('./src/config/cors');
@@ -50,6 +51,7 @@ function crearServidor({ iniciarMqtt = true } = {}) {
       clienteId,
       rol: socket.data.usuario.rol,
       expiresAt: socket.data.usuario.exp,
+      tokenHash: socket.data.usuario.tokenHash,
     });
     console.log('Cliente WebSocket conectado:', socket.id);
     socket.on('disconnect', () => {
@@ -65,6 +67,7 @@ function crearServidor({ iniciarMqtt = true } = {}) {
 
 async function iniciar({ port = PORT, inicializarBase = true, iniciarMqtt = true } = {}) {
   if (inicializarBase) await inicializarDB();
+  await authService.limpiarTokensRevocados();
 
   const instancia = crearServidor({ iniciarMqtt });
   await new Promise((resolve) => instancia.server.listen(port, resolve));
@@ -75,10 +78,17 @@ async function iniciar({ port = PORT, inicializarBase = true, iniciarMqtt = true
     });
   }, 60_000);
   otaTokenExpiryTimer.unref();
+  const revokedTokenCleanupTimer = setInterval(() => {
+    authService.limpiarTokensRevocados().catch((error) => {
+      console.error(`No se pudieron limpiar las revocaciones vencidas: ${error.message}`);
+    });
+  }, 15 * 60_000);
+  revokedTokenCleanupTimer.unref();
   startCleanupTimer();
   const detenerTelegram = await telegramService.iniciarRecepcion();
   instancia.server.once('close', () => {
     clearInterval(otaTokenExpiryTimer);
+    clearInterval(revokedTokenCleanupTimer);
     stopCleanupTimer();
     detenerTelegram?.();
   });

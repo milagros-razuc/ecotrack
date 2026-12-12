@@ -136,6 +136,24 @@ async function asegurarMigracionTelegramUmbralCleanup() {
   console.log('Migración 028_remove_telegram_threshold aplicada');
 }
 
+async function asegurarMigracionLogoutToken() {
+  const version = '031_logout_token_revocation';
+  const { rows } = await pool.query(
+    'SELECT 1 FROM schema_migrations WHERE version = $1',
+    [version],
+  );
+  if (rows.length > 0) return;
+
+  const migrationPath = path.resolve(__dirname, '../../migrations/031_logout_token_revocation.sql');
+  const sql = fs.readFileSync(migrationPath, 'utf8');
+  await pool.query(sql);
+  await pool.query(
+    'INSERT INTO schema_migrations (version) VALUES ($1) ON CONFLICT (version) DO NOTHING',
+    [version],
+  );
+  console.log('Migración 031_logout_token_revocation aplicada');
+}
+
 async function inicializarDB() {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS dispositivos (
@@ -553,6 +571,7 @@ async function inicializarDB() {
   await asegurarMigracionTelegramGeneral();
   await asegurarMigracionTelegramUmbral();
   await asegurarMigracionTelegramUmbralCleanup();
+  await asegurarMigracionLogoutToken();
   console.log('Base de datos lista');
 }
 

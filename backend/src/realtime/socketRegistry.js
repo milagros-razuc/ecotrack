@@ -12,10 +12,12 @@ function platformAdminRoom() {
 
 function createSocketRegistry(io) {
   const socketsByUser = new Map();
+  const socketsByToken = new Map();
   const expiryTimers = new Map();
 
-  function register(socket, { userId, clienteId, rol, expiresAt }) {
+  function register(socket, { userId, clienteId, rol, expiresAt, tokenHash }) {
     socket.data.userId = userId;
+    socket.data.tokenHash = tokenHash;
     socket.data.clienteId = clienteId;
     if (clienteId !== null && clienteId !== undefined) {
       socket.join(clientRoom(clienteId));
@@ -26,6 +28,12 @@ function createSocketRegistry(io) {
     const sockets = socketsByUser.get(String(userId)) || new Set();
     sockets.add(socket);
     socketsByUser.set(String(userId), sockets);
+
+    if (tokenHash) {
+      const tokenSockets = socketsByToken.get(tokenHash) || new Set();
+      tokenSockets.add(socket);
+      socketsByToken.set(tokenHash, tokenSockets);
+    }
 
     if (Number.isFinite(expiresAt)) {
       const delay = Math.max(0, expiresAt * 1000 - Date.now());
@@ -47,6 +55,13 @@ function createSocketRegistry(io) {
 
     sockets.delete(socket);
     if (sockets.size === 0) socketsByUser.delete(String(userId));
+
+    const tokenHash = socket.data.tokenHash;
+    const tokenSockets = socketsByToken.get(tokenHash);
+    if (tokenSockets) {
+      tokenSockets.delete(socket);
+      if (tokenSockets.size === 0) socketsByToken.delete(tokenHash);
+    }
   }
 
   function socketsForUser(userId) {
@@ -59,6 +74,12 @@ function createSocketRegistry(io) {
 
   function disconnectUserSockets(userId) {
     for (const socket of [...socketsForUser(userId)]) {
+      socket.disconnect(true);
+    }
+  }
+
+  function disconnectTokenSockets(tokenHash) {
+    for (const socket of [...(socketsByToken.get(tokenHash) || new Set())]) {
       socket.disconnect(true);
     }
   }
@@ -81,6 +102,7 @@ function createSocketRegistry(io) {
     socketsForUser,
     hasExpiryTimer,
     disconnectUserSockets,
+    disconnectTokenSockets,
     emitToClient,
     emitToPlatformAdmins,
     emitShadowUpdate,

@@ -31,6 +31,7 @@ subconjunto unitario trazable. Un CP-ID con al menos un `TODO` queda como
 | CP-RF21 | Aprovisionar y reclamar dispositivos mediante un token único de un solo uso; la baja los libera sin borrar su histórico. | [dispositivos.test.js](../backend/src/test/dispositivos.test.js) | 10 | Pendiente |
 | CP-RF22 | Continuar capturando lecturas sin conexión al broker, conservando hasta 360 lecturas en un buffer volátil y publicándolas al recuperar la conexión. | [pending-gaps.test.js](../backend/src/test/pending-gaps.test.js) | 1 | Pendiente |
 | CP-RF23 | Aceptar un timestamp de captura opcional en las lecturas, conservarlo para el histórico y procesar las lecturas diferidas según su atraso. | [lecturas.test.js](../backend/src/test/lecturas.test.js) | 6 | Pendiente |
+| CP-RNF23 | El logout revoca solo el JWT presentado y sus sockets, manteniendo vigentes otras sesiones del usuario. | Pendiente de crear en `backend/src/test/auth.test.js` y `backend/src/test/realtime.integration.test.js` | 0 | Pendiente |
 | CP-RE01–CP-RE06 | Requisitos de eficiencia y diseño; requieren medición, integración o pruebas fuera del alcance unitario. | [pending-gaps.test.js](../backend/src/test/pending-gaps.test.js) | 6 | Pendiente |
 
 ## Detalle contractual
@@ -53,6 +54,7 @@ hallazgos.
 | CP-RF16–CP-RF21 | Describe/it con CP-ID | Unitaria | Incluye TODOs explícitos donde corresponde. |
 | CP-RF22 | PENDIENTE | Fuera de alcance | Requiere integración MQTT/firmware. |
 | CP-RF23 | Describe/it con CP-ID | Unitaria | Incluye TODOs de timestamp no soportado. |
+| CP-RNF23 | PENDIENTE | Integración pendiente | Verificar revocación por token, independencia entre sesiones y cierre de sockets sin invalidar otro JWT del usuario. |
 | CP-RE01–CP-RE06 | PENDIENTE | Fuera de alcance | Requiere medición o integración específica. |
 
 ## Salida real del runner

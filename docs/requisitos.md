@@ -163,6 +163,7 @@ clientes es absoluto.
 | RNF20 | Los eventos en tiempo real solo deben entregarse a usuarios autenticados del cliente dueño del dispositivo. El cliente se toma del token y no de datos enviados por el navegador, y no se emiten eventos de dispositivos sin cliente. |
 | RNF21 | El sistema debe limitar los intentos de acceso: 5 por cada 15 minutos por IP en el login y, en la API pública, 100 por cada 5 minutos por clave de API y 300 por cada 5 minutos por IP. |
 | RNF22 | Las lecturas reenviadas con más de 5 minutos de atraso se almacenan pero no generan alertas ni eventos en tiempo real. |
+| RNF23 | Al cerrar sesión, el sistema debe invalidar inmediatamente el token presentado y desconectar las conexiones en tiempo real asociadas a ese token, sin invalidar otras sesiones del mismo usuario. |
 
 ---
 
@@ -205,6 +206,7 @@ Las reglas del dominio de la tesis se resumen aquí; los criterios de implementa
 - Solo un admin crea, modifica o elimina cuentas, y solo dentro de su cliente.
 - Nadie elimina su propia cuenta ni deja a su cliente sin admin.
 - Cambiar la contraseña o el rol de un usuario invalida todas sus sesiones abiertas (`token_version` + desconexión de sus sockets). En el cambio de contraseña se incluye la sesión que originó el cambio: debe iniciar sesión de nuevo.
+- Cerrar sesión invalida únicamente el JWT presentado, impide su reutilización en HTTP y Socket.IO, y desconecta los sockets autenticados con ese mismo token. Otras sesiones iniciadas por el usuario permanecen activas.
 
 **Configuración inicial del WiFi**
 
@@ -262,6 +264,7 @@ para `/api/public/*`.
 | Método | Endpoint | Acceso |
 |---|---|---|
 | POST | `/api/auth/login` | Público |
+| POST | `/api/auth/logout` | Autenticado; revoca únicamente el token presentado y desconecta sus sockets |
 | GET, PATCH | `/api/auth/me` | Autenticado |
 | POST | `/api/auth/change-password` | Autenticado |
 | GET | `/api/dispositivos`, `/api/dispositivos/estado` | Autenticado |
@@ -303,6 +306,7 @@ el certificado del broker contra el CA configurado y el nombre incluido en el SA
 |---|---|
 | `clientes` | id, nombre (único), activo, creado_en |
 | `usuarios` | id, username (único), password_hash (bcrypt), nombre, rol (`admin` o `comun`), cliente_id (obligatorio), token_version |
+| `revoked_tokens` | token_hash (SHA-256 del JWT, PK), usuario_id, expires_at, revoked_at; conserva revocaciones solo hasta el vencimiento del token |
 | `dispositivos` | id, codigo (único global), nombre, ubicacion, activo (baja lógica), cliente_id (nulo hasta que un admin lo reclama), ultima_conexion, reclamado_en, token_reclamo_hash |
 | `lecturas` | id, dispositivo_codigo, cliente_id (propietario al insertar), temperatura, humedad, luminosidad, timestamp de captura |
 | `umbrales` | id, dispositivo_codigo, variable, umbral_min, umbral_max, notificaciones_activas; único por (dispositivo, variable) |
@@ -324,7 +328,7 @@ segura y fuera del control de versiones; se aplica minimización de datos.
 | ID | Caso de uso | Actor | Requisitos |
 |---|---|---|---|
 | CU01 | Iniciar sesión | Sin registrar | RI06, RNF01, RNF05, RNF21 |
-| CU02 | Cerrar sesión | Autenticado | RI06, RNF19 |
+| CU02 | Cerrar sesión | Autenticado | RI06, RNF19, RNF23 |
 | CU03 | Ver panel principal en tiempo real | Autenticado | RF06, RF13, RI02, RI19, RNF20 |
 | CU04 | Consultar histórico de lecturas | Autenticado | RF07, RI03, RE04, RNF18 |
 | CU05 | Ver y editar perfil propio | Autenticado | RF20, RI09, RNF19 |

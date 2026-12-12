@@ -28,6 +28,15 @@ router.post('/login', loginLimiter, validar(loginSchema), async (req, res, next)
   }
 });
 
+router.post('/logout', verificarToken, async (req, res, next) => {
+  try {
+    await authService.cerrarSesion(req.headers.authorization, req.usuario);
+    res.set('Cache-Control', 'no-store').status(204).end();
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get('/me', verificarToken, async (req, res, next) => {
   try {
     const usuario = await authService.obtenerPorId(req.usuario.sub);

@@ -1,5 +1,6 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const { randomUUID, createHash } = require('node:crypto');
 const pool = require('../config/db');
 const { getActiveRegistry } = require('../realtime/socketRegistry');
 const auditoriaService = require('./auditoria.service');
@@ -11,6 +12,14 @@ const JWT_SECRET = process.env.JWT_SECRET;
 const JWT_EXPIRES_IN = '12h';
 const PASSWORD_CHANGE_TOKEN_EXPIRES_IN = '10m';
 const DUMMY_PASSWORD_HASH = bcrypt.hashSync('ecotrack-invalid-password', BCRYPT_COST);
+
+function emitirToken(payload, expiresIn) {
+  return jwt.sign({ ...payload, jti: randomUUID() }, JWT_SECRET, { expiresIn });
+}
+
+function hashToken(token) {
+  return createHash('sha256').update(token).digest('hex');
+}
 
 async function login(username, password) {
   const { rows } = await pool.query(
@@ -32,18 +41,14 @@ async function login(username, password) {
   }
 
   const cambioPendiente = usuario.must_change_password === true;
-  const token = jwt.sign(
-  {
+  const token = emitirToken({
     sub: usuario.id,
     username: usuario.username,
     rol: usuario.rol,
     clienteId: usuario.cliente_id,
     tv: usuario.token_version,
     ...(cambioPendiente ? { scope: 'change-password' } : {}),
-  },
-  JWT_SECRET,
-  { expiresIn: cambioPendiente ? PASSWORD_CHANGE_TOKEN_EXPIRES_IN : JWT_EXPIRES_IN },
-  );
+  }, cambioPendiente ? PASSWORD_CHANGE_TOKEN_EXPIRES_IN : JWT_EXPIRES_IN);
 
   return {
     token,
@@ -166,10 +171,9 @@ async function cambiarPassword(
     committed = true;
     getActiveRegistry()?.disconnectUserSockets(id);
 
-    const token = jwt.sign(
+    const token = emitirToken(
       { sub: id, username: u.username, rol: u.rol, clienteId: u.cliente_id, tv: u.token_version },
-      JWT_SECRET,
-      { expiresIn: JWT_EXPIRES_IN },
+      JWT_EXPIRES_IN,
     );
 
     return { ok: true, token };
@@ -192,4 +196,29 @@ async function actualizarPerfil(id, { nombre }) {
   return rows[0] || null;
 }
 
-module.exports = { login, obtenerPorId, cambiarPassword, actualizarPerfil };
+async function cerrarSesion(token, usuario) {
+  const tokenHash = hashToken(token);
+  await pool.query('DELETE FROM revoked_tokens WHERE expires_at <= NOW()');
+  await pool.query(
+    `INSERT INTO revoked_tokens (token_hash, usuario_id, expires_at)
+     VALUES ($1, $2, to_timestamp($3))
+     ON CONFLICT (token_hash) DO NOTHING`,
+    [tokenHash, usuario.sub, usuario.exp],
+  );
+  getActiveRegistry()?.disconnectTokenSockets(tokenHash);
+  return { ok: true };
+}
+
+async function limpiarTokensRevocados() {
+  const result = await pool.query('DELETE FROM revoked_tokens WHERE expires_at <= NOW()');
+  return result.rowCount || 0;
+}
+
+module.exports = {
+  login,
+  obtenerPorId,
+  cambiarPassword,
+  actualizarPerfil,
+  cerrarSesion,
+  limpiarTokensRevocados,
+};

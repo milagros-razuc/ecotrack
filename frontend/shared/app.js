@@ -36,18 +36,37 @@ if (!token) {
   window.location.replace(accesoGuard.destino);
 }
 
-function cerrarSesion() {
+function limpiarSesionLocal() {
   socket?.disconnect();
   borrarDatoLocalStorage('ecotrack_token');
   borrarDatoLocalStorage('ecotrack_nombre');
   borrarDatoLocalStorage('ecotrack_username');
   borrarDatoLocalStorage('ecotrack_rol');
-  window.location.href = 'login.html';
+  window.location.replace('login.html');
+}
+
+async function cerrarSesion() {
+  if (!token) return limpiarSesionLocal();
+  try {
+    const response = await fetch(`${API}/api/auth/logout`, {
+      method: 'POST',
+      headers: { Authorization: token },
+    });
+    // 401 means the token was already invalidated or expired; there is no
+    // remaining server-side session to revoke.
+    if (!response.ok && response.status !== 401) {
+      throw new Error(`HTTP ${response.status}`);
+    }
+    limpiarSesionLocal();
+  } catch (error) {
+    console.error('No se pudo revocar la sesión en el servidor:', error);
+    window.alert('No se pudo confirmar el cierre de sesión. Verificá tu conexión e intentá nuevamente.');
+  }
 }
 
 // Sesión expirada / inválida.
 function manejarNoAutorizado() {
-  cerrarSesion();
+  limpiarSesionLocal();
 }
 
 async function descargarCsvAutorizado(endpoint, parametros, nombreArchivo, mensajeId) {
