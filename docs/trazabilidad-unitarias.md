@@ -33,6 +33,7 @@ subconjunto unitario trazable. Un CP-ID con al menos un `TODO` queda como
 | CP-RF23 | Aceptar un timestamp de captura opcional en las lecturas, conservarlo para el histórico y procesar las lecturas diferidas según su atraso. | [lecturas.test.js](../backend/src/test/lecturas.test.js) | 6 | Pendiente |
 | CP-RNF23 | El logout revoca solo el JWT presentado y sus sockets, manteniendo vigentes otras sesiones del usuario. | Pendiente de crear en `backend/src/test/auth.test.js` y `backend/src/test/realtime.integration.test.js` | 0 | Pendiente |
 | CP-RE01–CP-RE06 | Requisitos de eficiencia y diseño; requieren medición, integración o pruebas fuera del alcance unitario. | [pending-gaps.test.js](../backend/src/test/pending-gaps.test.js) | 6 | Pendiente |
+| CP-WEB-034 | Homepage pública, enlaces internos, datos ilustrativos y reescritura de `/` en Caddy sin alterar dashboard/login. | [landing-page.test.js](../frontend/shared/landing-page.test.js) | 4 | Aprobado (focalizada) |
 
 ## Detalle contractual
 
@@ -56,6 +57,7 @@ hallazgos.
 | CP-RF23 | Describe/it con CP-ID | Unitaria | Incluye TODOs de timestamp no soportado. |
 | CP-RNF23 | PENDIENTE | Integración pendiente | Verificar revocación por token, independencia entre sesiones y cierre de sockets sin invalidar otro JWT del usuario. |
 | CP-RE01–CP-RE06 | PENDIENTE | Fuera de alcance | Requiere medición o integración específica. |
+| CP-WEB-034 | 4 casos en `frontend/shared/landing-page.test.js` aprobados en ejecución focalizada del 2026-12-14 | Unitaria estática | Comprueba contenido público y marcado del mockup, destinos de anclas, rutas Caddy y preservación de dashboard/login; no requiere backend ni navegador. |
 
 ## Salida real del runner
 
@@ -652,3 +654,30 @@ Resultados observados: 3 y 1 tests aprobados respectivamente; 0 fallidos,
 CI y 5434 por defecto para local, exige que coincidan con `TEST_DATABASE_URL`
 y rechaza 5432; el esquema MCP aplica `dias_vigencia: 90` por defecto. No se
 ejecutaron pruebas de integración PostgreSQL ni `test:ci`.
+
+### Homepage pública — 2026-12-14
+
+Prueba focalizada ejecutada desde la raíz del repositorio:
+
+```text
+node --test --test-timeout=30000 --test-concurrency=1 frontend/shared/landing-page.test.js
+```
+
+Resultado observado: 4 tests aprobados, 0 fallidos, 0 cancelados y 0 TODO. Se
+verifica que la página es pública y comunica el alcance de producto, que los
+datos del mockup están rotulados como ejemplos, que las anclas tienen destinos,
+que los tres Caddyfiles reescriben `/` a `landing.html` y mantienen los proxies
+de frontend/backend, y que `index.html` y `login.html` siguen presentes.
+
+La suite general se intentó desde la raíz con:
+
+```text
+npm test --prefix backend
+```
+
+La ejecución terminó con código 1: las suites de integración requieren
+`TEST_DATABASE_URL` y varias pruebas HTTP no pudieron abrir listeners en
+`0.0.0.0` (`EPERM`). El entorno no produjo un resultado completo de la suite,
+por lo que no se registra como aprobada. El CLI de Caddy tampoco está instalado;
+la ruta se validó mediante el test estático indicado arriba, no mediante el
+parser oficial ni un navegador.

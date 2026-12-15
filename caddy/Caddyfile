@@ -8,6 +8,8 @@
     }
 
     handle {
+        @homepage path /
+        rewrite @homepage /landing.html
         reverse_proxy frontend:80
     }
 }
