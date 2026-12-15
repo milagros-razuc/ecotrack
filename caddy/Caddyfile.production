@@ -5,12 +5,24 @@
     }
 
     handle {
-        @homepage path /
-        rewrite @homepage /landing.html
         reverse_proxy frontend:80
     }
 }
 
 {$WEB_PUBLIC_HOST}, {$PUBLIC_HOST} {
+    @app_root path /
+    redir @app_root /login.html 302
     import app_proxy
+}
+
+{$SITE_PUBLIC_HOST:ecotrack.ar} {
+    @site_files path / /landing.html /landing.css /ecotrack-logo.png
+    handle @site_files {
+        @homepage path /
+        rewrite @homepage /landing.html
+        reverse_proxy frontend:80
+    }
+    handle {
+        respond 404
+    }
 }

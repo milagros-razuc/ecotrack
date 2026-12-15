@@ -19,6 +19,9 @@
 - [ ] T009 Ejecutar la suite disponible con `npm test --prefix backend`; intento realizado, bloqueado por requisitos de DB y permiso de bind del entorno.
 - [x] T010 Actualizar `docs/trazabilidad-unitarias.md` con el nuevo control estático y evidencia real de ejecución.
 - [ ] T011 Revisar visualmente la página en desktop y móvil; verificar las rutas `/`, `/index.html` y `/login.html`.
+- [x] T012 Enlazar los accesos a `https://app.ecotrack.ar/` y separar en producción el host público del host de la aplicación.
+- [x] T013 Ejecutar los seis casos estáticos y registrar el resultado actualizado.
+- [ ] T014 Verificar DNS, HTTPS y respuestas HTTP de ambos hosts después de configurar el sitio público y desplegar.
 
 ## Bloqueos registrados — 2026-12-14
 

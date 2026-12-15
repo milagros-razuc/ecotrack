@@ -59,6 +59,7 @@ services:
     environment:
       PUBLIC_HOST: ${MQTT_PUBLIC_HOST:?set MQTT_PUBLIC_HOST in root .env}
       WEB_PUBLIC_HOST: ${WEB_PUBLIC_HOST:-localhost}
+      SITE_PUBLIC_HOST: ${SITE_PUBLIC_HOST:-ecotrack.ar}
     volumes:
       - ${CADDYFILE_PATH:-./caddy/Caddyfile}:/etc/caddy/Caddyfile:ro
       - caddy_data:/data

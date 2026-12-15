@@ -33,7 +33,7 @@ subconjunto unitario trazable. Un CP-ID con al menos un `TODO` queda como
 | CP-RF23 | Aceptar un timestamp de captura opcional en las lecturas, conservarlo para el histórico y procesar las lecturas diferidas según su atraso. | [lecturas.test.js](../backend/src/test/lecturas.test.js) | 6 | Pendiente |
 | CP-RNF23 | El logout revoca solo el JWT presentado y sus sockets, manteniendo vigentes otras sesiones del usuario. | Pendiente de crear en `backend/src/test/auth.test.js` y `backend/src/test/realtime.integration.test.js` | 0 | Pendiente |
 | CP-RE01–CP-RE06 | Requisitos de eficiencia y diseño; requieren medición, integración o pruebas fuera del alcance unitario. | [pending-gaps.test.js](../backend/src/test/pending-gaps.test.js) | 6 | Pendiente |
-| CP-WEB-034 | Homepage pública, enlaces internos, datos ilustrativos y reescritura de `/` en Caddy sin alterar dashboard/login. | [landing-page.test.js](../frontend/shared/landing-page.test.js) | 4 | Aprobado (focalizada) |
+| CP-WEB-034 | Homepage pública, enlaces internos, acceso a la aplicación y separación de hosts en Caddy. | [landing-page.test.js](../frontend/shared/landing-page.test.js) | 6 | Aprobado (focalizada) |
 
 ## Detalle contractual
 
@@ -57,7 +57,7 @@ hallazgos.
 | CP-RF23 | Describe/it con CP-ID | Unitaria | Incluye TODOs de timestamp no soportado. |
 | CP-RNF23 | PENDIENTE | Integración pendiente | Verificar revocación por token, independencia entre sesiones y cierre de sockets sin invalidar otro JWT del usuario. |
 | CP-RE01–CP-RE06 | PENDIENTE | Fuera de alcance | Requiere medición o integración específica. |
-| CP-WEB-034 | 4 casos en `frontend/shared/landing-page.test.js` aprobados en ejecución focalizada del 2026-12-14 | Unitaria estática | Comprueba contenido público y marcado del mockup, destinos de anclas, rutas Caddy y preservación de dashboard/login; no requiere backend ni navegador. |
+| CP-WEB-034 | 6 casos en `frontend/shared/landing-page.test.js` aprobados en ejecución focalizada del 2026-12-15 | Unitaria estática | Comprueba contenido, anclas, recursos, enlace a la aplicación y configuración de hosts. No verifica DNS, HTTPS ni respuestas HTTP en producción. |
 
 ## Salida real del runner
 

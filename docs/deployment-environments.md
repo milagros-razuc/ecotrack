@@ -250,3 +250,11 @@ git status --short --branch
 No descartes cambios de una prueba para forzar el cambio de rama; guardalos en
 una rama separada o copialos a una máquina de desarrollo. El script de despliegue
 rechaza otra rama activa e informa cuál encontró.
+
+## Sitio público y acceso a la plataforma
+
+En producción, `SITE_PUBLIC_HOST` identifica el sitio institucional. El valor de ejemplo es `ecotrack.ar`. Debe ser distinto de `WEB_PUBLIC_HOST`, que identifica la aplicación en `app.ecotrack.ar`.
+
+Configure el DNS y HTTPS del sitio público antes de habilitarlo. La raíz pública sirve la portada. Sus enlaces de ingreso apuntan a `https://app.ecotrack.ar/`, que redirige a `/login.html`. Las rutas de la API permanecen en el host de la aplicación.
+
+Después del despliegue, compruebe que la raíz pública responde con HTTP 200 y que la raíz de la aplicación redirige al login, cuya respuesta debe ser HTTP 200. Verifique también `/health` en el host de la aplicación.
